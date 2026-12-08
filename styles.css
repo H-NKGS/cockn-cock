@@ -427,16 +427,16 @@ button.name-chip { cursor: pointer; }
   padding: var(--space-4) 0; border-radius: 6px; background: none; color: var(--neutral-ink);
   font-size: var(--t3); line-height: 1.45; white-space: normal; overflow-wrap: anywhere;
 }
-/* 성별 표시 (사용자 결정 2026-12-09): one small grey sign after the name — ♂ 남성, ♀ 여성, ⚲ 기타 — and nothing for 미기재.
+/* 성별 표시 (사용자 결정 2026-12-09): one small grey sign after the name — ♂ 남성, ♀ 여성 — and nothing for 미기재 or 기타
+   (2026-12-09 검증: ⚲ read as ♀ at 13px).
    No face, edge or lime (lime means "chosen", 2026-11-28) and no word (2026-11-27); the 회원 탭's "나" is a lime dot before
    the name, so the two never look alike. Readers hear the word from the .sr-only text. */
-.member-label[data-gender="male"]::after, .member-label[data-gender="female"]::after, .member-label[data-gender="other"]::after {
+.member-label[data-gender="male"]::after, .member-label[data-gender="female"]::after {
   content: ""; display: inline-block; width: 13px; height: 13px; margin-inline-start: var(--space-4); vertical-align: -1px;
   background: var(--member-mark); -webkit-mask: var(--gender-sign) center / contain no-repeat; mask: var(--gender-sign) center / contain no-repeat;
 }
 .member-label[data-gender="male"] { --gender-sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6.5' cy='9.5' r='4.2'/%3E%3Cpath d='M9.6 6.4 14 2M10 2h4v4'/%3E%3C/svg%3E"); }
 .member-label[data-gender="female"] { --gender-sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='8' cy='5.8' r='4.2'/%3E%3Cpath d='M8 10v5.2M5.4 12.8h5.2'/%3E%3C/svg%3E"); }
-.member-label[data-gender="other"] { --gender-sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='8' cy='5.8' r='4.2'/%3E%3Cpath d='M8 10v5.2'/%3E%3C/svg%3E"); }
 @media (forced-colors: active) { .member-label::after { background: CanvasText; forced-color-adjust: none; } }
 .data-table .member-label { white-space: nowrap; }
 .progress-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8); width: min(100%, 20rem); }
