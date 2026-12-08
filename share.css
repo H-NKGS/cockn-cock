@@ -682,7 +682,15 @@
 /* An organiser who came by the 카톡 vote link (views.mjs memberVoteScreen staff): one quiet link under the card. */
 .vote-staff { margin: var(--space-16) 0 0; text-align: center; }
 .vote-staff a { display: inline-flex; align-items: center; min-height: var(--touch-target); color: var(--muted); font-size: var(--t3); text-decoration: underline; text-underline-offset: 3px; }
-@media (max-width: 700px) { .vote-bar { bottom: calc(80px + env(safe-area-inset-bottom)); } }
+/* Phones: the button follows the screen 8px above the tab bar (12px off the edge + 68px tall with the menu names,
+   styles.css). The card clips, not hides: overflow: hidden makes it a scroll box, and the sticky bar then stuck to the
+   card's own bottom instead (88px above it, over 점심 함께해요, 2026-12-08). Without clip (Safari before 16) the card
+   clips nothing. From 701px the card keeps hidden and the button stays at the end of the choices, as before. */
+@media (max-width: 700px) {
+  .vote-card { overflow: clip; }
+  @supports not (overflow: clip) { .vote-card { overflow: visible; } }
+  .vote-bar { bottom: calc(88px + env(safe-area-inset-bottom)); }
+}
 
 .public-form-note {
   color: var(--muted);

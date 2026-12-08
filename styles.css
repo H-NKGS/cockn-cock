@@ -285,7 +285,7 @@ button.name-chip { cursor: pointer; }
 /* 연도 and 기간 side by side even on a phone: two short values, one question (which half-year). */
 .progress-period .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 26rem; }
 .progress-period .form-actions { margin-top: var(--space-12); }
-@media (max-width: 700px) { .att-foot { bottom: calc(80px + env(safe-area-inset-bottom)); } }
+@media (max-width: 700px) { .att-foot { bottom: calc(88px + env(safe-area-inset-bottom)); } }
 @media (min-width: 701px) {
   .now-card { padding: var(--space-24); }
   .now-actions { grid-auto-flow: column; justify-content: start; }
@@ -598,7 +598,9 @@ textarea { min-height: 100px; resize: vertical; }
     padding-top: env(safe-area-inset-top); position: sticky; top: 0; z-index: 5;
   }
   :is(.topbar-inner, .topbar-sub) { padding-inline: max(var(--space-16), env(safe-area-inset-left)) max(var(--space-16), env(safe-area-inset-right)); }
-  /* A floating dark bar of four icons follows the screen; the full menu opens from the top bar's menu button. */
+  /* A floating bar of four icons, each with its menu name under it (사용자 결정 2026-12-08), follows the screen; the full
+     menu opens from the top bar's menu button. 68px tall (56px cells + 6px padding): what clears it below (the body's 96px,
+     the toast, 투표하기 and the 출석 count) counts from its top, 80px above the screen's edge. */
   .tab-bar {
     position: fixed; z-index: 5; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px;
     inset: auto max(12px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
@@ -607,9 +609,11 @@ textarea { min-height: 100px; resize: vertical; }
     background: var(--surface); box-shadow: 0 12px 30px #17171724, 0 2px 8px #17171714;
   }
   .tab-bar-link {
-    display: grid; place-items: center; min-width: 0; min-height: 48px; border: 0; border-radius: var(--control-radius);
-    background: transparent; color: var(--muted); transition: background-color var(--dur-quick), color var(--dur-quick);
+    display: grid; place-content: center; justify-items: center; gap: 2px; min-width: 0; min-height: 56px; border: 0;
+    border-radius: var(--control-radius); background: transparent; color: var(--muted); font-size: var(--t3);
+    transition: background-color var(--dur-quick), color var(--dur-quick);
   }
+  .tab-bar-name { white-space: nowrap; }
   .tab-bar-link { position: relative; z-index: 1; }
   .tab-bar-link:hover { background: var(--hint); color: var(--ink); }
   /* The lime mark under the current one of the four (DESIGN.md 6 하단 메뉴): one column wide (6px padding, 4px gaps). */
@@ -620,10 +624,11 @@ textarea { min-height: 100px; resize: vertical; }
   .tab-bar[data-current="3"] { --tab-index: 3; }
   .tab-bar-link[aria-current="page"] { background: transparent; color: var(--ink); }
   .tab-bar-link[aria-current="page"] svg { stroke-width: 2.1; }
+  .tab-bar-link[aria-current="page"] .tab-bar-name { font-weight: 600; }
   .topbar-menu { display: inline-grid; width: var(--touch-target); height: var(--touch-target); margin-right: calc(-1 * var(--space-8)); color: var(--ink); }
-  :root:has(.tab-bar) .toast { bottom: calc(86px + env(safe-area-inset-bottom)); }
+  :root:has(.tab-bar) .toast { bottom: calc(94px + env(safe-area-inset-bottom)); }
   /* 당일 출석: the toast (출석을 기록했어요) sits above the count that stays in sight, never on it. */
-  :root:has(.att-foot) .toast { bottom: calc(144px + env(safe-area-inset-bottom)); }
+  :root:has(.att-foot) .toast { bottom: calc(152px + env(safe-area-inset-bottom)); }
   .main-content { --content-top: var(--space-24); padding: var(--content-top) var(--space-16) calc(var(--space-96) + env(safe-area-inset-bottom)); }
 
   .page-head { gap: var(--space-8); margin-bottom: var(--space-16); align-items: flex-start; }
@@ -724,10 +729,11 @@ html.menu-locked body {
   height: var(--touch-target);
 }
 .mobile-navigation .menu-toggle { color: var(--menu-text); }
-/* The menu button in the open menu (사용자 결정 2026-11-29): the same two lines, the whole icon turned a quarter round so
-   they stand upright, instead of crossing into an ×. */
-.menu-icon { transform-origin: 50% 50%; }
-.menu-toggle .menu-icon { rotate: 90deg; }
+/* The menu button in the open menu is × (사용자 결정 2026-12-08, DESIGN.md 4): the two lines (y 9 and 15 in the 24 box) meet
+   at the middle and cross. */
+.menu-toggle .menu-icon path { transform-origin: 12px 12px; }
+.menu-toggle .menu-icon path:first-child { transform: rotate(45deg) translateY(3px); }
+.menu-toggle .menu-icon path:last-child { transform: rotate(-45deg) translateY(-3px); }
 /* Dark menu on --ink (sidebar and mobile menu): text 6.6–12.5:1; the focus ring turns lime (12:1) because --focus is 1.9:1 here. */
 :is(.sidebar, .mobile-navigation) { color-scheme: dark; }
 :is(.sidebar, .mobile-navigation) :is(.brand small, .sidebar-footer small) { color: var(--menu-muted); }
@@ -744,28 +750,28 @@ html.menu-locked body {
 @media (hover: hover) { .mobile-navigation .menu-toggle:hover { background: var(--menu-hover); } }
 /* Taps on the header and the menu button never select text: tapping the button fast selected the mark and the name. */
 :is(.topbar, .mobile-nav-header, .menu-toggle, .topbar-menu) { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
-/* Opening: the drawer slides in from the right while the two lines turn upright. Closing (the button, Esc, the dim area) runs
+/* Opening: the drawer slides in from the right while the two lines cross into ×. Closing (the button, Esc, the dim area) runs
    the same in reverse; picking another section closes at once so it appears right away. */
 @media (prefers-reduced-motion: no-preference) {
   .mobile-navigation[open] .menu-panel { animation: menu-slide-in var(--dur-arrive) var(--ease-settle); }
   .mobile-navigation[open]::backdrop { animation: menu-dim-in var(--dur-arrive) var(--ease-settle); }
   .mobile-navigation[open] .menu-toggle { animation: menu-toggle-in var(--dur-arrive) var(--ease-settle); }
-  .mobile-navigation[open] .menu-icon { animation: menu-icon-in var(--dur-arrive) var(--ease-settle); }
+  .mobile-navigation[open] .menu-icon path { animation: menu-line-in var(--dur-arrive) var(--ease-settle); }
   /* Closing leaves at once and fades as it goes: the settle curve slows at its end, and the drawer's last dark strip
      used to linger at the right edge where the menu button is (사용자 지적 2026-11-29); now that strip is already clear. */
   .mobile-navigation.is-closing .menu-panel { animation: menu-slide-out var(--dur-arrive) var(--ease-settle) forwards; }
   .mobile-navigation.is-closing::backdrop { animation: menu-dim-out var(--dur-arrive) var(--ease-settle) forwards; }
   .mobile-navigation.is-closing .menu-toggle { animation: menu-toggle-out var(--dur-arrive) var(--ease-settle) forwards; }
-  .mobile-navigation.is-closing .menu-icon { animation: menu-icon-out var(--dur-arrive) var(--ease-settle) forwards; }
+  .mobile-navigation.is-closing .menu-icon path { animation: menu-line-out var(--dur-arrive) var(--ease-settle) forwards; }
 }
 @keyframes menu-slide-in { from { translate: 100% 0; } }
 @keyframes menu-slide-out { to { translate: 100% 0; opacity: 0; } }
 @keyframes menu-dim-out { to { opacity: 0; } }
 @keyframes menu-toggle-out { to { color: var(--ink); } }
-@keyframes menu-icon-out { to { rotate: 0deg; } }
+@keyframes menu-line-out { to { transform: none; } }
 @keyframes menu-dim-in { from { opacity: 0; } }
 @keyframes menu-toggle-in { from { color: var(--ink); } }
-@keyframes menu-icon-in { from { rotate: 0deg; } }
+@keyframes menu-line-in { from { transform: none; } }
 /* The page's mark and name step aside as the drawer comes (사용자 요청 2026-11-29): they slide left and fade with the
    drawer's own timing, and come back as it closes. */
 .topbar-brand { transition: translate var(--dur-arrive) var(--ease-settle), opacity var(--dur-arrive) var(--ease-settle); }
