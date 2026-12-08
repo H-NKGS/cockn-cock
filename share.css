@@ -750,8 +750,13 @@
 .member-record-link time { margin-top: 0; }
 .member-record-link:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 .member-record-meta { display: block; color: var(--muted); font-size: var(--t3); line-height: 1.45; font-variant-numeric: tabular-nums; }
-/* 일정 줄의 회색 줄 (2026-12-09): each part keeps its words together, so the line breaks only at " · ". */
-.member-record-meta > span { display: inline-block; max-width: 100%; }
+/* 일정 줄의 회색 줄 (2026-12-09): each part keeps its words together and the line breaks only between parts. The "·"
+   goes before every part, in the 16px the row is pulled left by, so a part that starts a line has its "·" clipped
+   off: no "·" is ever left alone at a line's end or start (환씨 검증 2026-12-09, 390 폭 "응답 완료 ·" ↵ "마감 …"). */
+.member-record-parts { overflow: hidden; }
+.member-record-parts > span { display: flex; flex-wrap: wrap; margin-left: calc(-1 * var(--space-16)); }
+.member-record-parts > span > span { position: relative; max-width: 100%; padding-left: var(--space-16); }
+.member-record-parts > span > span::before { content: "·"; position: absolute; left: 0; width: var(--space-16); text-align: center; }
 .member-record-arrow { display: grid; color: var(--muted); }
 .member-list :is(h1, h2) { font-size: var(--t2); margin-bottom: var(--space-4); }
 .public-story-head .public-title {

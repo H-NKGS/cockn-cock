@@ -482,9 +482,9 @@ function memberEventRow(event, signedIn) {
   const state = memberEventState(event, signedIn);
   const stands = ['투표하기', '일정 확인'].includes(state.row) ? '' : state.row;
   const facts = [kindPrefix(event).replace(/ · $/, ''), event.place ?? '', stands, event.canVote && event.deadline ? deadlineWords(event.deadline) : '']
-    .filter(Boolean).map(part => `<span>${esc(part)}</span>`).join(' · ');
+    .filter(Boolean).map(part => `<span>${esc(part)}</span>`).join('');
   return `<li class="member-record" data-date="${esc(event.date)}"><a class="member-record-link" href="#event/${encodeURIComponent(event.id)}">
-    <span><strong>${pinMark(event)}${esc(event.title)}</strong>${eventWhen(esc(event.date), esc(event.time))}${facts ? `<span class="member-record-meta">${facts}</span>` : ''}</span>
+    <span><strong>${pinMark(event)}${esc(event.title)}</strong>${eventWhen(esc(event.date), esc(event.time))}${facts ? `<span class="member-record-meta member-record-parts"><span>${facts}</span></span>` : ''}</span>
     <span class="member-record-arrow" aria-hidden="true">${icon('chevron-right', 18)}</span></a></li>`;
 }
 

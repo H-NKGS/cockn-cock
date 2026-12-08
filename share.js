@@ -319,9 +319,9 @@
       const { row } = eventState(event);
       const stands = ['투표하기', '일정 확인'].includes(row) ? '' : row;
       const facts = [helpers.kindPrefix(event).replace(/ · $/, ''), event.place, stands, event.canVote ? `마감 ${window.clubMemberLabel.whenLabel(event.deadlineDate, event.deadline.slice(11))}` : '']
-        .filter(Boolean).map(part => `<span>${escape(part)}</span>`).join(' · ');
+        .filter(Boolean).map(part => `<span>${escape(part)}</span>`).join('');
       return `<li class="member-record" data-date="${escape(event.date)}"><a class="member-record-link" ${link('vote', event.id)}>
-        <span><strong>${helpers.pinMark(event)}${escape(event.title)}</strong>${window.clubMemberLabel.eventWhen(event.date, event.time)}${facts ? `<span class="member-record-meta">${facts}</span>` : ''}</span>
+        <span><strong>${helpers.pinMark(event)}${escape(event.title)}</strong>${window.clubMemberLabel.eventWhen(event.date, event.time)}${facts ? `<span class="member-record-meta member-record-parts"><span>${facts}</span></span>` : ''}</span>
         <span class="member-record-arrow" aria-hidden="true">${helpers.icon('chevron-right', 18)}</span></a></li>`;
     };
     const noticeRow = notice => `<li class="member-record"><a class="member-record-link" ${link('notice', notice.id)}>
