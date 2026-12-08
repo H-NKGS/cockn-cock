@@ -58,7 +58,7 @@ test('event dates use number buttons, quiet when done, with event names in their
 
 test('selected dates with and without events have a heading and preserve available actions', () => {
   const date = '2026-11-27';
-  assert.match(calendarDayPanel(date, []), /11월 27일 금요일[\s\S]*이 날짜에 일정이 없어요\./);
+  assert.match(calendarDayPanel(date, []), /11월 27일 \(금\)[\s\S]*이 날짜에 일정이 없어요\./);
   const html = calendarDayPanel(date, ['<li>첫 일정</li>', '<li>다음 일정</li>'], { action: '<button>일정 추가</button>' });
   assert.match(html, /일정 추가[\s\S]*첫 일정[\s\S]*다음 일정/);
   assert.doesNotMatch(html, /일정이 없어요/);

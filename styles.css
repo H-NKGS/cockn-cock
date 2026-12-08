@@ -149,9 +149,8 @@ p { line-height: 1.58; }
 @media (hover: hover) { .event-link:hover > svg { color: var(--court); translate: 3px 0; } }
 /* 일정 줄의 날짜 칸 (시안: 일정 섹션 정보 순서, member-label.mjs eventWhen): month.day over the day of the week and the
    start, before the title, so a list of 일요 정기 운동 reads by date. */
-.event-when { flex: none; display: grid; align-content: center; width: 4rem; color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.3; }
-.event-when b { font-size: var(--t2); font-weight: 600; }
-.event-when span { color: var(--muted); font-size: var(--t3); }
+/* 일정 줄의 날짜 (투표·공지 화면 규칙 2026-12-09): one line under the title in the one date shape, "11월 29일 (일) 10:00". */
+.event-when { display: block; color: var(--ink); font-size: var(--t3); font-weight: 400; line-height: 1.45; }
 /* A quiet line above a list on the page: what the list is (or how many), and one text action at its end. */
 .list-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: var(--touch-target); color: var(--muted); font-size: var(--t3); }
 .list-tools :is(h2, p) { margin: 0; color: inherit; font-size: inherit; font-weight: 400; letter-spacing: 0; }
@@ -499,8 +498,8 @@ input:not([type=checkbox]):not([type=radio]), select, textarea { border: 1px sol
 .search-field input:not([type=checkbox]) { padding-left: 35px; }
 select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none' stroke='%23526359' stroke-width='1.5'%3E%3Cpath d='m3 5 4 4 4-4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; padding-right: 30px; }
 input[type=radio] { accent-color: var(--court); width: 18px; height: 18px; flex: none; margin: 0; }
-/* Checkbox (DESIGN.md 5·6), vw-k.com's round check: on, the circle fills with --court from the bottom, then a white
-   check is drawn left to right, done by 280ms (UX 법칙 9: 300ms 이하); off, the check fades as it is and the fill drops
+/* Checkbox (DESIGN.md 5·6), vw-k.com's round check: on, the circle fills from the bottom (lime since 2026-12-09, below),
+   then a check is drawn left to right, done by 280ms (UX 법칙 9: 300ms 이하); off, the check fades as it is and the fill drops
    back. It never rewinds the drawing. */
 input[type=checkbox] {
   appearance: none; position: relative; display: inline-grid; place-items: center; flex: none; box-sizing: border-box;
@@ -518,6 +517,12 @@ input[type=checkbox]:checked { border-color: var(--court); }
 input[type=checkbox]:checked::before, [aria-pressed="true"] > .att-check::before { translate: 0 0; transition: translate var(--dur-arrive) var(--ease-settle); }
 input[type=checkbox]:checked::after, [aria-pressed="true"] > .att-check::after { opacity: 1; clip-path: inset(0); transition: opacity 0s, clip-path var(--dur-quick) ease-out calc(var(--dur-quick) * .75); }
 .att-check::after { width: 15px; height: 15px; }
+/* 테두리 줄이기 (사용자 결정 2026-12-09): off is one thin grey line; on fills lime from the bottom with a dark grey check
+   (no black edge, no black fill). The 출석 체크 buttons' .att-check keeps its own look (다음 단계). */
+input[type=checkbox] { border-width: 1px; }
+input[type=checkbox]::before { background: var(--lime); }
+input[type=checkbox]::after { background: var(--gray-700); }
+input[type=checkbox]:checked { border-color: var(--lime); }
 input[type=checkbox]:disabled { opacity: .45; cursor: default; }
 textarea { min-height: 100px; resize: vertical; }
 .dialog { width: min(536px, calc(100% - 2 * var(--space-16))); max-width: none; max-height: calc(100dvh - 2 * var(--space-16)); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 18px 85px var(--dialog-shadow); padding: 0; background: var(--surface); }
