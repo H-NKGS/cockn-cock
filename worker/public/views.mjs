@@ -710,13 +710,13 @@ export function adminMenu(section, user) {
   </nav>`;
 }
 
-// Phones: a floating bar of four icons follows the screen; the full menu opens from the top bar (DESIGN.md 4).
+// Phones: a floating bar of four icons, each named under it, follows the screen; the full menu opens from the top bar (DESIGN.md 4).
 // The lime mark sits under the current one of the four (DESIGN.md 6 하단 메뉴); app.mjs slides it from the last one.
 // data-current places it (styles.css): the live CSP (style-src 'self') drops style attributes written in markup.
 function adminTabBar(section, user) {
   const current = appSections(user).slice(0, 4).findIndex(([name]) => name === section);
   return `<nav class="tab-bar" aria-label="바로가기"${current < 0 ? '' : ` data-current="${current}"`}>
-    ${current < 0 ? '' : '<span class="tab-bar-mark" aria-hidden="true"></span>'}${appSections(user).slice(0, 4).map(([name, title, glyph]) => `<button type="button" class="tab-bar-link" data-action="tab" data-id="${name}" title="${title}"${section === name ? ' aria-current="page"' : ''}>${icon(glyph, 23)}<span class="sr-only">${title}</span></button>`).join('')}
+    ${current < 0 ? '' : '<span class="tab-bar-mark" aria-hidden="true"></span>'}${appSections(user).slice(0, 4).map(([name, title, glyph]) => `<button type="button" class="tab-bar-link" data-action="tab" data-id="${name}"${section === name ? ' aria-current="page"' : ''}>${icon(glyph, 23)}<span class="tab-bar-name">${title}</span></button>`).join('')}
   </nav>`;
 }
 

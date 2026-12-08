@@ -162,11 +162,11 @@
     return {event:'events', 'public-vote':'member-events', 'public-notice':'member-notices'}[currentRoute.page] ?? currentRoute.page;
   }
   // Phones: the first four sections stay one tap away; 더보기 opens the full menu (DESIGN.md 4).
-  // Same markup as the live app (worker/public/views.mjs adminTabBar): four icons; the menu opens from the top bar.
+  // Same markup as the live app (worker/public/views.mjs adminTabBar): four icons with their names; the menu opens from the top bar.
   function tabBar(active, member) {
     const current = (member ? memberPages : pages).slice(0, 4).findIndex(([key]) => key === active);
     return `<nav class="tab-bar" aria-label="바로가기"${current < 0 ? '' : ` data-current="${current}"`}>
-      ${current < 0 ? '' : '<span class="tab-bar-mark" aria-hidden="true"></span>'}${(member ? memberPages : pages).slice(0, 4).map(([key, label, glyph]) => `<a class="tab-bar-link" href="#${key}" data-route="${key}" title="${label}"${active === key ? ' aria-current="page"' : ''}>${icon(glyph,23)}<span class="sr-only">${label}</span></a>`).join('')}
+      ${current < 0 ? '' : '<span class="tab-bar-mark" aria-hidden="true"></span>'}${(member ? memberPages : pages).slice(0, 4).map(([key, label, glyph]) => `<a class="tab-bar-link" href="#${key}" data-route="${key}"${active === key ? ' aria-current="page"' : ''}>${icon(glyph,23)}<span class="tab-bar-name">${label}</span></a>`).join('')}
     </nav>`;
   }
   // Same drawer as the live app (worker/public/app.mjs openAdminMenu): the top bar's two lines turn into × in place.

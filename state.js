@@ -129,7 +129,7 @@
 
     // 여러 일정이 한 주에 겹치는 흐름 (FLOW.md 7): 마감이 하루 안에 다가오는 평일 번개와, 아직 투표를 열지 않은 송년 모임.
     const flash = regularEvent('e-nov26-flash', '2026-11-26', roster);
-    Object.assign(flash, {title: '수요 번개', kind: 'flash', time: '19:00', endTime: '21:00', earlyTime: '18:50', lateTime: '19:30',
+    Object.assign(flash, {title: '목요 번개', kind: 'flash', time: '19:00', endTime: '21:00', earlyTime: '18:50', lateTime: '19:30',
       deadline: '2026-11-25', deadlineTime: '10:00', notes: '평일 저녁 번개예요. 오실 수 있는 분만 응답해 주세요.', pollOpen: true});
     flash.votes = Object.fromEntries(roster.slice(0, 6).map((id, index) => [id, index < 4 ? 'early' : 'late']));
     const yearEnd = regularEvent('e-dec20-social', '2026-12-20', roster);
@@ -203,6 +203,10 @@
     state.events = state.events.map(event => ({
       ...slots, lunch:{}, recognized:{}, shuttles:{}, guests:[], settlement:{}, kind:'regular', pinnedAt:null, cancelled:false, ...event
     }));
+    // The weekday 번개 is on Thursday 11월 26일: a saved demo still named 수요 번개 takes the day's name (2026-12-08).
+    for (const event of state.events) {
+      if (event.id === 'e-nov26-flash' && event.date === '2026-11-26' && event.title === '수요 번개') event.title = '목요 번개';
+    }
     // 상단 고정 by time (FLOW.md): a notice pinned with the old check box keeps its place.
     state.notices = state.notices.map(({pinned, ...notice}) => ({pinnedAt: pinned ? 1 : null, ...notice}));
     // The 일정 흐름 examples join a browser's saved demo once; whatever the visitor changed stays.
