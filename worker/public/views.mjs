@@ -1096,7 +1096,7 @@ export function voteRoster(event, roster, foldOpen = false, locked = false) {
   const groups = [['early', '선발'], ['late', '후발'], ['no', '불참']]
     .map(([slot, label]) => [label, answered.filter(person => person.slot === slot).sort(byName)]).filter(([, people]) => people.length);
   const note = person => [person.lunch ? '점심' : '', person.active ? '' : '비활성'].filter(Boolean).join(' · ');
-  return `<section class="vote-roster" aria-label="응답 명단"><header class="list-tools"><h2>미응답 ${silent.length}명</h2>${silent.length && !locked ? '<p>누르면 응답 변경</p>' : ''}</header>
+  return `<section class="vote-roster" aria-label="응답 명단"><header class="list-tools"><h2>미응답 ${silent.length}명</h2></header>
     ${silent.length ? chips(silent.map(person => chip(person))) : `<p class="muted home-empty">${roster.some(person => person.active) ? '모두 응답했어요.' : '이 일정에 등록된 회원이 없습니다.'}</p>`}
     ${waiting.length ? `<header class="list-tools"><h2>대기 ${waiting.length}명</h2></header>${chips(waiting.map(person => chip(person, `${person.waitingPosition}번 · ${voteLabel(person.slot, event)}`)))}` : ''}
     ${answered.length ? `<details class="event-past"${foldOpen ? ' open' : ''}><summary>응답한 ${answered.length}명${icon('chevron-right', 16)}</summary>${groups.map(([label, people]) =>
@@ -1254,16 +1254,16 @@ export function settlementPanel(value, counts, carry = null, guests = []) {
     <p class="stock-total" aria-live="polite">최종 잔량 <strong data-stock-total>${s.closingShuttles ?? opening}개</strong></p>`;
   const payment = guestPaymentSummary(guests);
   // 단순화 7: the numbers read as one line, as 참석 투표 does; the form follows on the page with no box around it.
-  // 일정 섹션 정보 순서 (2026-11-30): in the order it is done — the count, what is missing, the numbers and the check,
-  // then 마무리 글 복사 last (it stood above the form, locked, before anything was filled in).
+  // 일정 섹션 정보 순서 (2026-11-30): in the order it is done — the count, what is missing, the numbers and the check.
+  // 저장하고 글 복사 (사용자 결정 2026-12-09) is the one button: it saves, then copies the 마무리 글 (app.mjs settlement);
+  // before, 마무리 글 복사 stayed locked under the form until 마무리 기록 저장 had saved a confirmed record.
   return `<section id="settlement" class="settle-box" aria-labelledby="settlement-title">
     <h2 id="settlement-title" class="sr-only">모임 마무리</h2>
     <p class="vote-total">실제 참석 ${counts.members + counts.guests}명</p>
     <p class="muted">회원 ${counts.members}명 · 게스트 ${counts.guests}명${s.confirmed ? ' · 마무리 확정' : ''}</p>
     ${payment ? note(payment) : ''}${counts.unmarked ? note(`출석을 확인하지 않은 회원 ${counts.unmarked}명은 마무리 집계에서 빠져요.`) : ''}
     ${form('settlement', `<div class="form-grid">${numbers}${numberField('코트 찬조금 (원)', 'courtDonation', s.courtDonation ?? 0)}</div>`
-      + stock + check('마무리 집계를 확인했어요', 'confirmed', s.confirmed), '마무리 기록 저장', '', 'settlement-form')}
-    <div class="now-actions settle-copy">${button(`${icon('clipboard', 16)} 마무리 글 복사`, 'copy-report', { css: s.confirmed ? '' : 'secondary', disabled: !s.confirmed })}</div>
+      + stock + check('마무리 집계를 확인했어요', 'confirmed', s.confirmed), '저장하고 글 복사', '', 'settlement-form')}
   </section>`;
 }
 

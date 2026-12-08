@@ -663,12 +663,33 @@ async function copy(text, done = '복사했어요.') {
     await navigator.clipboard.writeText(text);
     showMessage(done);
   } catch {
-    openDialog('직접 복사하기', `<label class="form-field"><span>아래 내용을 선택해 복사해 주세요.</span>
-      <textarea readonly rows="6">${esc(text)}</textarea></label>`);
-    const textarea = dialog.querySelector('textarea');
-    textarea.focus();
-    textarea.select();
+    copyByHand(text);
   }
+}
+
+function copyByHand(text) {
+  openDialog('직접 복사하기', `<label class="form-field"><span>아래 내용을 선택해 복사해 주세요.</span>
+    <textarea readonly rows="6">${esc(text)}</textarea></label>`);
+  const textarea = dialog.querySelector('textarea');
+  textarea.focus();
+  textarea.select();
+}
+
+// Copies text that is not known yet (저장하고 글 복사: the 마무리 글 after the save). The clipboard is asked at once, while the
+// press still counts as the user's, with a promise of the text: iOS Safari refuses a write made after an awaited request
+// (the gesture has expired by then), and takes a ClipboardItem whose content is a promise. Where ClipboardItem is missing,
+// the text is written when it comes. Resolves true once copied, false when the text never came or the browser refused.
+function copyWhenReady(text) {
+  const written = window.ClipboardItem && navigator.clipboard?.write
+    ? (() => {
+        try {
+          return navigator.clipboard.write([new ClipboardItem({ 'text/plain': text.then(value => new Blob([value], { type: 'text/plain' })) })]);
+        } catch {
+          return text.then(value => navigator.clipboard.writeText(value));
+        }
+      })()
+    : text.then(value => navigator.clipboard.writeText(value));
+  return Promise.resolve(written).then(() => true, () => false);
 }
 
 async function update(url, method, data, notice) {
@@ -1121,9 +1142,6 @@ async function doAction(action, itemId, tab) {
     case 'edit-guest':
       openDialog('게스트 수정', guestForm(state.detail.guests.find(guest => guest.id === itemId)));
       break;
-    case 'copy-report':
-      await copy(reportText(state.detail, club.name));
-      break;
     case 'copy-last-report':
       await copy(reportText(state.last, club.name));
       break;
@@ -1392,7 +1410,24 @@ async function doSubmit(kind, itemId, data, form) {
         : ['priorSingles', 'priorTubes', 'remainingSingles', 'courtDonation'];
       const settlement = Object.fromEntries(fields.map(key => [key, Number(read(data, key))]));
       settlement.confirmed = data.has('confirmed');
-      await update(`${adminEventPath()}/settlement`, 'PUT', settlement, '마무리 기록을 저장했어요.');
+      // 저장하고 글 복사 (사용자 결정 2026-12-09): save, then copy the 마무리 글 made from what the server kept. The copy is
+      // asked for before the save (copyWhenReady); a failed save rejects the text, so nothing is copied and run() shows why.
+      let give;
+      let refuse;
+      const text = new Promise((resolve, reject) => { give = resolve; refuse = reject; });
+      const copied = copyWhenReady(text);
+      let report;
+      try {
+        const { settlement: kept } = await request(`${adminEventPath()}/settlement`, 'PUT', settlement);
+        report = reportText({ ...state.detail, settlement: kept }, club.name);
+        give(report);
+      } catch (error) {
+        refuse(error);
+        throw error;
+      }
+      const done = await copied;
+      await showSaved(done ? '마무리 기록을 저장하고 글을 복사했어요.' : '마무리 기록을 저장했어요.');
+      if (!done) copyByHand(report);
       break;
     }
     case 'reset-member': {

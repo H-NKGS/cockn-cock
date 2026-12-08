@@ -132,7 +132,7 @@
             <svg class="now-meter" viewBox="0 0 ${Math.max(report.total, 1)} 1" preserveAspectRatio="none" role="img" aria-label="응답 ${responded}/${report.total}명"><rect width="${responded}" height="1"/></svg></div>
             <div class="now-actions">${action(closed ? '마감 안내 복사' : '투표 링크 복사', closed ? 'copy-vote-closed' : 'copy-link', event.id, {tone: pollAvailable || closed ? 'primary' : 'secondary', extra: 'data-kind="vote"'})}</div>
 </section>
-          <section class="vote-roster" aria-label="응답 명단"><header class="list-tools"><h2>미응답 ${silent.length}명</h2>${silent.length && !event.finalized ? '<p>누르면 응답 변경</p>' : ''}</header>
+          <section class="vote-roster" aria-label="응답 명단"><header class="list-tools"><h2>미응답 ${silent.length}명</h2></header>
             ${silent.length ? chips(silent.map(member => chip(member))) : `<p class="muted home-empty">${members.length ? '모두 응답했어요.' : '이 일정에 등록된 멤버가 없어요.'}</p>`}
             ${waiting.length ? `<header class="list-tools"><h2>대기 ${waiting.length}명</h2></header>${chips(waiting.map(member => chip(member, `${position(member)}번`)))}` : ''}
             ${answered.length ? `<details class="event-past"><summary>응답한 ${answered.length}명${icon('chevron-right', 16)}</summary>${[['early', '선발'], ['late', '후발'], ['yes', '참석'], ['no', '불참']]
@@ -211,7 +211,7 @@
           ? `<form class="settlement-form form-grid" data-form="settlement" data-id="${e(event.id)}">
               ${fields.map(([label, key, amount]) => field(label, input(key, amount, 'type="number" min="0" max="10000000" required'))).join('')}
               ${legacy ? '' : `<p class="stock-total form-field-full" aria-live="polite">최종 잔량 <strong data-stock-total>${report.recorded ? report.closingShuttles : opening}개</strong></p>`}
-              <div class="form-field-full"><button class="btn btn-primary" type="submit">마무리 기록 저장</button></div>
+              <div class="form-field-full"><button class="btn btn-primary" type="submit">저장하고 글 복사</button></div>
             </form>`
           : '';
         const ready = event.finalized && report.recorded;
@@ -219,15 +219,16 @@
         const note = event.finalized ? (report.recorded ? '' : '출석을 다시 열어 콕과 찬조금 기록을 입력할 수 있어요.')
           : enabled ? '' : '출석 체크가 시작되면 마무리 기록을 입력할 수 있어요.';
         // The live settlementPanel: the numbers read as one line, as 참석 투표; the form on the page with no box.
-        // 시안: in the order it is done — the count, what is missing, the numbers to fill in, and 마무리 글 복사 last (it
-        // stood above the form, locked, before anything was filled in).
+        // 시안: in the order it is done — the count, what is missing, the numbers to fill in. 저장하고 글 복사 (사용자 결정
+        // 2026-12-09) is the form's one button: it saves, then copies. A finalized event has no form, so its 마무리 글 복사
+        // stands alone.
         return `<section id="settlement" class="settle-box" aria-labelledby="settlement-title"><h2 id="settlement-title" class="sr-only">모임 마무리</h2>
           <p class="vote-total">실제 참여 ${report.total}명</p>
           <p class="muted">회원 ${report.members}명 · 게스트 ${report.arrivals}명${report.recorded ? ` · 콕 이월 ${report.closingShuttles}개 · 코트 찬조금 ${report.courtDonation.toLocaleString('ko-KR')}원` : ''}${event.finalized ? ' · 마무리 확정' : ''}</p>
           ${paid ? `<p class="form-note">${paid}</p>` : ''}
           ${note ? `<p class="form-note">${note}</p>` : ''}
           ${form}
-          <div class="now-actions settle-copy">${action('마무리 글 복사', 'copy-settlement', event.id, {tone: ready ? 'primary' : 'secondary', symbol: 'clipboard', extra: ready ? '' : 'disabled'})}</div></section>`;
+          ${ready ? `<div class="now-actions settle-copy">${action('마무리 글 복사', 'copy-settlement', event.id, {tone: 'primary', symbol: 'clipboard'})}</div>` : ''}</section>`;
       }
 
       // 박스 동작 (DESIGN.md 5), as the live 회차 박스: 상단 고정 and 일정 수정 are icons at the head's top-right with 더보기

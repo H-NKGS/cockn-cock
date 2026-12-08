@@ -118,16 +118,16 @@
     popup.style.top = (flip ? field.top - popup.offsetHeight : field.bottom) + 'px';
   }
 
-  function scheduleValue(value, type) {
-    if (!value) return '선택하세요';
+  // 날짜는 한 모양 (DESIGN.md 투표·공지 화면 규칙 2, 사용자 결정 2026-12-09, member-label.mjs whenLabel): a chosen date reads
+  // "11월 25일 (수)", a time "10:00", both "11월 25일 (수) 10:00" — not "2026년 11월 25일" or "오전 10시 00분".
+  function pickedValue(value, type) {
+    if (!value) return '';
+    if (type === 'time') return value;
     const [day, clock] = value.split('T');
-    const [year, month, date] = type === 'time' ? [] : day.split('-');
-    const dateText = year ? `${year}년 ${Number(month)}월 ${Number(date)}일` : '';
-    const time = type === 'time' ? day : clock;
-    if (!time) return dateText;
-    const [hour, minute] = time.split(':');
-    const timeText = `${Number(hour) < 12 ? '오전' : '오후'} ${Number(hour) % 12 || 12}시 ${minute}분`;
-    return dateText ? `${dateText} · ${timeText}` : timeText;
+    const [, month, date] = day.split('-');
+    if (!date) return value;
+    const weekday = '일월화수목금토'[new Date(day + 'T00:00:00Z').getUTCDay()];
+    return `${Number(month)}월 ${Number(date)}일 (${weekday})${clock ? ' ' + clock : ''}`;
   }
 
   // Keys inside an open picker (a select's): ↑↓ through the list or the hours and minutes, ←→↑↓ by day and week in the
@@ -194,7 +194,7 @@
     field.setAttribute('aria-hidden', 'true');
 
     function refresh() {
-      const value = (select ? field.selectedOptions[0]?.label : schedule ? scheduleValue(field.value, field.type) : field.value.replace('T', ' ')) || '선택하세요';
+      const value = (select ? field.selectedOptions[0]?.label : pickedValue(field.value, field.type)) || '선택하세요';
       display.textContent = value;
       trigger.setAttribute('aria-label', name + ' ' + value);
       trigger.disabled = field.matches(':disabled') || field.readOnly;

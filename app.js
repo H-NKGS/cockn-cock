@@ -127,11 +127,21 @@
   function persist(message) {
     showToast(model.save(state) ? message : message + ' · 브라우저 저장 공간을 사용할 수 없어요.');
   }
-  function showToast(message) {
+  // undo: a function for 되돌리기 in the toast (미확인 모두 결석, 사용자 결정 2026-12-09); the toast then stays 7s, not 3.7s.
+  function showToast(message, undo) {
     clearTimeout(toastTimer);
     toast.textContent = message;
+    if (undo) {
+      const back = Object.assign(document.createElement('button'), {type:'button', className:'toast-action', textContent:'되돌리기'});
+      back.addEventListener('click', () => {
+        clearTimeout(toastTimer);
+        toast.classList.remove('visible');
+        undo();
+      }, {once:true});
+      toast.append(back);
+    }
     toast.classList.add('visible');
-    toastTimer = setTimeout(() => toast.classList.remove('visible'), 3700);
+    toastTimer = setTimeout(() => toast.classList.remove('visible'), undo ? 7000 : 3700);
   }
   function readPeriod(date) {
     const [, month, day] = date.split('-').map(Number);
@@ -549,6 +559,14 @@
       return copied;
     }
   }
+  // 마무리 글 (the live reportText): copied by 저장하고 글 복사 and, once finalized, 마무리 글 복사.
+  function settlementText(event) {
+    const report = settlement(event);
+    return [`썬콕19 모임 마무리 · ${fullDate(event.date)}`, `운동 ${event.time}–${event.endTime} · ${event.place}`,
+      `총 ${report.total}명 (회원 ${report.members}명 · 게스트 ${report.arrivals}명)`,
+      `콕 최종 잔량 ${report.closingShuttles}개`,
+      `코트 찬조금 ${report.courtDonation.toLocaleString('ko-KR')}원`].filter(Boolean).join('\n');
+  }
   function notifyCopy(copied, success) {
     const message = copied ? success : '자동 복사를 사용할 수 없어요. 내용을 선택해 직접 복사해 주세요.';
     const shareFeedback = modal.open && modal.querySelector('.share-feedback');
@@ -782,13 +800,8 @@
     }
     if (action === 'open-event-notice') return openEventNotice(event,trigger);
     if (action === 'copy-settlement' && event.finalized) {
-      const report = settlement(event);
-      if (!report.recorded) return showToast('콕과 찬조금 기록을 먼저 입력해 주세요.');
-      const lines = [`썬콕19 모임 마무리 · ${fullDate(event.date)}`, `운동 ${event.time}–${event.endTime} · ${event.place}`,
-        `총 ${report.total}명 (회원 ${report.members}명 · 게스트 ${report.arrivals}명)`,
-        `콕 최종 잔량 ${report.closingShuttles}개`,
-        `코트 찬조금 ${report.courtDonation.toLocaleString('ko-KR')}원`];
-      copy(lines.filter(Boolean).join('\n')).then(result => notifyCopy(result,'가상 모임 마무리 공지를 복사했어요.'));
+      if (!settlement(event).recorded) return showToast('콕과 찬조금 기록을 먼저 입력해 주세요.');
+      copy(settlementText(event)).then(result => notifyCopy(result,'가상 모임 마무리 공지를 복사했어요.'));
       return;
     }
     if (action === 'toggle-poll' && !event.finalized && !event.cancelled && !deadlinePassed(event)) {
@@ -814,10 +827,18 @@
       ui.justChecked = marks[member] ? `${member}:${action}` : null;
       if (!model.save(state)) showToast('브라우저 저장 공간을 사용할 수 없어요.');
     } else if (action === 'mark-pending-absent' && event.date <= today && !event.finalized) {
-      for (const id of event.roster) {
-        if (!event.attendance[id]) event.attendance[id] = 'absent';
-      }
-      persist('미확인 회원만 결석으로 기록했어요.');
+      // 되돌리기 (사용자 결정 2026-12-09: pressed by mistake once, aiming at a row): only the members this press marked go
+      // back to 미확인, and only while they still read 결석 and the event is not finalized.
+      const marked = event.roster.filter(id => !event.attendance[id]);
+      for (const id of marked) event.attendance[id] = 'absent';
+      const saved = model.save(state);
+      showToast(`미확인 ${marked.length}명을 결석으로 기록했어요.${saved ? '' : ' · 브라우저 저장 공간을 사용할 수 없어요.'}`, () => {
+        const current = state.events.find(item => item.id === event.id);
+        if (!current || current.finalized) return showToast('출석을 확정한 뒤라 되돌릴 수 없어요.');
+        for (const id of marked) if (current.attendance[id] === 'absent') delete current.attendance[id];
+        persist(`${marked.length}명을 다시 미확인으로 돌렸어요.`);
+        renderPage();
+      });
     } else if (action === 'finalize' && event.date <= today && !event.finalized && !event.cancelled) {
       if (attendanceCounts(event).pending) return showToast('아직 출석을 기록하지 않은 회원이 있어요.');
       event.finalized = true;
@@ -918,6 +939,7 @@
     let message;
     let target;
     let stepBack = false;
+    let copyAfter = '';
     if (type === 'event') {
       if (value('deadline') && value('deadline') > value('date')) return fieldError(form,'deadline','투표 마감은 일정 날짜 이전으로 정해 주세요.');
       let event = state.events.find(item => item.id === id);
@@ -1026,6 +1048,8 @@
         }
         event.settlement = Object.fromEntries(fields.map(key => [key,Number(value(key))]));
         message = '마무리 기록을 저장했어요.';
+        // 저장하고 글 복사 (사용자 결정 2026-12-09): saved above, copied below while the press still counts as the user's.
+        copyAfter = settlementText(event);
       }
     } else if (type === 'attendance') {
       // 출석 상세 (screens.js attendanceDialog): 직접·대타 인정 stays only with 출석, as the row tap keeps it.
@@ -1063,6 +1087,7 @@
     } else return;
     if (modal.open) modal.close();
     persist(message);
+    if (copyAfter) copy(copyAfter).then(result => notifyCopy(result, '마무리 기록을 저장하고 글을 복사했어요.'));
     renderPage();
     if (stepBack) history.back();
     else if (target) routeTo(target);

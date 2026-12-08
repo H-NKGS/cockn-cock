@@ -239,22 +239,23 @@ button.name-chip { cursor: pointer; }
 .att .search-field input { width: 100%; }
 .att-list { margin: 0; padding: 0; list-style: none; border-block: 1px solid var(--line); }
 /* 당일 출석 (사용자 결정 2026-11-29): the name on top, then 출석 · 콕 2개 · 줄서기 as three equal buttons of one tap each and
-   상세 at the end. A pressed button takes a black edge and the filled round check, as the vote's answer rows do. */
+   상세 at the end. 테두리 줄이기 (사용자 결정 2026-12-09, the vote's answer rows): no box, a pale grey face; a pressed button
+   turns pale lime and its round mark lime with a dark grey check — no black edge, no black check. */
 .att-list li { display: grid; gap: var(--space-8); padding-block: var(--space-12); }
 .att-list li + li { border-top: 1px solid var(--line); }
 .att-list li[hidden], .att[data-only] .att-list li[data-selected="true"] { display: none; }
 .att-name { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
 .att-name small { color: var(--muted); font-size: var(--t3); }
 .att-marks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: var(--space-8); align-items: center; }
-.att-mark { display: flex; align-items: center; justify-content: center; gap: var(--space-8); min-width: 0; min-height: 48px; padding: var(--space-8); border: 1px solid var(--field-line); border-radius: var(--control-radius); background: var(--surface); color: var(--ink); font-size: var(--t3); font-weight: 600; white-space: nowrap; transition: border-color var(--dur-quick); }
-.att-mark[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.att-mark { display: flex; align-items: center; justify-content: center; gap: var(--space-8); min-width: 0; min-height: 48px; padding: var(--space-8); border: 0; border-radius: var(--control-radius); background: var(--gray-100); color: var(--ink); font-size: var(--t3); font-weight: 600; white-space: nowrap; transition: background-color var(--dur-quick); }
+.att-mark[aria-pressed="true"] { background: color-mix(in srgb, var(--lime) 40%, var(--white)); }
 .att-mark:disabled { cursor: default; }
-.att-check { position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 28px; border: 2px solid var(--field-line); border-radius: 50%; background: var(--surface); overflow: hidden; transition: border-color var(--dur-quick) linear; }
+.att-check { position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 28px; border: 1px solid var(--field-line); border-radius: 50%; background: var(--surface); overflow: hidden; transition: border-color var(--dur-quick) linear; }
 .att-mark .att-check { width: 24px; height: 24px; }
-.att-mark[aria-pressed="true"] .att-check { border-color: var(--court); }
+.att-mark[aria-pressed="true"] .att-check { border-color: var(--lime); }
 .att-foot { position: sticky; z-index: 2; bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: 52px; margin-top: var(--space-12); padding: var(--space-4) var(--space-8) var(--space-4) var(--space-16); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-variant-numeric: tabular-nums; }
 .att-foot .btn[aria-pressed="true"] { background: var(--accent-soft); }
-@media (hover: hover) { .att-mark:not(:disabled):hover { border-color: var(--ink); } }
+@media (hover: hover) { .att-mark:not(:disabled, [aria-pressed="true"]):hover { background: var(--gray-200); } }
 .att-actions { margin-top: var(--space-12); }
 /* 마무리 and 게스트 (단순화 7): the numbers as one line and the form on the page, as 참석 투표; guests are rows like the
    회원 명단. A state is a word: plain, --court 600 when it asks for something, --muted when it is the usual. */
@@ -423,12 +424,20 @@ button.name-chip { cursor: pointer; }
 .pill-muted { background: var(--hint); color: var(--muted); }
 .member-label {
   display: inline-block; justify-self: start; width: fit-content; max-width: 100%;
-  padding: var(--space-4) var(--space-8); border-radius: 6px; background: none; color: var(--neutral-ink);
+  padding: var(--space-4) 0; border-radius: 6px; background: none; color: var(--neutral-ink);
   font-size: var(--t3); line-height: 1.45; white-space: normal; overflow-wrap: anywhere;
 }
-.member-label[data-gender="male"] { background: var(--member-male-bg); }
-.member-label[data-gender="female"] { background: var(--white); box-shadow: inset 0 0 0 1px var(--member-female-line); }
-.member-label[data-gender="other"] { background: var(--white); outline: 1px dashed var(--member-other-line); outline-offset: -1px; }
+/* 성별 표시 (사용자 결정 2026-12-09): one small grey sign after the name — ♂ 남성, ♀ 여성, ⚲ 기타 — and nothing for 미기재.
+   No face, edge or lime (lime means "chosen", 2026-11-28) and no word (2026-11-27); the 회원 탭's "나" is a lime dot before
+   the name, so the two never look alike. Readers hear the word from the .sr-only text. */
+.member-label[data-gender="male"]::after, .member-label[data-gender="female"]::after, .member-label[data-gender="other"]::after {
+  content: ""; display: inline-block; width: 13px; height: 13px; margin-inline-start: var(--space-4); vertical-align: -1px;
+  background: var(--member-mark); -webkit-mask: var(--gender-sign) center / contain no-repeat; mask: var(--gender-sign) center / contain no-repeat;
+}
+.member-label[data-gender="male"] { --gender-sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6.5' cy='9.5' r='4.2'/%3E%3Cpath d='M9.6 6.4 14 2M10 2h4v4'/%3E%3C/svg%3E"); }
+.member-label[data-gender="female"] { --gender-sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='8' cy='5.8' r='4.2'/%3E%3Cpath d='M8 10v5.2M5.4 12.8h5.2'/%3E%3C/svg%3E"); }
+.member-label[data-gender="other"] { --gender-sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='8' cy='5.8' r='4.2'/%3E%3Cpath d='M8 10v5.2'/%3E%3C/svg%3E"); }
+@media (forced-colors: active) { .member-label::after { background: CanvasText; forced-color-adjust: none; } }
 .data-table .member-label { white-space: nowrap; }
 .progress-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8); width: min(100%, 20rem); }
 .progress-filters > :is(label, .form-picker) { min-width: 0; }
@@ -518,10 +527,10 @@ input[type=checkbox]:checked::before, [aria-pressed="true"] > .att-check::before
 input[type=checkbox]:checked::after, [aria-pressed="true"] > .att-check::after { opacity: 1; clip-path: inset(0); transition: opacity 0s, clip-path var(--dur-quick) ease-out calc(var(--dur-quick) * .75); }
 .att-check::after { width: 15px; height: 15px; }
 /* 테두리 줄이기 (사용자 결정 2026-12-09): off is one thin grey line; on fills lime from the bottom with a dark grey check
-   (no black edge, no black fill). The 출석 체크 buttons' .att-check keeps its own look (다음 단계). */
+   (no black edge, no black fill). The 출석 체크 buttons' .att-check is the same since 2026-12-09 (3단계). */
 input[type=checkbox] { border-width: 1px; }
-input[type=checkbox]::before { background: var(--lime); }
-input[type=checkbox]::after { background: var(--gray-700); }
+input[type=checkbox]::before, .att-check::before { background: var(--lime); }
+input[type=checkbox]::after, .att-check::after { background: var(--gray-700); }
 input[type=checkbox]:checked { border-color: var(--lime); }
 input[type=checkbox]:disabled { opacity: .45; cursor: default; }
 textarea { min-height: 100px; resize: vertical; }
@@ -580,7 +589,10 @@ textarea { min-height: 100px; resize: vertical; }
 .copy-text { width: 100%; }
 .form-actions { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }
 .toast { display: none; position: fixed; inset: auto var(--space-16) var(--space-16) auto; z-index: 20; max-width: calc(100vw - 2 * var(--space-16)); padding: var(--space-12) var(--space-16); border-radius: 10px; background: var(--ink); color: #fff; font-weight: 600; font-size: var(--t3); box-shadow: 0 8px 25px #17171730; }
-.toast.visible { display: block; }
+.toast.visible { display: flex; align-items: center; gap: var(--space-12); }
+/* 되돌리기 in a toast (미확인 모두 결석, 사용자 결정 2026-12-09): a lime word on the black toast, 44px to press. */
+.toast-action { flex: none; min-height: var(--touch-target); margin-block: calc(-1 * var(--space-8)); margin-inline-end: calc(-1 * var(--space-8)); padding: 0 var(--space-8); border: 0; border-radius: var(--control-radius); background: none; color: var(--lime); font: inherit; font-weight: 600; cursor: pointer; }
+.toast-action:focus-visible { outline: 2px solid var(--lime); outline-offset: -2px; }
 :root:has(.att-foot) .toast { bottom: 84px; }
 @media (max-width: 1100px) {
   :root { --sidebar-width: 190px; }
@@ -821,8 +833,10 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 }
 .picker-trigger {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); width: 100%;
-  min-height: 40px; padding: var(--space-8) var(--space-12); border: 1px solid var(--field-line); border-radius: var(--control-radius); background: var(--surface); text-align: left;
+  min-height: 40px; padding: var(--space-8) var(--space-12); border: 1px solid transparent; border-radius: var(--control-radius); background: var(--neutral-soft); color: var(--ink); text-align: left;
 }
+/* 고르기 칸 (사용자 결정 2026-12-09): a grey face only, no edge (it had both); text fields keep their 1px line. The edge
+   comes back only to show focus, an open list or a problem. */
 .picker-trigger::after { content: ''; flex: none; width: 6px; height: 6px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
 .picker-trigger:focus-visible {
   border-color: var(--focus);
@@ -937,7 +951,6 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
   display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-12); row-gap: var(--space-4); min-height: 60px;
   margin: 0; padding: var(--space-8) var(--space-12); background: var(--neutral-soft); color: var(--neutral-ink);
 }
-.dialog [data-form="event"] .picker-trigger:not([aria-expanded="true"], [aria-invalid="true"], :focus-visible) { border-color: var(--neutral-muted); }
 .dialog [data-form="event"] .picker-trigger::after { grid-column: 2; grid-row: 1 / span 2; width: 8px; height: 8px; margin-inline-end: var(--space-2); border-color: var(--neutral-muted); }
 .dialog [data-form="event"] .picker-caption { grid-column: 1; color: var(--neutral-muted); font-size: var(--t3); line-height: 1.25; }
 .dialog [data-form="event"] .picker-value { grid-column: 1; font-size: var(--t2); line-height: 1.5; overflow-wrap: anywhere; }
