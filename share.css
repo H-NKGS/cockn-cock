@@ -565,8 +565,9 @@
 }
 
 /* 카카오톡 투표 화면처럼 (사용자 요청 2026-11-29): one full-width row per answer, a round mark at the left, the label in
-   18px and, with counts, "n명" at the right over a bar of that answer's share. A chosen row: a lime mark with a black check
-   and a black edge; its bar turns lime too, so "mine" reads at a glance. */
+   18px and, with counts, "n명" at the right over a bar of that answer's share. 테두리 줄이기 (사용자 결정 2026-12-09:
+   "체크박스와 투표 박스의 테두리가 너무 많다"): no box around a row, a pale grey face instead; a chosen row turns pale
+   lime and its mark is lime with a dark grey check — no black edge or black check. */
 .public-choice-list {
   display: grid;
   gap: var(--space-8);
@@ -581,8 +582,8 @@
   align-items: center;
   gap: var(--space-12);
   padding: var(--space-12) var(--space-16);
-  border: 1px solid var(--field-line);
   border-radius: var(--control-radius);
+  background: var(--gray-100);
   color: var(--ink);
   font-size: var(--t2);
   cursor: pointer;
@@ -605,7 +606,7 @@
   flex: none;
   width: 26px;
   height: 26px;
-  border: 2px solid var(--field-line);
+  border: 1px solid var(--field-line);
   border-radius: 50%;
   background: var(--white);
 }
@@ -613,12 +614,12 @@
 .choice-mark::after {
   content: '';
   position: absolute;
-  left: 7px;
-  top: 3px;
+  left: 8px;
+  top: 4px;
   width: 6px;
   height: 11px;
-  border: solid var(--ink);
-  border-width: 0 2.5px 2.5px 0;
+  border: solid var(--gray-700);
+  border-width: 0 2px 2px 0;
   rotate: 45deg;
   opacity: 0;
 }
@@ -632,16 +633,15 @@
 }
 
 .choice-bar rect {
-  fill: var(--gray-200);
+  fill: var(--gray-300);
 }
 
 .public-choice input:checked + span {
-  border-color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--ink);
+  background: color-mix(in srgb, var(--lime) 40%, var(--white));
 }
 
 .public-choice input:checked + span .choice-mark {
-  border-color: var(--ink);
+  border-color: var(--lime);
   background: var(--lime);
 }
 
@@ -653,10 +653,10 @@
   fill: color-mix(in srgb, var(--lime) 60%, var(--white));
 }
 
-/* 카카오톡 투표 화면 (사용자 요청 2026-11-29). The head is centred: a small 참석 투표, the title large, then when·where and
-   how many answered·deadline in two quiet lines. Before one's own vote the rows carry no numbers; after it they are the
-   result (read, not pressed): each a bar with "33% · 2명", the most chosen answer outlined, one's own answer the lime
-   check, the others' marks filled grey. One wide button stays in reach above the tab bar: lime 투표하기, or grey
+/* 카카오톡 투표 화면 (사용자 요청 2026-11-29). The head is centred (kept, 사용자 결정 2026-12-09): the title large, then
+   when·where and how many answered·마감 in quiet lines. Before one's own vote the rows carry no numbers; after it they
+   are the result (read, not pressed): each a bar with "2명", one's own answer the lime check and lime bar, nothing else
+   marked (2026-12-09: no outlined top answer). One wide button stays in reach above the tab bar: lime 투표하기, or grey
    다시 투표하기 that opens the choices again (app.mjs revote). */
 .vote-card .public-story-head { justify-items: center; text-align: center; }
 .main-content .vote-card .public-share-type { justify-content: center; }
@@ -667,9 +667,7 @@
 .vote-lock { display: grid; gap: var(--space-16); min-width: 0; margin: 0; padding: 0; border: 0; }
 .vote-form[data-mode="edit"] :is(.choice-bar, .public-choice small) { display: none; }
 .vote-form[data-mode="result"] .public-choice span { cursor: default; }
-.vote-form[data-mode="result"] .public-choice input:checked + span { border-color: var(--field-line); box-shadow: none; }
-.vote-form[data-mode="result"] .public-choice.is-top span { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
-.vote-form[data-mode="result"] .public-choice input:not(:checked) + span .choice-mark { border-color: var(--gray-300); background: var(--gray-300); }
+.vote-form[data-mode="result"] .public-choice input:checked + span { background: var(--gray-100); }
 .vote-form[data-mode="result"] .public-choice small { color: var(--muted); }
 .vote-bar { position: sticky; bottom: var(--space-16); z-index: 2; display: grid; margin: 0 calc(-1 * var(--space-16)); padding: var(--space-8) var(--space-16); background: var(--surface); }
 .vote-bar .share-button { min-height: 52px; font-size: var(--t2); }
@@ -746,21 +744,21 @@
 .member-records { list-style: none; margin: 0; padding: 0; }
 .member-record + .member-record { border-top: 1px solid var(--line); }
 .member-record-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-12); min-height: 58px; padding: var(--space-12) 0; overflow-wrap: anywhere; }
-/* 시안: the 일정 row starts with the date column (styles.css .event-when). */
-.member-record-dated { grid-template-columns: auto minmax(0, 1fr) auto; }
-/* .public-share-card time (display: block) would put the 날짜 칸's day and time on one wrapping line; keep its two rows. */
-.member-record-dated .event-when { display: grid; }
 .member-record-link strong { display: block; }
 .member-record-link > span:first-child { display: grid; gap: var(--space-4); min-width: 0; }
 /* The card's own date (.public-share-card time) sits 8 under its title; a row's date keeps the row's 4. */
 .member-record-link time { margin-top: 0; }
 .member-record-link:hover strong { text-decoration: underline; text-underline-offset: 3px; }
-.member-record-meta { display: grid; color: var(--muted); font-size: var(--t3); line-height: 1.45; font-variant-numeric: tabular-nums; }
-.member-record-action { padding: var(--space-8) var(--space-12); border: 1px solid var(--edge); border-radius: var(--control-radius); color: var(--ink); font-size: var(--t3); font-weight: 600; white-space: nowrap; }
-.member-record-open { border-color: transparent; background: var(--accent-soft); }
+.member-record-meta { display: block; color: var(--muted); font-size: var(--t3); line-height: 1.45; font-variant-numeric: tabular-nums; }
+/* 일정 줄의 회색 줄 (2026-12-09): each part keeps its words together and the line breaks only between parts. The "·"
+   goes before every part, in the 16px the row is pulled left by, so a part that starts a line has its "·" clipped
+   off: no "·" is ever left alone at a line's end or start (환씨 검증 2026-12-09, 390 폭 "응답 완료 ·" ↵ "마감 …"). */
+.member-record-parts { overflow: hidden; }
+.member-record-parts > span { display: flex; flex-wrap: wrap; margin-left: calc(-1 * var(--space-16)); }
+.member-record-parts > span > span { position: relative; max-width: 100%; padding-left: var(--space-16); }
+.member-record-parts > span > span::before { content: "·"; position: absolute; left: 0; width: var(--space-16); text-align: center; }
 .member-record-arrow { display: grid; color: var(--muted); }
 .member-list :is(h1, h2) { font-size: var(--t2); margin-bottom: var(--space-4); }
-.member-record-done { border-color: transparent; background: var(--accent-soft); color: var(--court); }
 .public-story-head .public-title {
   margin: var(--space-8) 0 0;
   color: inherit;
@@ -835,7 +833,7 @@
 .main-content .public-event-facts { gap: var(--space-4); padding: 0; border-radius: 0; background: none; }
 .main-content .public-event-facts dd { font-weight: 400; }
 .main-content .public-receipt { padding: 0; border-radius: 0; background: none; }
-.main-content .public-choice span { transition: border-color var(--dur-quick); }
+.main-content .public-choice span { transition: background-color var(--dur-quick); }
 .main-content .member-count-bar { height: 6px; }
 .main-content .member-list:not(.member-record-card) { overflow: visible; border: 0; border-radius: 0; background: none; }
 .main-content .member-list:not(.member-record-card) > .public-share-content { padding: 0; }
@@ -844,8 +842,6 @@
 .main-content .member-list h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .main-content .member-record-link { min-height: 64px; }
 .main-content .member-record-link strong { transition: color var(--dur-quick); }
-.main-content .member-record-action, .main-content .member-record-done { padding: 0; border: 0; background: none; color: var(--muted); font-weight: 400; }
-.main-content .member-record-open { background: none; color: var(--court); font-weight: 600; }
 .main-content .member-record-arrow { transition: translate var(--dur-quick) var(--ease-settle), color var(--dur-quick); }
 /* 내 번호 정하기 comes first, 내 로그인 last: the rows start at the page edge now, so the note does too. */
 .main-content .member-pin { padding: 0 0 var(--space-12); }
@@ -854,8 +850,8 @@
 @media (hover: hover) {
   .main-content .member-record-link:hover strong { color: var(--court); text-decoration: none; }
   .main-content .member-record-link:hover .member-record-arrow { color: var(--court); translate: 3px 0; }
-  .main-content .public-choice:hover span { border-color: var(--court); }
-  .main-content .vote-form[data-mode="result"] .public-choice:not(.is-top):hover span { border-color: var(--field-line); }
+  .main-content .public-choice:hover input:not(:checked) + span { background: var(--gray-200); }
+  .main-content .vote-form[data-mode="result"] .public-choice:hover input:not(:checked) + span { background: var(--gray-100); }
 }
 /* 간격 (DESIGN.md 간격 단계): the share pages' wider room from 701px, in place of the old fluid clamp() values. */
 @media (min-width: 701px) {

@@ -67,7 +67,9 @@ export function calendarTarget(month, step) {
 // 일정 추가 from today on (action). done: every event of the day is over.
 export function calendarDayPanel(date, rows, { listClass = 'event-list', action = '', done = false } = {}) {
   if (!date) return '';
-  const label = dayLabel(new Date(`${date}T00:00:00Z`));
+  // The one date shape (투표·공지 화면 규칙 2026-12-09): "11월 27일 (금)"; the day buttons keep 금요일 for reading programs.
+  const day = new Date(`${date}T00:00:00Z`);
+  const label = `${day.getUTCMonth() + 1}월 ${day.getUTCDate()}일 (${'일월화수목금토'[day.getUTCDay()]})`;
   const count = rows.length ? `${done ? '지난 일정' : '일정'} ${rows.length}개` : '';
   return `<section class="calendar-selection" aria-labelledby="calendar-selected-title">
     <div class="calendar-selection-head"><div><h3 id="calendar-selected-title"><time datetime="${escapeText(date)}">${label}</time></h3>

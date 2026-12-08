@@ -319,10 +319,9 @@
   // 시안 (일정 섹션 정보 순서): the row says what to do first; when it is (date, day and start) moves to its own column
   // (member-label.mjs eventWhen). due: today, a vote closing within a day, or a wrap-up still open — said in black 600
   // (.state-due), the rest grey. Each part keeps its words together and the line breaks only at " · ".
+  // 마감 is said one way (투표·공지 화면 규칙 2026-12-09): "마감 11월 28일 (토) 15:30" (the live deadlineWords).
   function deadlineText(event) {
-    const days = Math.round((Date.parse(event.deadline) - Date.parse(today)) / 86400000);
-    const [, month, day] = event.deadline.split('-').map(Number);
-    return `${days === 0 ? '오늘' : days === 1 ? '내일' : `${month}.${day}`} ${event.deadlineTime || '23:59'}`;
+    return `마감 ${window.clubMemberLabel.whenLabel(event.deadline, event.deadlineTime || '23:59')}`;
   }
   function stageParts(event, head = false) {
     const stage = flow.eventStage(flowEvent(event), flowNow);
@@ -334,7 +333,7 @@
       cancelled:[head ? '취소한 일정' : '취소'], done:['마무리 완료'],
       draft:head ? ['공개 전', '회원에게 보이지 않아요'] : ['공개 전'],
       waiting:['투표 닫힘'],
-      voting:head ? ['투표 중', `${deadlineText(event)} 마감`] : [`미응답 ${waiting}명`, `${deadlineText(event)} 마감`],
+      voting:head ? ['투표 중', deadlineText(event)] : [`미응답 ${waiting}명`, deadlineText(event)],
       closed:head ? ['투표 마감'] : ['투표 마감', `미응답 ${waiting}명`],
       today:['오늘', '출석 체크'],
       wrapup:['마무리 전', `${late}일 지남`]
@@ -400,7 +399,7 @@
       <div id="home-now">${card ? card.html : renderNow(pending)}</div>
       <div id="home-flows">${renderFlows(flows, (card ?? pending)?.id)}</div>
       ${homeList('최근 공지', 'home-notices-title', latest.map(notice => homeRow(`public-notice/${notice.id}`, `${pinMark(notice)}${escape(notice.title)}`,
-        `<time datetime="${escape(notice.date)}">${readPeriod(notice.date)}</time>`)), '아직 등록한 공지가 없어요.', moreLink('notices'))}
+        `<time datetime="${escape(notice.date)}">${dateLabel(notice.date)}</time>`)), '아직 등록한 공지가 없어요.', moreLink('notices'))}
       ${renderLast(last)}
     </div>`;
   }
@@ -435,7 +434,7 @@
     const attendance = () => nowStats(stage === 2 ? [['참석 예정', yes], ['출석', present], ['게스트', arrived]]
       : [['출석', present], ['게스트', arrived], ['참석 예정', yes]], present, yes, `출석 ${present}/${yes}명`);
     const closed = !pollIsOpen(event) && (event.voteClosed || deadlinePassed(event) || Object.values(event.votes).some(Boolean));
-    const vote = pollIsOpen(event) ? `${dateLabel(event.deadline)} ${event.deadlineTime} 투표 마감` : closed ? '투표가 마감됐어요' : '투표가 닫혀 있어요';
+    const vote = pollIsOpen(event) ? deadlineText(event) : closed ? '투표가 마감됐어요' : '투표가 닫혀 있어요';
     const [kicker, fact, numbers, actions] = {
       1:() => ['다음 일정', `${escape(event.place)} · ${escape(vote)}`,
         nowStats([['선발', early], ['후발', late], ['점심', lunch], ['불참', no], ...(event.capacity ? [['대기', waiting]] : []), ['미응답', pending]], yes + no + waiting, total, `응답 ${yes + no + waiting}/${total}명`),
@@ -447,7 +446,7 @@
     }[stage]();
     return `<section class="panel now-card" aria-labelledby="next-event-title" data-fresh>
       ${event.date === today ? `<div class="today-in">${window.clubMemberLabel.todayHead(today)}</div><p class="now-when">${escape(kindPrefix(event))}${escape(event.time)}${event.endTime ? '–'+escape(event.endTime) : ''}</p>`
-        : `<p class="now-when">${kicker} · ${escape(kindPrefix(event))}${fullDate(event.date)} · ${escape(event.time)}${event.endTime ? '–'+escape(event.endTime) : ''}</p>`}
+        : `<p class="now-when">${kicker} · ${escape(kindPrefix(event))}${dateLabel(event.date)} ${escape(event.time)}${event.endTime ? '–'+escape(event.endTime) : ''}</p>`}
       <h2 id="next-event-title">${pinMark(event)}${escape(event.title)}</h2>
       <p class="now-fact">${fact}</p>${nowSteps(stage)}${numbers}
       <div class="now-actions">${actions}</div></section>`;

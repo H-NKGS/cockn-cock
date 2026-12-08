@@ -2,7 +2,7 @@ import { shuttlecockMark } from './shuttlecock.mjs';
 import { loadingCenter, shellSkeleton } from './skeleton.mjs';
 import { awaitingVote, eventStage, finished, flowOrder, koreanNow, memberOrder } from './flow.mjs';
 import { calendarBlock, calendarButton, calendarDayPanel } from './calendar.mjs';
-import { eventWhen, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead } from './member-label.mjs';
+import { eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead } from './member-label.mjs';
 
 // Markup follows the demo (app.js, screens.js, share.js) so both share styles.css and share.css. See DESIGN.md.
 const escapeChars = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -11,7 +11,6 @@ export function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, char => escapeChars[char]);
 }
 
-const days = ['일', '월', '화', '수', '목', '금', '토'];
 const dateFormatter = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' });
 
 export function today() {
@@ -24,25 +23,9 @@ export function deadlinePassed(event) {
   return event.deadline <= new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 16);
 }
 
-function weekday(date) {
-  return days[new Date(`${date}T00:00:00Z`).getUTCDay()];
-}
-
+// The one date shape (투표·공지 화면 규칙, 사용자 결정 2026-12-09): "11월 29일 (일)" (member-label.mjs whenLabel).
 export function dateLabel(date) {
-  if (!date) return '';
-  const [, month, day] = date.split('-');
-  const name = weekday(date);
-  return name ? `${Number(month)}월 ${Number(day)}일 (${name})` : date;
-}
-
-function fullDate(date) {
-  const [, month, day] = date.split('-');
-  return `${Number(month)}월 ${Number(day)}일 ${weekday(date)}요일`;
-}
-
-function shortDate(date) {
-  const [, month, day] = date.split('-');
-  return `${Number(month)}월 ${Number(day)}일`;
+  return date ? whenLabel(date) : '';
 }
 
 function addDays(date, daysToAdd) {
@@ -209,13 +192,9 @@ export function deadlineLabel(deadline) {
   return day && time ? `${dateLabel(day)} ${time}` : '운영진에게 확인';
 }
 
-// The deadline in a row (일정 섹션 정보 순서, 사용자 승인 2026-11-30): 오늘·내일 or month.day, short enough to keep the
-// line whole beside the date column ("내일 10:00", "11.28 15:30").
-function deadlineShort(deadline, now = koreanNow()) {
-  const [day, time] = String(deadline ?? '').split('T');
-  if (!day || !time) return '운영진에게 확인';
-  const days = Math.round((Date.parse(day) - Date.parse(now.day)) / 86400000);
-  return `${days === 0 ? '오늘' : days === 1 ? '내일' : `${Number(day.slice(5, 7))}.${Number(day.slice(8, 10))}`} ${time}`;
+// 마감 is always said one way (사용자 결정 2026-12-09): "마감 11월 28일 (토) 15:30", in rows and cards alike.
+export function deadlineWords(deadline) {
+  return `마감 ${deadlineLabel(deadline)}`;
 }
 
 function voteLabel(slot, event) {
@@ -231,20 +210,19 @@ function voteLabel(slot, event) {
 // behind it shows that share of everyone who answered. The live CSP blocks style attributes, so the bar is an SVG sized
 // by its viewBox (countsBlock). The demo's share.js draws the same markup.
 // One answer row as in 카카오톡 투표 (사용자 요청 2026-11-29). With counts (the result, after one's own vote) the row is a
-// bar of that answer's share with "33% · 2명" at the right, and the most chosen 참석 answer (top) is outlined. Before
-// voting the form shows no numbers (share.css .vote-form[data-mode="edit"]).
-function choiceRow(type, name, value, checked, label, n, total, top = false) {
-  const share = total ? Math.round(n / total * 100) : 0;
+// bar of that answer's share with "2명" at the right (투표·공지 화면 규칙 2026-12-09: the count alone, no percent and no
+// outlined top answer; one's own answer is the lime check). Before voting the form shows no numbers
+// (share.css .vote-form[data-mode="edit"]).
+function choiceRow(type, name, value, checked, label, n, total) {
   const bar = total ? `<svg class="choice-bar" viewBox="0 0 ${total} 1" preserveAspectRatio="none" aria-hidden="true"><rect width="${n}" height="1"/></svg>` : '';
-  return `<label class="public-choice${top ? ' is-top' : ''}"><input type="${type}" name="${name}"${value ? ` value="${value}"` : ''}${checked ? ' checked' : ''}${type === 'radio' ? ' required' : ''}><span>${bar}<i class="choice-mark" aria-hidden="true"></i><b>${esc(label)}</b>${total ? `<small>${share}% · ${n}명</small>` : ''}</span></label>`;
+  return `<label class="public-choice"><input type="${type}" name="${name}"${value ? ` value="${value}"` : ''}${checked ? ' checked' : ''}${type === 'radio' ? ' required' : ''}><span>${bar}<i class="choice-mark" aria-hidden="true"></i><b>${esc(label)}</b>${total ? `<small>${n}명</small>` : ''}</span></label>`;
 }
 
 function choiceFields(event, vote, lunchLabel, slots = ['early', 'late', 'no'], counts = null) {
-  // The share of everyone who answered; the top answer is the one most chosen (ties are all outlined).
+  // The bars are each answer's share of everyone who answered. 참석 names the group for reading programs only.
   const total = counts ? counts.early + counts.late + counts.no : 0;
-  const most = total ? Math.max(...slots.map(slot => counts[slot])) : 0;
-  return `<fieldset class="public-choices"><legend>참석</legend><div class="public-choice-list">${slots.map(slot =>
-    choiceRow('radio', 'slot', slot, vote?.slot === slot, voteLabel(slot, event), counts?.[slot] ?? 0, total, most > 0 && counts[slot] === most)).join('')}</div></fieldset>
+  return `<fieldset class="public-choices"><legend class="sr-only">참석</legend><div class="public-choice-list">${slots.map(slot =>
+    choiceRow('radio', 'slot', slot, vote?.slot === slot, voteLabel(slot, event), counts?.[slot] ?? 0, total)).join('')}</div></fieldset>
     <div class="public-choice-list">${choiceRow('checkbox', 'lunch', '', vote?.lunch, lunchLabel, counts?.lunch ?? 0, total)}</div>`;
 }
 
@@ -253,10 +231,12 @@ function choiceFields(event, vote, lunchLabel, slots = ['early', 'late', 'no'], 
 const courtLines = '<div class="share-art-decoration" aria-hidden="true"><span></span><span></span><span></span></div>';
 
 // titleId: on the 홈 the title is an h2 under the page's hidden h1, and names the card; elsewhere it is the page's h1.
-function memberCard(kind, type, title, head, content, css = '', titleId = '') {
+// type: what shows above the title — TODAY, 취소된 일정, the pin — or '' (투표·공지 화면 규칙 2026-12-09: the app's own
+// labels 참석 투표 · 다음 일정 · 모임 공지 are not shown); spoken names the card for reading programs either way.
+function memberCard(kind, type, title, head, content, css = '', titleId = '', spoken = '') {
   const heading = titleId ? `<h2 id="${titleId}">${esc(title)}</h2>` : `<h1 tabindex="-1">${esc(title)}</h1>`;
   return `<article class="public-share-card${css ? ` ${css}` : ''}"${titleId ? ` aria-labelledby="${titleId}"` : ''}>
-    <header class="public-story-head share-art--${kind}">${courtLines}<span class="public-share-type">${type}</span>${heading}${head}</header>
+    <header class="public-story-head share-art--${kind}">${courtLines}${type ? `<span class="public-share-type">${type}</span>` : ''}${spoken ? `<span class="sr-only">${spoken}</span>` : ''}${heading}${head}</header>
     <div class="public-share-content">${content}</div></article>`;
 }
 
@@ -334,20 +314,21 @@ export function memberVoteScreen(event, vote, eligible, voteSaved = false, signe
 function voteCard(event, vote, eligible, voteSaved = false, signedIn = true, { home = false } = {}) {
   const answering = event.canVote && eligible && signedIn && !event.cancelled;
   const answered = event.counts ? event.counts.early + event.counts.late + event.counts.no : 0;
-  // 카카오톡 투표의 머리 (사용자 요청 2026-11-29): a small 참석 투표, the title large, then one line for when and where and
+  // 카카오톡 투표의 머리 (사용자 요청 2026-11-29): the title large (no 참석 투표 above it since 2026-12-09), then one line for when and where and
   // one for how many answered and the deadline, all centred. While the form is open the numbers live in its rows.
   // Date and place on lines of their own: together they overflow a phone's line (the grey place bar is 112px) and left
   // a lone "·" at the end of the first line (점검 2026-11-29).
   const head = `<p class="vote-when">${esc(dateLabel(event.date))} <span class="nowrap">${esc(event.time)}–${esc(event.endTime)}</span></p>
     <p class="vote-when">${placeText(event)}</p>
-    <p class="vote-meta">${answering ? `${answered}명 참여${event.counts?.waiting ? ` · 대기 ${event.counts.waiting}명` : ''} · ` : ''}마감 ${esc(deadlineLabel(event.deadline))}</p>`;
+    <p class="vote-meta">${answering ? `${answered}명 참여${event.counts?.waiting ? ` · 대기 ${event.counts.waiting}명` : ''} · ` : ''}${esc(deadlineWords(event.deadline))}</p>`;
   const notes = event.notes ? `<p class="public-share-body">${esc(event.notes)}</p>` : '';
-  const label = event.cancelled ? '취소된 일정' : '참석 투표';
+  // 취소된 일정 is a state, so it shows; 참석 투표 only names the card for reading programs (2026-12-09).
+  const label = event.cancelled ? '취소된 일정' : '';
   const type = home ? `${event.date === today() ? '<span class="today-label">TODAY</span>' : ''}${label}${pinMark(event)}` : label;
   return memberCard('vote', type, event.title, head, notes
     + (capacityInfo(event) ? `<p class="public-form-note">${capacityInfo(event)}</p>` : '')
     + voteResponse(event, vote, eligible, voteSaved, signedIn)
-    + (answering ? '' : countsBlock(event.counts, event)), 'vote-card', home ? 'member-next-title' : '');
+    + (answering ? '' : countsBlock(event.counts, event)), 'vote-card', home ? 'member-next-title' : '', '참석 투표');
 }
 
 // The answer part of a vote: the member's own form (or why there is none). The organisers' 일정 상세 shows the same
@@ -365,7 +346,11 @@ function voteResponse(event, vote, eligible, voteSaved = false, signedIn = true)
       <button class="share-button share-button--primary" type="button" data-action="sign-in">로그인하고 투표하기</button></div>`;
   } else if (event.canVote && eligible) {
     // After one's own vote the form shows the result, locked; 다시 투표하기 opens it again (app.mjs revote).
-    response = `<form class="public-form vote-form" data-form="vote" data-id="${esc(event.id)}" data-mode="${vote ? 'result' : 'edit'}">${current}
+    // The checked row already says one's own answer (투표·공지 화면 규칙 2026-12-09: no "내 응답 …" line over it); only
+    // what the rows cannot say stays — 대기 n번 or 참석 확정 under a 정원 — and 저장 완료 right after saving.
+    const said = `${vote?.waitingPosition ? `대기 ${vote.waitingPosition}번` : event.capacity && vote && vote.slot !== 'no' ? '참석 확정' : ''}`;
+    const receipt = said || voteSaved ? `<p class="public-receipt" role="status">${said ? `<strong>${said}</strong>` : ''}${voteSaved ? ' <span class="member-confirmed">저장 완료</span>' : ''}</p>` : '';
+    response = `<form class="public-form vote-form" data-form="vote" data-id="${esc(event.id)}" data-mode="${vote ? 'result' : 'edit'}">${receipt}
       ${event.capacity ? '<p class="public-form-note">정원이 차면 참석 응답은 대기로 등록돼요. 자리가 나면 순서대로 확정돼요.</p>' : ''}
       <fieldset class="vote-lock"${vote ? ' disabled' : ''}>${choiceFields(event, vote, '점심 함께해요', undefined, event.counts)}</fieldset>
       <p class="inline-error" role="alert" hidden></p>
@@ -386,7 +371,7 @@ export function noticeScreen(notice) {
   const body = `<p class="public-share-body">${esc(notice.body ?? notice.preview)}</p>${more ? `
       <div class="public-form"><p class="public-status"><strong>전체 내용은 로그인 후 볼 수 있어요.</strong></p>
       <button class="share-button share-button--primary" type="button" data-action="sign-in">로그인하고 전체 보기</button></div>` : ''}`;
-  return memberPage(memberCard('notice', '모임 공지', notice.title, date, body), { back: ['notices', '공지'] });
+  return memberPage(memberCard('notice', '', notice.title, date, body, '', '', '모임 공지'), { back: ['notices', '공지'] });
 }
 
 // The place before sign-in (worker/api.mjs listPublic, fetchPublic give null).
@@ -405,11 +390,11 @@ function memberEventState(event, signedIn = true) {
   if (event.cancelled) return { action: '일정 확인', primary: false, row: '취소됨', note: '이 일정은 취소됐어요.' };
   if (event.myWaitingPosition) return { action: event.canVote ? '응답 변경' : '일정 확인', primary: false,
     row: `대기 ${event.myWaitingPosition}번`, note: `내 응답 <strong>대기 ${event.myWaitingPosition}번</strong>` };
-  if (event.canVote && !signedIn) return { action: '투표하기', primary: true, row: '투표하기', note: '로그인하면 투표할 수 있어요.' };
+  if (event.canVote && !signedIn) return { action: '투표하기', primary: true, row: '투표하기', note: '' };
   if (event.canVote && event.eligible) {
     return event.mySlot
-      ? { action: '응답 변경', primary: false, row: '응답 완료', note: `내 응답 <strong>${slotWords[event.mySlot]}</strong> · 마감 전까지 바꿀 수 있어요.` }
-      : { action: '투표하기', primary: true, row: '투표하기', note: '아직 응답하지 않았어요.' };
+      ? { action: '응답 변경', primary: false, row: '응답 완료', note: `내 응답 <strong>${slotWords[event.mySlot]}</strong>` }
+      : { action: '투표하기', primary: true, row: '투표하기', note: '' };
   }
   if (event.mySlot) return { action: '일정 확인', primary: false, row: '응답 완료', note: `내 응답 <strong>${slotWords[event.mySlot]}</strong>` };
   if (event.canVote) return { action: '일정 확인', primary: false, row: '일정 확인', note: '이 일정에 응답할 수 없어요. 운영진에게 참석 명단을 확인해 주세요.' };
@@ -420,14 +405,16 @@ function nextEventCard(event, signedIn) {
   const state = memberEventState(event, signedIn);
   // Today's event card opens with TODAY and the date instead of a label.
   const isToday = event.date === today();
-  const kind = event.cancelled ? '취소된 일정' : event.canVote ? '참석 투표' : '다음 일정';
-  const deadline = event.deadline ? `<div><dt>투표 마감</dt><dd>${esc(deadlineLabel(event.deadline))}</dd></div>` : '';
+  // 취소된 일정 shows; 참석 투표 · 다음 일정 name the card for reading programs only (2026-12-09).
+  const kind = event.cancelled ? '취소된 일정' : '';
+  const spoken = `<span class="sr-only">${event.canVote ? '참석 투표' : '다음 일정'}</span>`;
+  const deadline = event.deadline ? `<div><dt>마감</dt><dd>${esc(deadlineLabel(event.deadline))}</dd></div>` : '';
   return `<article class="public-share-card member-next" aria-labelledby="member-next-title">
-    <header class="public-story-head share-art--vote">${courtLines}${isToday ? `<div class="today-in">${todayHead(today())}</div>${pinMark(event)}` : `<span class="public-share-type">${kind}${pinMark(event)}</span>`}
+    <header class="public-story-head share-art--vote">${courtLines}${spoken}${isToday ? `<div class="today-in">${todayHead(today())}</div>${pinMark(event)}` : kind || event.pinnedAt ? `<span class="public-share-type">${kind}${pinMark(event)}</span>` : ''}
       <h2 id="member-next-title" class="public-title">${esc(event.title)}</h2><time datetime="${esc(event.date)}">${esc(isToday ? `${event.time}–${event.endTime}` : dateLine(event))}</time></header>
     <div class="public-share-content">
       <dl class="public-event-facts"><div><dt>장소</dt><dd>${placeText(event)}</dd></div>${deadline}</dl>${countsBlock(event.counts, event)}
-      <p class="member-answer">${state.note}</p>
+      ${state.note ? `<p class="member-answer">${state.note}</p>` : ''}
       <a class="share-button ${state.primary ? 'share-button--primary' : 'share-button--secondary'} member-next-action" href="#event/${encodeURIComponent(event.id)}">${state.action}</a>
     </div></article>`;
 }
@@ -487,16 +474,18 @@ function recordCard(record, { detail = true, title = '내 기록', attended = nu
     </details>` : ''}</div></section>`;
 }
 
-// One event or notice in the member lists (홈, 일정, 공지); the whole row opens it in the shell. 일정 섹션 정보 순서
-// (사용자 승인 2026-11-30): when in the date column (member-label.mjs eventWhen) as in the 운영진 list, then the title,
-// the place and, while the vote is open, the short deadline.
+// One event or notice in the member lists (홈, 일정, 공지); the whole row opens it in the shell. 투표·공지 화면 규칙
+// (사용자 결정 2026-12-09): the title, then when in the one date shape (member-label.mjs eventWhen, as in the 운영진
+// list), then a grey line of the kind and place, where the member stands (응답 완료, 대기 n번, 취소됨) and, while the
+// vote is open, 마감 …; the row ends in › alone (no 투표하기 · 일정 확인 words).
 function memberEventRow(event, signedIn) {
   const state = memberEventState(event, signedIn);
-  const tone = state.row === '투표하기' ? ' member-record-open' : state.row === '응답 완료' ? ' member-record-done' : '';
-  const facts = [kindPrefix(event).replace(/ · $/, ''), event.place ?? ''].filter(Boolean).join(' · ');
-  return `<li class="member-record" data-date="${esc(event.date)}"><a class="member-record-link member-record-dated" href="#event/${encodeURIComponent(event.id)}">${eventWhen(esc(event.date), esc(event.time))}
-    <span><strong>${pinMark(event)}${esc(event.title)}</strong><span class="member-record-meta">${facts ? `<span>${esc(facts)}</span>` : ''}${event.canVote && event.deadline ? `<span>${esc(deadlineShort(event.deadline))} 마감</span>` : ''}</span></span>
-    <span class="member-record-action${tone}">${state.row}</span></a></li>`;
+  const stands = ['투표하기', '일정 확인'].includes(state.row) ? '' : state.row;
+  const facts = [kindPrefix(event).replace(/ · $/, ''), event.place ?? '', stands, event.canVote && event.deadline ? deadlineWords(event.deadline) : '']
+    .filter(Boolean).map(part => `<span>${esc(part)}</span>`).join('');
+  return `<li class="member-record" data-date="${esc(event.date)}"><a class="member-record-link" href="#event/${encodeURIComponent(event.id)}">
+    <span><strong>${pinMark(event)}${esc(event.title)}</strong>${eventWhen(esc(event.date), esc(event.time))}${facts ? `<span class="member-record-meta member-record-parts"><span>${facts}</span></span>` : ''}</span>
+    <span class="member-record-arrow" aria-hidden="true">${icon('chevron-right', 18)}</span></a></li>`;
 }
 
 function memberNoticeRow(notice) {
@@ -516,9 +505,8 @@ const noEvents = '게시된 일정이 없어요. 운영진이 일정을 올리�
 // No event yet: the big card still holds its place, as the 운영 홈 does (DESIGN.md 4 회원 화면), with a line instead of 새 회차.
 function noNextCard() {
   return `<article class="public-share-card member-next" aria-labelledby="member-next-title">
-    <header class="public-story-head share-art--vote">${courtLines}<span class="public-share-type">다음 일정</span>
-      <h2 id="member-next-title" class="public-title">예정된 일정이 없어요.</h2></header>
-    <div class="public-share-content"><p class="member-answer">운영진이 일정을 올리면 여기에 보여요.</p></div></article>`;
+    <header class="public-story-head share-art--vote">${courtLines}<span class="sr-only">다음 일정</span>
+      <h2 id="member-next-title" class="public-title">예정된 일정이 없어요.</h2></header></article>`;
 }
 
 // 회원 홈 (FLOW.md 4·5): the big card is the member's first event (memberOrder), the votes they still have to answer
@@ -814,7 +802,7 @@ export function homeNow(detail, listing = null, fresh = false) {
   const open = (label, tab) => button(label, 'open-event', { id: event.id, tab });
   const attendance = () => nowStats(stage === 2 ? [['참석 예정', going], ['출석', present], ['게스트', arrived]]
     : [['출석', present], ['게스트', arrived], ['참석 예정', going]], present, going, `출석 ${present}/${going}명`);
-  const vote = event.canVote ? `${deadlineLabel(event.deadline)} 투표 마감` : event.voteClosed || event.open || deadlinePassed(event) ? '투표가 마감됐어요' : '투표가 닫혀 있어요';
+  const vote = event.canVote ? deadlineWords(event.deadline) : event.voteClosed || event.open || deadlinePassed(event) ? '투표가 마감됐어요' : '투표가 닫혀 있어요';
   const [kicker, fact, numbers, actions] = [
     () => ['다음 일정', '아직 회원에게 보이지 않아요. 공개해야 투표할 수 있어요.', '', open('일정 열어 공개하기', 'poll')],
     () => ['다음 일정', `${esc(event.place)} · ${esc(vote)}`,
@@ -832,7 +820,7 @@ export function homeNow(detail, listing = null, fresh = false) {
     ? button('내 응답은 아직이에요 · 지금 하기', 'my-vote', { id: event.id, css: 'text now-own' }) : '';
   return `<section class="panel now-card" aria-labelledby="next-event-title"${fresh ? ' data-fresh' : ''}>
     ${event.date === today() ? `<div class="today-in">${todayHead(today())}</div><p class="now-when"><time datetime="${esc(`${event.date}T${event.time}`)}">${esc(`${kindPrefix(event)}${event.time}–${event.endTime}`)}</time></p>`
-      : `<p class="now-when">${kicker} · <time datetime="${esc(`${event.date}T${event.time}`)}">${esc(`${kindPrefix(event)}${fullDate(event.date)} · ${event.time}–${event.endTime}`)}</time></p>`}
+      : `<p class="now-when">${kicker} · <time datetime="${esc(`${event.date}T${event.time}`)}">${esc(`${kindPrefix(event)}${dateLabel(event.date)} ${event.time}–${event.endTime}`)}</time></p>`}
     <h2 id="next-event-title">${pinMark(event)}${esc(event.title)}</h2>
     <p class="now-fact">${fact}</p>${nowSteps(stage)}${numbers}
     <div class="now-actions">${actions}</div>${own}</section>`;
@@ -860,7 +848,7 @@ function stageParts(event, now, head = false) {
   const stage = eventStage(event, now);
   const late = Math.round((Date.parse(now.day) - Date.parse(event.date)) / 86400000);
   const soonest = new Date(Date.parse(`${now.minute}:00Z`) + 24 * 60 * 60 * 1000).toISOString().slice(0, 16);
-  const deadline = `${deadlineShort(event.deadline, now)} 마감`;
+  const deadline = deadlineWords(event.deadline);
   const parts = {
     cancelled: [head ? '취소한 일정' : '취소'],
     done: ['마무리 완료'],
@@ -924,7 +912,7 @@ function flowSummary(events) {
 export function adminHome({ events, notices }, first = null, last = null, listing = null, upcoming = null) {
   // 최근 공지: what members see now; a notice in 보관 is not one of them.
   const recent = notices.filter(notice => notice.published).slice(0, 3).map(notice => homeRow('edit-notice', notice.id, `${pinMark(notice)}${esc(notice.title)}`,
-    `<time datetime="${esc(notice.date)}">${esc(shortDate(notice.date))}</time>`));
+    `<time datetime="${esc(notice.date)}">${esc(dateLabel(notice.date))}</time>`));
   const day = today();
   const todays = events.filter(event => event.date === day && !event.cancelled).length;
   const [next] = listing ? memberOrder(listing.events, koreanNow()) : [];
@@ -1001,7 +989,7 @@ const sessionTabs = [['poll', '참석 투표'], ['attendance', '출석 체크'],
 
 // One event in the 일정 list: the whole row opens its detail (FLOW.md 5 운영 일정 화면).
 function eventLink(event, title, detail) {
-  return `<li data-date="${esc(event.date)}"><button type="button" class="event-link" data-action="open-event" data-id="${esc(event.id)}">${eventWhen(esc(event.date), esc(event.time))}<span><strong>${title}</strong><small>${detail}</small></span>${icon('chevron-right', 18)}</button></li>`;
+  return `<li data-date="${esc(event.date)}"><button type="button" class="event-link" data-action="open-event" data-id="${esc(event.id)}"><span><strong>${title}</strong>${eventWhen(esc(event.date), esc(event.time))}<small>${detail}</small></span>${icon('chevron-right', 18)}</button></li>`;
 }
 
 // 일정 (#event): 계획된 일정 n개 with the 달력 button, every unfinished event in the 운영 홈 order as rows on the page, then

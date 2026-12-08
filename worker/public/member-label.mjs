@@ -26,23 +26,29 @@ export function memberNameTag(member, escape) {
   return `<strong class="member-label" data-gender="${gender}">${escape(member.name)}${label}</strong>`;
 }
 
-// TODAY inside the first card of both homes (사용자 결정 2026-11-29): a grey TODAY and today's date with its day of the
-// week, the day of the month bold ("29일 일요일"). It heads today's event card; with nothing on today it is a card of its
+// TODAY inside the first card of both homes (사용자 결정 2026-11-29): a grey TODAY and today's date in the one date shape
+// (2026-12-09), the month and day bold ("11월 29일 (일)"). It heads today's event card; with nothing on today it is a card of its
 // own: 일정 n개 and a way to the 일정 tab (todayBox). With nothing on today there is no card, only one line on the page
 // (사용자 결정 2026-11-29: a card for 일정 없음 alone was too much). That line has no 일정 더 보기: on a 375px phone the
 // two need 342px of 311px, and the tab bar right below already goes to 일정. day is today's YYYY-MM-DD (Asia/Seoul).
 const weekdays = '일월화수목금토';
 export function todayHead(day) {
-  return `<p class="today-date"><span class="today-label">TODAY</span> <strong>${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일</strong> ${weekdays[new Date(`${day}T00:00:00Z`).getUTCDay()]}요일</p>`;
+  return `<p class="today-date"><span class="today-label">TODAY</span> <strong>${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일</strong> (${weekdays[new Date(`${day}T00:00:00Z`).getUTCDay()]})</p>`;
 }
 export function todayBox(day, count, more) {
   if (!count) return `<section class="today-line" aria-label="오늘 일정">${todayHead(day).replace('</p>', ' <span class="today-empty">· 일정 없음</span></p>')}</section>`;
   return `<section class="today-card" aria-label="오늘 일정">${todayHead(day)}<p class="today-empty">일정 ${count}개</p>${more}</section>`;
 }
 
-// 일정 줄의 날짜 칸 (시안: 일정 섹션 정보 순서): when, in one column before the title — month.day, then the day of the
-// week and the start — in the 운영진 일정 list and the members' 일정 list alike. A weekly 일요 정기 운동 has the same
-// title every week, so the date is what tells the rows apart. date is YYYY-MM-DD, time HH:MM.
+// 날짜는 한 모양 (투표·공지 화면 규칙, 사용자 결정 2026-12-09): "11월 29일 (일) 10:00", or "11월 29일 (일)" without a
+// time. Every date the 일정·공지 screens show is this one shape: the 일정 rows (운영진 and 회원 alike, under the title),
+// the vote card's head, 마감 ("마감 11월 28일 (토) 15:30", whenLabel of the deadline), the notices and TODAY.
+// date is YYYY-MM-DD, time HH:MM.
+export function whenLabel(date, time = '') {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? ''))) return String(date ?? '');
+  return `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일 (${weekdays[new Date(`${date}T00:00:00Z`).getUTCDay()]})${time ? ` ${time}` : ''}`;
+}
+// The 일정 row's date line, under its title (it was a column of "11.29" over "일 10:00" before 2026-12-09).
 export function eventWhen(date, time) {
-  return `<time class="event-when" datetime="${date}T${time}"><b>${Number(date.slice(5, 7))}.${Number(date.slice(8, 10))}</b><span>${weekdays[new Date(`${date}T00:00:00Z`).getUTCDay()]} ${time}</span></time>`;
+  return `<time class="event-when" datetime="${date}T${time}">${whenLabel(date, time)}</time>`;
 }

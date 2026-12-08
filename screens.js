@@ -60,10 +60,10 @@
     }
 
     // One event in the 일정 list: the whole row opens its detail (the live eventLink, FLOW.md 5 운영 일정 화면).
-    // 시안 (일정 섹션 정보 순서): the date in its own column (member-label.mjs eventWhen), then the title and what to do now.
+    // 투표·공지 화면 규칙 (2026-12-09): the title, its date in the one shape (member-label.mjs eventWhen), what to do now.
     function eventLink(event, title, detail) {
       const path = eventPath(event, defaultTab(event));
-      return `<li data-date="${e(event.date)}"><a class="event-link" href="#${path}" data-route="${path}">${window.clubMemberLabel.eventWhen(event.date, event.time)}<span><strong>${title}</strong><small>${detail}</small></span>${icon('chevron-right', 18)}</a></li>`;
+      return `<li data-date="${e(event.date)}"><a class="event-link" href="#${path}" data-route="${path}"><span><strong>${title}</strong>${window.clubMemberLabel.eventWhen(event.date, event.time)}<small>${detail}</small></span>${icon('chevron-right', 18)}</a></li>`;
     }
 
     // One row of the 일정 list or of a date in the 달력 dialog (the live eventRow): what to do now in the grey line,
