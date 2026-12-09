@@ -8,7 +8,7 @@
 
 * { box-sizing: border-box; }
 body, h1, h2, h3, p { margin: 0; }
-body { display: flex; flex-direction: column; min-height: 100vh; }
+body { display: flex; flex-direction: column; min-height: 100vh; font-size: var(--t3); }
 a { color: inherit; text-decoration: none; }
 
 :focus-visible {
@@ -21,6 +21,9 @@ a { color: inherit; text-decoration: none; }
   top: -5rem;
   left: 1rem;
   z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
   padding: var(--space-8) var(--space-16);
   background: var(--surface);
 }
