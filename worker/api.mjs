@@ -1358,7 +1358,7 @@ async function routeAdmin(db, env, url, method, body, user) {
     const result = await setAttendance(db, club, id, memberId, body);
     const { present, recognition, shuttles } = result.attendance;
     await record('attendance.set', memberId, async () => `${await eventLabel(db, club, id)} · ${await memberLabel(db, club, memberId)} · ${
-      present === true ? '출석' : present === false ? '불참' : '미확인'}${shuttles ? ' · 콕 2개' : ''}${recognition ? ` (${markWords[recognition]} 인정)` : ''}`);
+      present === true ? '출석' : '미출석'}${shuttles ? ' · 콕 2개' : ''}${recognition ? ` (${markWords[recognition]} 인정)` : ''}`);
     return json(result);
   }
   if (resource === 'votes' && memberId && method === 'PUT') {

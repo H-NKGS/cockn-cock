@@ -270,15 +270,22 @@ button.name-chip { cursor: pointer; }
 .att .search-field { flex: 1; }
 .att .search-field input { width: 100%; }
 .att-list { margin: 0; padding: 0; list-style: none; border-block: 1px solid var(--line); }
-/* 당일 출석 (사용자 결정 2026-11-29): the name on top, then 출석 · 콕 2개 · 줄서기 as three equal buttons of one tap each and
-   상세 at the end. 테두리 줄이기 (사용자 결정 2026-12-09, the vote's answer rows): no box, a pale grey face; a pressed button
+/* 당일 출석 (사용자 결정 2026-11-29): the name on top, then 출석 · 콕 2개 · 줄서기 as three equal buttons of one tap each.
+   The name itself (사용자 결정 2026-12-09, no ⋯ at the end) is a 44px button with a small › that opens 출석 상세, its face
+   reaching 8px past the words as the 응답 명단 rows; a member folded below has 현장 참석 alone, in the first column. 테두리 줄이기 (사용자 결정 2026-12-09, the vote's answer rows): no box, a pale grey face; a pressed button
    turns pale lime and its round mark lime with a dark grey check — no black edge, no black check. */
 .att-list li { display: grid; gap: var(--space-8); padding-block: var(--space-12); }
 .att-list li + li { border-top: 1px solid var(--line); }
 .att-list li[hidden], .att[data-only] .att-list li[data-selected="true"] { display: none; }
-.att-name { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.att-name { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-8); width: calc(100% + 2 * var(--space-8)); min-width: 0; min-height: var(--touch-target); margin-inline: calc(-1 * var(--space-8)); padding: var(--space-2) var(--space-8); border: 0; border-radius: var(--control-radius); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.att-name > span { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.att-name > svg { color: var(--muted); }
+.att-name:disabled { cursor: default; }
 .att-name small { color: var(--muted); font-size: var(--t3); }
-.att-marks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: var(--space-8); align-items: center; }
+@media (hover: hover) { .att-name:not(:disabled):hover { background: var(--gray-100); } }
+.att-name:not(:disabled):active { background: var(--gray-200); }
+.att-marks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8); align-items: center; }
+.att[data-only] .att-others { display: none; }
 .att-mark { display: flex; align-items: center; justify-content: center; gap: var(--space-8); min-width: 0; min-height: 48px; padding: var(--space-8); border: 0; border-radius: var(--control-radius); background: var(--gray-100); color: var(--ink); font-size: var(--t3); font-weight: 600; white-space: nowrap; transition: background-color var(--dur-quick); }
 .att-mark[aria-pressed="true"] { background: color-mix(in srgb, var(--lime) 40%, var(--white)); }
 .att-mark:disabled { cursor: default; }
@@ -645,9 +652,6 @@ textarea { min-height: 100px; resize: vertical; }
 .form-actions { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }
 .toast { display: none; position: fixed; inset: auto var(--space-16) var(--space-16) auto; z-index: 20; max-width: calc(100vw - 2 * var(--space-16)); padding: var(--space-12) var(--space-16); border-radius: 10px; background: var(--ink); color: #fff; font-weight: 600; font-size: var(--t3); box-shadow: 0 8px 25px #17171730; }
 .toast.visible { display: flex; align-items: center; gap: var(--space-12); }
-/* 되돌리기 in a toast (미확인 모두 결석, 사용자 결정 2026-12-09): a lime word on the black toast, 44px to press. */
-.toast-action { flex: none; min-height: var(--touch-target); margin-block: calc(-1 * var(--space-8)); margin-inline-end: calc(-1 * var(--space-8)); padding: 0 var(--space-8); border: 0; border-radius: var(--control-radius); background: none; color: var(--lime); font: inherit; font-weight: 600; cursor: pointer; }
-.toast-action:focus-visible { outline: 2px solid var(--lime); outline-offset: -2px; }
 :root:has(.att-foot) .toast { bottom: 84px; }
 @media (max-width: 1100px) {
   :root { --sidebar-width: 190px; }

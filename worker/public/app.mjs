@@ -1,6 +1,6 @@
 import './form-pickers.js';
 import {
-  accountActions, adminHome, adminMenu, adminShell, appSections, attendanceForm, attendanceRow, attendanceCount, attendanceSummary, brand, button,
+  accountActions, adminHome, adminMenu, adminShell, appSections, attendanceForm, attendanceListed, attendanceRow, attendanceCount, attendanceSummary, brand, button,
   calendarScreen, countEvent, deadlinePassed, esc, eventDefaults, eventForm, eventMenu, eventScreen, noticeMenu,
   icon, loader, loadingPage, menuIcon, messagePage,
   guestForm, homeScreen, loginForm, loginTitle, memberEventsScreen, memberFilterMenu, memberNoticesScreen, memberRowMenu, memberDetailScreen, memberScreen, emptyMemberFilter, resetBirthdayForm, memberRecordScreen, membersScreen, peopleScreen, personScreen,
@@ -440,6 +440,7 @@ function sectionScreen(voteSaved) {
   return eventScreen(state.admin.events, state.detail, {
     tab: state.eventTab, own: { vote: state.vote, eligible: state.eligible, saved: voteSaved },
     onlyUnmarked: state.onlyUnmarked, myVoteOpen: state.myVoteOpen,
+    othersOpen: Boolean(main.querySelector('#attendance .att-others[open]')),
   });
 }
 
@@ -1406,12 +1407,11 @@ async function doSubmit(kind, itemId, data, form) {
       break;
     }
     case 'attendance': {
-      const presence = read(data, 'present');
-      const present = presence ? presence === 'true' : null;
+      // 출석 상세 (사용자 결정 2026-12-09): 줄서기 인정 only. 직접·대타 check the member in, as the row's 줄서기 does; 별도
+      // 승인 and 해당 없음 keep the check as it is (a stored 불참 확인 reads as not checked in and is sent as such).
+      const member = findRoster(itemId);
       const recognition = read(data, 'recognition') || null;
-      if (present !== true && (recognition === 'substitute' || recognition === 'direct')) {
-        throw new Error('직접·대타 인정은 해당 회원의 실제 출석을 함께 체크해 주세요.');
-      }
+      const present = recognition === 'substitute' || recognition === 'direct' || member?.present === true ? true : null;
       await update(`${adminEventPath()}/attendance/${id(itemId)}`, 'PUT', { present, recognition }, '출석 기록을 저장했어요.');
       break;
     }
@@ -1634,6 +1634,14 @@ function refreshAttendanceRow(person, action = 'mark-present') {
   const row = main.querySelector(`#attendance li[data-member="${CSS.escape(person.id)}"]`);
   if (!row) return;
   const { event, roster, guests, settlement } = state.detail;
+  // 현장 참석 moves the member up to the 참석 명단; taking a walk-in's 출석 off moves them back down (사용자 결정 2026-12-09):
+  // the panel is drawn again (the search and the open fold are kept) and focus stays on that member's first button.
+  if (attendanceListed(person) !== !row.closest('.att-others')) {
+    const focusHere = document.activeElement === document.body || row.contains(document.activeElement);
+    render();
+    if (focusHere) main.querySelector(`#attendance li[data-member="${CSS.escape(person.id)}"] .att-mark`)?.focus({ preventScroll: true });
+    return;
+  }
   const focusHere = document.activeElement === document.body || row.contains(document.activeElement);
   const holder = document.createElement('ul');
   holder.innerHTML = attendanceRow(event, person, settlement?.confirmed);

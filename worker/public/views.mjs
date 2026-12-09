@@ -957,14 +957,14 @@ function stageMeter(part, whole, label) {
 }
 
 // 출석 체크's numbers at the top, the 참석 투표 box's shape, counted as the bar at the bottom (attendanceCount): members
-// here of the members to check (출석 + 미확인), then 미확인 and the guests apart, and the bar. Redrawn after each tap
-// (app.mjs refreshAttendanceRow).
+// here of the 참석 명단 (참석 예정 + 현장 참석 = 출석 + 미출석), then 미출석 and the guests apart, and the bar. Redrawn after
+// each tap (app.mjs refreshAttendanceRow).
 export function attendanceSummary(roster, guests, counts = countEvent(roster, guests)) {
   const invited = guests.filter(guest => guest.status !== 'cancelled').length;
-  const toCheck = counts.members + counts.unmarked;
-  return `<p class="vote-total">출석 ${counts.members} / ${toCheck}명</p>
-    <p class="muted">미확인 ${counts.unmarked} · 게스트 도착 ${counts.guests} / ${invited}</p>
-    ${stageMeter(counts.members, toCheck, `출석 ${counts.members}/${toCheck}명`)}`;
+  const listed = counts.members + counts.missing;
+  return `<p class="vote-total">출석 ${counts.members} / ${listed}명</p>
+    <p class="muted">미출석 ${counts.missing} · 게스트 도착 ${counts.guests} / ${invited}</p>
+    ${stageMeter(counts.members, listed, `출석 ${counts.members}/${listed}명`)}`;
 }
 
 export function countEvent(roster, guests) {
@@ -975,7 +975,8 @@ export function countEvent(roster, guests) {
     lunch: roster.filter(row => row.lunch && !row.waitingPosition).length,
     waiting: roster.filter(row => row.waitingPosition).length,
     members: roster.filter(row => row.present === true).length,
-    unmarked: roster.filter(row => row.present == null).length,
+    // 미출석 (사용자 결정 2026-12-09): on the 참석 명단 and not checked in; those folded below are not counted.
+    missing: roster.filter(row => attendanceListed(row) && row.present !== true).length,
     guests: guests.filter(row => row.status === 'arrived').length,
   };
 }
@@ -1046,7 +1047,7 @@ export function eventRow(event, now = koreanNow()) {
 // month: the list's calendar month (calendar.mjs); calendarOpen: whether the list shows it.
 // view: tab (the tab picked), own (the organiser's own answer, below), month and calendarOpen (the list's calendar,
 // calendar.mjs), onlyUnmarked (당일 출석 shows only the members not yet checked), myVoteOpen (내 응답 is unfolded).
-export function eventScreen(events, detail, { tab = null, own = null, onlyUnmarked = false, myVoteOpen = false } = {}) {
+export function eventScreen(events, detail, { tab = null, own = null, onlyUnmarked = false, myVoteOpen = false, othersOpen = false } = {}) {
   const event = detail?.event;
   if (!event) {
     return `<div class="event-page">${eventList(events)}</div>`;
@@ -1087,7 +1088,7 @@ export function eventScreen(events, detail, { tab = null, own = null, onlyUnmark
   // 공개 안내 is what members read with the vote: last on 참석 투표 (일정 섹션 정보 순서), not above the numbers.
   const notes = event.notes ? `<section class="event-notes-box" aria-labelledby="event-notes-title"><header class="list-tools"><h2 id="event-notes-title" class="stage-title">공개 안내</h2></header>
     <p class="event-notes">${esc(event.notes)}</p></section>` : '';
-  const content = current === 'attendance' ? attendancePanel(event, roster, counts, settlement?.confirmed, onlyUnmarked, guestList, guests)
+  const content = current === 'attendance' ? attendancePanel(event, roster, counts, settlement?.confirmed, onlyUnmarked, guestList, guests, othersOpen)
     : current === 'settlement' ? settlementPanel(settlement, counts, detail.carryStock, guests, roster) : poll + guestList + notes;
   return `<div class="event-page event-detail">${head}${nav}${content}</div>`;
 }
@@ -1188,34 +1189,48 @@ export function noticeMenu(notice) {
 
 const recognitionLabel = { direct: '직접 인정', substitute: '대타 인정', approved: '별도 승인' };
 
+// 출석은 운영진만 체크한다 (사용자 결정 2026-12-09): a member not checked in did not come; there is no 불참 확인 (a stored
+// present false reads as not checked in). The 참석 명단 is who said they come (선발·후발, not waiting) and whoever is
+// checked in, so a 현장 참석 moves up and moves back down when the check is taken off.
+export function attendanceListed(row) {
+  return row.present === true || (!row.waitingPosition && (row.slot === 'early' || row.slot === 'late'));
+}
+
 // One row of 당일 출석: the name, then three checks of one tap each, as on the club's paper sheet (사용자 결정 2026-11-29):
-// 출석, 콕 2개 (handed in two shuttlecocks) and 줄서기 (줄서기 인정: 직접; 대타·별도 승인 stay in 상세 with 불참 확인).
-// 콕 2개 and 줄서기 mark the member present too. The live app redraws only this row after a tap (app.mjs markAttendance).
+// 출석, 콕 2개 (handed in two shuttlecocks) and 줄서기 (줄서기 인정: 직접; 대타·별도 승인 in 출석 상세). 콕 2개 and 줄서기
+// mark the member present too. The name (with a small ›, as a 게스트 row) opens 출석 상세 (사용자 결정 2026-12-09: no ⋯ at
+// the row's end). A member folded below (not on the 참석 명단) has one button, 현장 참석, which checks them in and moves
+// them up. The live app redraws only this row after a tap (app.mjs markAttendance), or the panel when the row moves.
 const attendanceMarks = [['mark-present', '출석'], ['mark-shuttles', '콕 2개'], ['mark-line', '줄서기']];
 
 export function attendanceRow(event, person, confirmed) {
   const present = person.present === true;
+  const listed = attendanceListed(person);
   const pressed = { 'mark-present': present, 'mark-shuttles': Boolean(person.shuttles), 'mark-line': Boolean(person.recognition) };
-  const facts = [person.waitingPosition ? `대기 ${person.waitingPosition}번` : '', voteLabel(person.slot, event), person.lunch ? '점심' : '', person.present === false ? '불참 확인' : '', person.recognition === 'direct' ? '' : recognitionLabel[person.recognition] ?? ''].filter(Boolean).join(' · ');
-  const mark = ([action, label]) => `<button type="button" class="att-mark" data-action="${action}" data-id="${esc(person.id)}" aria-pressed="${pressed[action]}" aria-label="${esc(person.name)} ${label}"${confirmed ? ' disabled' : ''}><span class="att-check" aria-hidden="true"></span>${label}</button>`;
+  const answer = person.slot ? voteLabel(person.slot, event) : '투표 미참여';
+  const facts = [person.waitingPosition ? `대기 ${person.waitingPosition}번` : '', answer, person.lunch ? '점심' : '', person.recognition === 'direct' ? '' : recognitionLabel[person.recognition] ?? ''].filter(Boolean).join(' · ');
+  const off = confirmed ? ' disabled' : '';
+  const mark = ([action, label]) => `<button type="button" class="att-mark" data-action="${action}" data-id="${esc(person.id)}" aria-pressed="${pressed[action]}" aria-label="${esc(person.name)} ${label}"${off}><span class="att-check" aria-hidden="true"></span>${label}</button>`;
+  const marks = listed ? attendanceMarks.map(mark).join('')
+    : `<button type="button" class="att-mark att-walk-in" data-action="mark-present" data-id="${esc(person.id)}" aria-pressed="false" aria-label="${esc(person.name)} 현장 참석"${off}>현장 참석</button>`;
   return `<li data-member="${esc(person.id)}" data-search="${esc(person.name)}" data-selected="${present}">
-      <div class="att-name">${memberNameTag(person, esc)}<small>${esc(facts)}</small></div>
-      <div class="att-marks">${attendanceMarks.map(mark).join('')}
-      <button type="button" class="icon-button" data-action="attendance" data-id="${esc(person.id)}" aria-label="${esc(person.name)} 출석 상세" title="${esc(person.name)} 출석 상세"${confirmed ? ' disabled' : ''}>${icon('more', 20)}</button></div>
+      <button type="button" class="att-name" data-action="attendance" data-id="${esc(person.id)}" aria-label="${esc(person.name)} 출석 상세"${off}>
+        <span>${memberNameTag(person, esc)}<small>${esc(facts)}</small></span>${confirmed ? '' : icon('chevron-right', 18)}</button>
+      <div class="att-marks${listed ? '' : ' att-marks-one'}">${marks}</div>
     </li>`;
 }
 
 export function attendanceCount(counts) {
-  return `출석 ${counts.members}명 · 미확인 ${counts.unmarked}명`;
+  return `출석 ${counts.members}명 · 미출석 ${counts.missing}명`;
 }
 
 // 당일 출석: the names first (선발, then 후발), a tap each; then the 게스트, who come to the gym too (guestList,
 // 일정 섹션 정보 순서 2026-11-30: they were under every member); the members who said 불참 or nothing wait folded
-// below. The count stays in sight at the bottom with 미확인만 보기.
-function attendancePanel(event, roster, counts, confirmed, onlyUnmarked = false, guestList = '', guests = []) {
-  const favor = row => row.slot === 'early' ? 0 : 1;
+// below, a 현장 참석 joining the names above. The count stays in sight at the bottom with 미출석만 보기.
+function attendancePanel(event, roster, counts, confirmed, onlyUnmarked = false, guestList = '', guests = [], othersOpen = false) {
+  const favor = row => row.slot === 'early' ? 0 : row.slot === 'late' ? 1 : 2;
   const byOrder = (a, b) => favor(a) - favor(b) || a.name.localeCompare(b.name, 'ko');
-  const coming = roster.filter(row => !row.waitingPosition && (row.slot === 'early' || row.slot === 'late')).sort(byOrder);
+  const coming = roster.filter(attendanceListed).sort(byOrder);
   const others = roster.filter(row => !coming.includes(row)).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   const list = people => `<ul class="att-list">${people.map(person => attendanceRow(event, person, confirmed)).join('')}</ul>`;
   return `<section id="attendance" class="att" aria-label="출석 체크"${onlyUnmarked ? ' data-only="unmarked"' : ''}>
@@ -1225,18 +1240,20 @@ function attendancePanel(event, roster, counts, confirmed, onlyUnmarked = false,
     ${roster.length ? '' : '<p class="muted home-empty">이 일정에 등록된 회원이 없습니다.</p>'}
     ${coming.length ? list(coming) : roster.length ? '<p class="muted home-empty">참석한다고 응답한 회원이 아직 없어요.</p>' : ''}
     ${guestList}
-    ${others.length ? `<details class="event-past att-others"${coming.length ? '' : ' open'}><summary><span class="stage-title">참석 예정이 아닌 회원 ${others.length}명</span>${icon('chevron-right', 16)}</summary>${list(others)}</details>` : ''}
+    ${others.length ? `<details class="event-past att-others"${coming.length && !othersOpen ? '' : ' open'}><summary><span class="stage-title">참석 예정이 아닌 회원 ${others.length}명</span>${icon('chevron-right', 16)}</summary>${list(others)}</details>` : ''}
     <div class="att-foot"><strong id="att-count" role="status">${attendanceCount(counts)}</strong>
-      <button type="button" class="btn btn-text btn-small" data-action="att-filter" aria-pressed="${onlyUnmarked}">미확인만 보기</button></div>
+      <button type="button" class="btn btn-text btn-small" data-action="att-filter" aria-pressed="${onlyUnmarked}">미출석만 보기</button></div>
   </section>`;
 }
 
 // kinds: the 인정 방식 this club counts (모임 규칙); a kind already recorded stays listed so saving keeps it.
+// 출석 상세 holds 줄서기 인정 only (사용자 결정 2026-12-09: no 실제 출석 choice); 직접·대타 check the member in too, as the
+// row's 줄서기 does, and 별도 승인 needs no 출석 (app.mjs attendance).
 export function attendanceForm(person, kinds) {
   const shown = Object.entries(recognitionLabel).filter(([kind]) => kinds.includes(kind) || kind === person.recognition);
   return form('attendance',
-    `<div class="form-grid">${select('실제 출석', 'present', [['', '미확인'], ['true', '출석'], ['false', '불참 확인']], person.present)}
-      ${select('줄서기 인정', 'recognition', [['', '해당 없음'], ...shown], person.recognition)}</div>`, '기록 저장', person.id);
+    `<div class="form-grid">${select('줄서기 인정', 'recognition', [['', '해당 없음'], ...shown], person.recognition)}</div>
+    <p class="form-note">직접·대타 인정은 출석도 함께 기록해요.</p>`, '기록 저장', person.id);
 }
 
 export function overrideForm(event, person) {
@@ -1317,7 +1334,7 @@ export function settlementPanel(value, counts, carry = null, guests = [], roster
     <div class="vote-box"><p class="vote-total">실제 참석 ${present}명</p>
     <p class="muted">${esc([`회원 ${counts.members}명`, `게스트 ${counts.guests}명`, s.confirmed ? '마무리 확정' : '', payment].filter(Boolean).join(' · '))}</p>
     ${stageMeter(present, expected, `실제 참석 ${present}/${expected}명`)}</div>
-    ${counts.unmarked ? note(`출석을 확인하지 않은 회원 ${counts.unmarked}명은 마무리 집계에서 빠져요.`) : ''}
+    ${counts.missing ? note(`참석 예정이었는데 출석 안 한 ${counts.missing}명은 불참으로 처리돼요.`) : ''}
     ${form('settlement', `<div class="form-grid">${numbers}${numberField('코트 찬조금 (원)', 'courtDonation', s.courtDonation ?? 0)}</div>`
       + stock + check('마무리 집계를 확인했어요', 'confirmed', s.confirmed), '저장하고 글 복사', '', 'settlement-form')}
   </section>`;

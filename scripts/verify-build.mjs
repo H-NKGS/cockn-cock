@@ -83,7 +83,7 @@ const { linkFor } = window.clubShare;
 function openDemo(suffix) {
   const address = new URL(basePath + clubPath, remote ?? 'http://localhost:4173/');
   const location = new URL(suffix(address.href), address);
-  const content = { innerHTML: '', dataset: {} };
+  const content = { innerHTML: '', dataset: {}, querySelector: () => null };
   const app = {
     innerHTML: '', dataset: {}, addEventListener() {},
     querySelector: selector => selector === '#main-content' ? content : null,
@@ -119,7 +119,10 @@ assert.doesNotMatch(demoPoll, /class="name-chips"|누르면 응답 변경/);
 assert.match(openDemo(() => '#notices').html, /<article class="notice-item">\s*<div class="box-top"><h2>[^]*?<\/h2>[^]*?<\/div>\s*<div class="notice-date"><time/);
 // 일정 단계 화면 공통 뼈대 (사용자 결정 2026-12-09): no copy button in the poll tab, a summary atop the attendance.
 assert.doesNotMatch(demoPoll, /data-action="copy-link"[^>]*>투표 링크 복사/);
-assert.match(openDemo(() => '#event/e-nov23/attendance').html, /id="att-summary"[^>]*>[^]*?class="vote-total">출석 16 \/ 18명[^]*?미확인 2 · 게스트 도착 1 \/ 2[^]*?출석 16명 · 미확인 2명/);
+assert.match(openDemo(() => '#event/e-nov23/attendance').html, /id="att-summary"[^>]*>[^]*?class="vote-total">출석 16 \/ 22명[^]*?미출석 6 · 게스트 도착 1 \/ 2[^]*?출석 16명 · 미출석 6명[^]*?미출석만 보기/);
+// 출석은 운영진만, 안 누르면 불참 (사용자 결정 2026-12-09): no 결석, no 미확인 모두 결석, no ⋯ at a row's end; the name opens 출석 상세.
+assert.doesNotMatch(openDemo(() => '#event/e-nov23/attendance').html, /결석|미확인 |미확인만|mark-pending-absent|icon-button" type="button" data-action="open-attendance/);
+assert.match(openDemo(() => '#event/e-nov23/attendance').html, /<button class="att-name" type="button" data-action="open-attendance"/);
 // 성별 choices are 남성 and 여성 only (사용자 결정 2026-11-29).
 assert.match(openDemo(() => '#stats').html, /data-filter="stats-gender"[^]*?전체 성별[^]*?남성[^]*?여성<\/option>\s*<\/select>/);
 for (const label of ['홈', '일정', '공지', '회원 관리', '반기 집계']) {

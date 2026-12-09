@@ -47,3 +47,18 @@ test('a notice reads title, date, body', async () => {
     assert(title >= 0 && title < more && more < date && date < text, `${name}: title and 더보기, then the date, then the body`);
   }
 });
+
+// 출석 체크 (사용자 결정 2026-12-09, FLOW.md 13): 출석은 운영진만, 안 누르면 불참. No 불참 확인 and no ⋯ at a row's end; the
+// name opens 출석 상세, which holds 줄서기 인정 only; a member off the 참석 명단 has 현장 참석; 미출석, not 미확인.
+test('attendance has no 불참 확인', async () => {
+  const views = await readFile('worker/public/views.mjs', 'utf8');
+  const row = body(views, 'export function attendanceRow');
+  assert.doesNotMatch(row, /icon\('more'|불참 확인/, 'no ⋯ and no 불참 확인 on a row');
+  assert.match(row, /class="att-name" data-action="attendance"/, 'the name opens 출석 상세');
+  assert.match(row, /현장 참석/, 'a member off the list has 현장 참석');
+  assert.doesNotMatch(body(views, 'export function attendanceForm'), /'present'|실제 출석/, '출석 상세 has no 실제 출석 choice');
+  assert.match(body(views, 'export function attendanceCount'), /미출석/);
+  assert.doesNotMatch(views, /미확인만 보기|unmarked:/, 'no 미확인 count');
+  const api = await readFile('worker/api.mjs', 'utf8');
+  assert.match(api, /present === true \? '출석' : '미출석'/, 'the change log reads 출석 or 미출석');
+});
