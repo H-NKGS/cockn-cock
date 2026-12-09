@@ -648,10 +648,10 @@ export function loginForm(name, numberStep) {
         maxlength="6" pattern="[0-9]{6}" data-login-code aria-describedby="login-hint" required>
       <span class="login-code-cells" aria-hidden="true">${'<span></span>'.repeat(6)}</span>
     </span>
-    <p class="login-hint" id="login-hint"><span>처음이면 생년월일 6자리예요</span> <span>예: 1965년 3월 5일생 → 650305</span></p>`;
+    <p class="login-hint aux-note" id="login-hint"><span>처음이면 생년월일 6자리예요</span> <span>예: 1965년 3월 5일생 → 650305</span></p>`;
   const heading = numberStep
-    ? `<p class="login-heading" id="login-greeting">${esc(name)}님, 반가워요</p>`
-    : '<p class="login-heading" aria-hidden="true">로그인</p>';
+    ? `<p class="dialog-hero-title" id="login-greeting">${esc(name)}님, 반가워요</p>`
+    : '<p class="dialog-hero-title" aria-hidden="true">로그인</p>';
   return `<form class="form login-form" aria-label="로그인" data-form="${numberStep ? 'login' : 'login-name'}">
       <div class="login-intro">${heading}<p class="login-lead"${numberStep ? ' aria-hidden="true"' : ''}>${numberStep ? '생년월일 6자리 또는 내 PIN' : '성함을 입력해 주세요'}</p></div>
       <div class="login-field">
@@ -661,7 +661,7 @@ export function loginForm(name, numberStep) {
         <p id="login-error" class="inline-error" role="alert" hidden></p>
       </div>
       <button type="submit" class="btn btn-primary login-submit"${numberStep ? ' hidden' : ''}>${numberStep ? '로그인' : '다음'}</button>
-      ${numberStep ? '<button type="button" class="login-retry" data-action="login-back">이름 다시 입력</button>' : ''}
+      ${numberStep ? '<button type="button" class="login-retry aux-button" data-action="login-back">이름 다시 입력</button>' : ''}
     </form>`;
 }
 

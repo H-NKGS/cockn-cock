@@ -636,6 +636,18 @@ textarea { min-height: 100px; resize: vertical; }
 .rules-guest-fee h2 { margin: 0; font-size: var(--t2); font-weight: 600; }
 .guest-fee-line { margin: var(--space-8) 0 0; color: var(--muted); font-size: var(--t3); }
 .form-note { font-size: var(--t3); color: var(--muted); }
+/* 보조 글 (DESIGN.md 2, 사용자 결정 2026-12-09): the one place 14px (--t4) is used, always 400 in --subtle. A help line or
+   example under a field or a screen, a footnote, a tail like "(선택)". Never body text, row titles, buttons, values,
+   field labels, pills, money, tables, the date·time·place·deadline one acts on, or an error (16px red). */
+.aux-note { font-size: var(--t4); font-weight: 400; color: var(--subtle); line-height: 1.5; word-break: keep-all; }
+/* 보조 글자 버튼: a quiet way back (이름 다시 입력), underlined in --gray-300, 1px, 4px below, a 44px target. */
+.aux-button { min-height: var(--touch-target); padding: 0 var(--space-8); border: 0; background: none; color: var(--subtle);
+  font-size: var(--t4); font-weight: 400; text-decoration: underline; text-decoration-color: var(--gray-300);
+  text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: pointer; }
+.aux-button:hover { color: var(--ink); }
+/* The big centred title of the 로그인 창 B안 and of a 확인 창 (환씨 결정 2026-12-09): 21px 700 --ink, the two exceptions
+   to the type steps and weights (DESIGN.md 2). Long names wrap. */
+.dialog-hero-title { color: var(--ink); font-size: 1.3125rem; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; word-break: keep-all; }
 /* 비밀번호 재설정 in 회원 수정 (worker/public/views.mjs memberAccess, screens.js memberDialog): under its own line and
    heading, apart from 회원 저장: one line, three numbered steps and a ※ note, then a secondary button that still asks once more. */
 /* A member's page (views.mjs memberDetailScreen, 사용자 요청 2026-11-29): what the club keeps, a grey label and its value on
