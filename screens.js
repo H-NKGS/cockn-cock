@@ -270,7 +270,7 @@
         const enabled = event.date <= today && !event.finalized;
         const form = enabled
           ? `<form class="settlement-form form-grid" data-form="settlement" data-id="${e(event.id)}">
-              ${fields.map(([label, key, amount]) => field(label, input(key, amount, 'type="number" min="0" max="10000000" required'))).join('')}
+              ${fields.map(([label, key, amount]) => field(label, input(key, amount, 'inputmode="numeric" pattern="[0-9]*" maxlength="8" min="0" max="10000000" autocomplete="off" required'))).join('')}
               ${legacy ? '' : `<p class="stock-total form-field-full" aria-live="polite">최종 잔량 <strong data-stock-total>${report.recorded ? report.closingShuttles : opening}개</strong></p>`}
               <div class="form-field-full"><button class="btn btn-primary" type="submit">저장하고 글 복사</button></div>
             </form>`
@@ -471,7 +471,7 @@
         group('기본 정보', field('일정 제목', input('title', event.title, 'required maxlength="80"'), true)
           + field('장소', input('place', event.place, 'required maxlength="100"'), true)
           + field('일정 종류', `<select name="kind">${Object.entries(kindLabels).map(([value, label]) => option(value, label, event.kind ?? 'regular')).join('')}</select>`)
-          + field('신청 정원 (선택)', input('capacity', event.capacity, 'type="number" min="1" max="10000" step="1" inputmode="numeric"') + '<small class="form-note aux-note">정원이 차면 대기로 등록돼요.</small>'))
+          + field('신청 정원 (선택)', input('capacity', event.capacity, 'inputmode="numeric" pattern="[0-9]*" maxlength="5" min="1" max="10000" autocomplete="off"') + '<small class="form-note aux-note">정원이 차면 대기로 등록돼요.</small>'))
         + group('날짜와 시간', field('날짜', input('date', event.date || today, 'type="date" required'), true)
           + field('시작 시간', input('time', event.time, 'type="time" required'), 'pair')
           + field('종료 시간', input('endTime', event.endTime, 'type="time" required'), 'pair')
@@ -553,7 +553,7 @@
         check('enabled', '반복 설정 사용', rule.enabled)
         + field('일정 이름', input('title', rule.title, 'required maxlength="80"'), true)
         + field('반복 요일', `<select name="weekday">${weekdays.map((day, index) => option(index, day, rule.weekday)).join('')}</select>`)
-        + field('투표 마감 (며칠 전)', input('deadlineDays', rule.deadlineDays, 'type="number" min="0" max="6" required'))
+        + field('투표 마감 (며칠 전)', input('deadlineDays', rule.deadlineDays, 'inputmode="numeric" pattern="[0-9]*" maxlength="1" min="0" max="6" autocomplete="off" required'))
         + field('시작 시간', input('time', rule.time, 'type="time" required'), 'pair')
         + field('종료 시간', input('endTime', rule.endTime, 'type="time" required'), 'pair')
         + slotFields(rule)
@@ -590,8 +590,8 @@
         + (event.date <= today ? check('arrived', '도착을 확인했어요', guest.arrived) : '')
         + check('paid', '게스트 비용 확인', guest.paid)
         + `<details class="event-past form-field-full"${payment ? ' open' : ''}><summary>이체·콕 기록 <span class="field-aside">(선택)</span></summary><div class="form-grid">
-          ${field('이체액 (원)', input('transferWon', guest.transferWon ?? '', 'type="number" min="0" max="10000000" step="1" inputmode="numeric"'))}
-          ${field('받은 콕 (개)', input('receivedShuttles', guest.receivedShuttles ?? '', 'type="number" min="0" max="10000000" step="1" inputmode="numeric"'))}
+          ${field('이체액 (원)', input('transferWon', guest.transferWon ?? '', 'inputmode="numeric" pattern="[0-9]*" maxlength="8" min="0" max="10000000" autocomplete="off"'))}
+          ${field('받은 콕 (개)', input('receivedShuttles', guest.receivedShuttles ?? '', 'inputmode="numeric" pattern="[0-9]*" maxlength="8" min="0" max="10000000" autocomplete="off"'))}
         </div></details>`, guest.id ? '게스트 저장' : '게스트 등록');
     }
 

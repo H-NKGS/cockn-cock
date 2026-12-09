@@ -11,7 +11,7 @@ import { shuttlecockMark, spinShuttlecocks } from './shuttlecock.mjs';
 import { loadingKind } from './skeleton.mjs';
 import { flowOrder, koreanNow, memberOrder } from './flow.mjs';
 import { calendarTarget } from './calendar.mjs';
-import { refreshDeadlines, voteStatusBody } from './member-label.mjs';
+import { cleanNumberField, refreshDeadlines, voteStatusBody } from './member-label.mjs';
 
 const main = document.querySelector('#main');
 const account = document.querySelector('#account');
@@ -457,7 +457,9 @@ function render({ voteSaved = false, motion = '', arrive = '' } = {}) {
   const search = main.querySelector('input[data-filter]');
   renderAccount();
   main.classList.remove('narrow');
+  const back = main.querySelector('.topbar-sub > .member-back');
   main.innerHTML = adminShell(state.section, sectionScreen(voteSaved), club, state.user, Boolean(state.selectedEvent));
+  leaveBack(back);
   if (arrive) main.querySelector('.admin-content').dataset.arrive = arrive;
   const bar = main.querySelector('.tab-bar');
   if (bar?.dataset.current && lastTab && lastTab !== bar.dataset.current) {
@@ -475,6 +477,21 @@ function render({ voteSaved = false, motion = '', arrive = '' } = {}) {
   const sameFilter = newSearch && search?.dataset.filter === newSearch.dataset.filter;
   if (sameFilter) newSearch.value = search.value;
   if (sameFilter || newSearch?.dataset.filter === 'progress') applyFilter(newSearch);
+}
+
+// 뒤로 leaving (환씨 실기기 점검 2026-12-09): 일정 상세 → 목록 redraws the header line, so the old 뒤로 comes back for
+// one fade as the content arrives (--dur-arrive, live.css .is-leaving), unclickable and unread. With reduced motion, or
+// when the new screen has its own 뒤로, it is simply gone.
+function leaveBack(back) {
+  const line = main.querySelector('.topbar-sub');
+  if (!back || !line || line.querySelector(':scope > .member-back') || reducedMotion.matches) return;
+  back.classList.add('is-leaving');
+  back.setAttribute('aria-hidden', 'true');
+  back.inert = true;
+  line.prepend(back);
+  const gone = () => back.remove();
+  back.addEventListener('animationend', gone, { once: true });
+  setTimeout(gone, 600);
 }
 
 function clearProtectedView() {
@@ -1906,6 +1923,18 @@ main.addEventListener('change', event => {
 // toggle does not bubble: the capture phase hears 내 응답 unfold, so a save redraws it as it was.
 main.addEventListener('toggle', event => {
   if (event.target.id === 'my-vote') state.myVoteOpen = event.target.open;
+}, true);
+
+// 숫자 칸 (member-label.mjs cleanNumberField): every inputmode="numeric" field and 전화번호, in the page and the dialogs, keeps
+// only digits (and "-") as typed or pasted. Capture, so the 최종 잔량 and the 로그인 code below see the clean value; while
+// 한글 is being composed nothing is touched, and compositionend cleans what it left.
+document.addEventListener('input', event => {
+  if (!event.isComposing && event.target instanceof HTMLInputElement) cleanNumberField(event.target);
+}, true);
+document.addEventListener('compositionend', event => {
+  if (event.target instanceof HTMLInputElement && cleanNumberField(event.target)) {
+    event.target.dispatchEvent(new Event('input', { bubbles: true }));
+  }
 }, true);
 
 dialog.addEventListener('input', event => {

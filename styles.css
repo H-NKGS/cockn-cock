@@ -224,9 +224,12 @@ p { line-height: 1.58; }
    under the boxes (the exact deadline) stays outside them. The dialog's head stays and only this body scrolls
    (.dialog[open] below). */
 .roster-names, .dialog-body.roster-names { display: grid; align-content: start; gap: var(--space-12); }
-.name-box { padding: var(--space-4) var(--space-16); border-radius: 12px; background: var(--gray-100); }
+/* 상자 안 호버·눌림 면 (환씨 실기기 점검 2026-12-09): the box keeps 8px on all four sides and a name line fills it, so
+   the darker face sits 8px from every edge; the line's own 8px puts the names (and the group titles) 16px in, as before. */
+.name-box { padding: var(--space-8); border-radius: 12px; background: var(--gray-100); }
+.name-box :is(.name-chip, .name-group) { padding-inline: var(--space-8); }
 .name-box .name-note { background: var(--surface); }
-.name-box button.name-chip { width: calc(100% + var(--space-16)); margin-inline: calc(-1 * var(--space-8)); padding-inline: var(--space-8); border-radius: var(--control-radius); }
+.name-box button.name-chip { width: 100%; border-radius: var(--control-radius); }
 @media (hover: hover) {
   .name-box button.name-chip:hover { background: var(--gray-200); }
   .name-box button.name-chip:hover .member-label { text-decoration: none; }
@@ -240,8 +243,8 @@ p { line-height: 1.58; }
 /* A note beside a name in a 명단 (식사, 비활성, 대기 n번; 사용자 결정 2026-12-09): a pill, --gray-100 face, dark grey 16px
    words, no edge. */
 .name-note { padding: 0 var(--space-8); border-radius: 6px; background: var(--gray-100); color: var(--gray-700); font-size: var(--t3); font-weight: 400; line-height: 1.5; white-space: nowrap; }
-.roster-names .name-group { margin: var(--space-8) 0 var(--space-4); color: var(--muted); font-size: var(--t3); font-weight: 400; }
-.name-box > .name-group:only-child { margin-bottom: var(--space-8); }
+.roster-names .name-group { margin: var(--space-4) 0; color: var(--muted); font-size: var(--t3); font-weight: 400; }
+.name-box > .name-group:only-child { margin-bottom: var(--space-4); }
 /* 내 응답: one line that unfolds the members' own vote form (share.css .public-form). */
 .event-page .my-vote { margin-top: var(--space-12); }
 .my-vote summary { justify-content: space-between; color: var(--ink); }

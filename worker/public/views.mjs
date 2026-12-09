@@ -1012,8 +1012,8 @@ export function eventForm(event, id = '') {
       ${field('일정 제목', 'title', event.title, { wide: true, attrs: 'required maxlength="120"' })}
       ${field('장소', 'place', event.place, { wide: true, attrs: 'required maxlength="120"' })}
       ${select('일정 종류', 'kind', Object.entries(eventKindLabels), event.kind ?? 'regular')}
-      ${field('신청 정원 (선택)', 'capacity', event.capacity ?? '', { type: 'number',
-        attrs: 'min="1" max="10000" step="1" inputmode="numeric"', help: '정원이 차면 대기로 등록돼요.' })}
+      ${field('신청 정원 (선택)', 'capacity', event.capacity ?? '', {
+        attrs: 'inputmode="numeric" pattern="[0-9]*" maxlength="5" min="1" max="10000" autocomplete="off"', help: '정원이 차면 대기로 등록돼요.' })}
     </div>`)
     + formGroup('날짜와 시간', `<div class="form-grid">
       ${field('날짜', 'date', event.date, { type: 'date', wide: true, attrs: 'required' })}
@@ -1318,8 +1318,8 @@ export function guestForm(guest = null) {
     + check('게스트 비용 확인', 'paid', guest?.paid)
     + `<details class="event-past"${guestPaymentText(guest ?? {}) ? ' open' : ''}><summary>이체·콕 기록 <span class="field-aside">(선택)</span></summary>
     <div class="form-grid">
-      ${field('이체액 (원)', 'transferWon', guest?.transferWon ?? '', { type: 'number', attrs: 'min="0" max="10000000" step="1" inputmode="numeric"' })}
-      ${field('받은 콕 (개)', 'receivedShuttles', guest?.receivedShuttles ?? '', { type: 'number', attrs: 'min="0" max="10000000" step="1" inputmode="numeric"' })}
+      ${field('이체액 (원)', 'transferWon', guest?.transferWon ?? '', { attrs: 'inputmode="numeric" pattern="[0-9]*" maxlength="8" min="0" max="10000000" autocomplete="off"' })}
+      ${field('받은 콕 (개)', 'receivedShuttles', guest?.receivedShuttles ?? '', { attrs: 'inputmode="numeric" pattern="[0-9]*" maxlength="8" min="0" max="10000000" autocomplete="off"' })}
     </div></details>`, guest ? '게스트 저장' : '게스트 등록', guest?.id);
 }
 
@@ -1334,7 +1334,7 @@ export function settlementPanel(value, counts, carry = null, guests = [], roster
   const s = value ?? {};
   const legacy = value && s.openingShuttles == null;
   const numberField = (label, key, amount) => field(label, key, amount,
-    { type: 'number', attrs: 'min="0" max="10000000" step="1" inputmode="numeric" required' });
+    { attrs: 'inputmode="numeric" pattern="[0-9]*" maxlength="8" min="0" max="10000000" autocomplete="off" required' });
   const opening = s.openingShuttles ?? carry?.shuttles ?? 0;
   const numbers = (legacy ? [
     ['이전 이월 (낱개)', 'priorSingles', s.priorSingles], ['이전 이월 (타)', 'priorTubes', s.priorTubes],
@@ -1588,12 +1588,12 @@ export function rulesScreen(rules, guestFee = { won: null, how: '' }) {
   const rewards = [['manual', '운영진이 직접 체크해요'], ['goal', '모든 구간에서 목표를 채운 회원을 반기 집계에 "수령 대상"으로 표시해요']]
     .map(([value, label]) => `<label class="form-check"><input type="radio" name="reward" value="${value}"${rules.reward === value ? ' checked' : ''} required><span>${label}</span></label>`);
   const body = `<div class="form-grid">${select('집계 구간', 'periods', periods, rules.periods)}
-      ${field('구간 목표 (회)', 'goal', rules.goal, { type: 'number', attrs: 'min="1" max="20" step="1" inputmode="numeric" required' })}</div>
+      ${field('구간 목표 (회)', 'goal', rules.goal, { attrs: 'inputmode="numeric" pattern="[0-9]*" maxlength="2" min="1" max="20" autocomplete="off" required' })}</div>
     <fieldset class="rule-choices"><legend>세는 줄서기 인정</legend>${kinds.join('')}</fieldset>
     <fieldset class="rule-choices"><legend>세는 일정 종류</legend>${eventKinds.join('')}</fieldset>
     <fieldset class="rule-choices"><legend>콕 수령</legend>${rewards.join('')}</fieldset>
 `;
-  const fee = `<div class="form-grid">${field('게스트 비용 (원, 선택)', 'won', guestFee.won ?? '', { wide: true, type: 'number', attrs: 'min="0" max="1000000" step="100" inputmode="numeric"', help: '비우면 회원 화면에 비용 줄이 보이지 않아요.' })}
+  const fee = `<div class="form-grid">${field('게스트 비용 (원, 선택)', 'won', guestFee.won ?? '', { wide: true, attrs: 'inputmode="numeric" pattern="[0-9]*" maxlength="7" min="0" max="1000000" step="100" data-unit="원" autocomplete="off"', help: '비우면 회원 화면에 비용 줄이 보이지 않아요.' })}
       ${field('내는 방법 (선택)', 'how', guestFee.how ?? '', { wide: true, attrs: 'maxlength="40" autocomplete="off" placeholder="당일 현장에서 운영진에게"', rule: '계좌번호는 적지 마세요.' })}</div>`;
   return `<div class="plain-page">${pageHead('모임 규칙')}
     ${form('rules', body, '규칙 저장', '', 'rules-form')}
@@ -1611,7 +1611,7 @@ export function progressScreen(year, half, members, rules, gender) {
   const rows = members.map(row => `<tr data-search="${esc(row.name)}" data-gender="${esc(row.gender)}"><td>${memberNameTag(row, esc)}</td>
     <td class="progress-periods">${counts(row.periods)}</td><td>${reward(row)}</td>
     <td class="table-actions">${button(row.rewarded ? '수령 취소' : '수령 기록', 'reward', { id: row.id, css: row.rewarded ? 'text small' : 'secondary small', label: `${row.name} ${row.rewarded ? '수령 취소' : '수령 기록'}` })}</td></tr>`);
-  const period = form('progress', `<div class="form-grid">${field('연도', 'year', year, { type: 'number', attrs: 'min="2000" max="2100" step="1" required' })}
+  const period = form('progress', `<div class="form-grid">${field('연도', 'year', year, { attrs: 'inputmode="numeric" pattern="[0-9]*" maxlength="4" min="2000" max="2100" autocomplete="off" required' })}
     ${select('기간', 'half', [[1, '상반기'], [2, '하반기']], half)}</div>`, '집계 조회', '', 'progress-form');
   const columns = ['회원', `구간별 인정 (목표 ${rules.goal}회)`, '콕 수령', '<span class="sr-only">기록</span>'];
   const genderFilter = `<select data-progress-gender aria-label="성별 필터">
