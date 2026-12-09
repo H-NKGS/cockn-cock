@@ -146,10 +146,12 @@ function option(value, label, selected) {
   return `<option value="${esc(value)}"${String(selected ?? '') === String(value) ? ' selected' : ''}>${esc(label)}</option>`;
 }
 
-// What a label ends with in brackets is grey (입력칸 시안 v1): "(선택)" (기준 6: most fields are required, so only the optional
-// ones are marked), a unit "(회)", or a note "(운영진만 볼 수 있어요)".
+// What a label ends with in brackets is grey (입력칸 시안 v1). "(선택)" is 보조 글 (.field-aside, --t4; 기준 6: most fields are
+// required, so only the optional ones are marked). Any other tail, a unit "(회)" or "(낱개)", is part of the label: two fields
+// can differ only by it ("이전 이월 (낱개)" / "(타)"), so it stays the label size (.field-unit, --t3; DESIGN.md 2장).
 function fieldName(label) {
-  return label.replace(/ (\([^()]*\))$/, ' <span class="field-aside">$1</span>');
+  return label.replace(/( \([^()]*\))+$/, tails => tails.replace(/ \(([^()]*)\)/g,
+    (_, tail) => ` <span class="${tail === '선택' ? 'field-aside' : 'field-unit'}">(${tail})</span>`));
 }
 
 // pair: one of two that sit side by side even on a phone (시작·종료, 선발·후발; 입력칸 시안 v1, 기준 9).
@@ -1622,7 +1624,7 @@ export function rulesScreen(rules, guestFee = { won: null, how: '' }) {
     <fieldset class="rule-choices"><legend>세는 일정 종류</legend>${eventKinds.join('')}</fieldset>
     <fieldset class="rule-choices"><legend>콕 수령</legend>${rewards.join('')}</fieldset>
 `;
-  const fee = `<div class="form-grid">${field('게스트 비용 (원, 선택)', 'won', guestFee.won ?? '', { wide: true, attrs: 'inputmode="numeric" pattern="[0-9]*" maxlength="7" min="0" max="1000000" step="100" data-unit="원" autocomplete="off"', help: '비우면 회원 화면에 비용 줄이 보이지 않아요.' })}
+  const fee = `<div class="form-grid">${field('게스트 비용 (원) (선택)', 'won', guestFee.won ?? '', { wide: true, attrs: 'inputmode="numeric" pattern="[0-9]*" maxlength="7" min="0" max="1000000" step="100" data-unit="원" autocomplete="off"', help: '비우면 회원 화면에 비용 줄이 보이지 않아요.' })}
       ${field('내는 방법 (선택)', 'how', guestFee.how ?? '', { wide: true, attrs: 'maxlength="40" autocomplete="off" placeholder="당일 현장에서 운영진에게"', rule: '계좌번호는 적지 마세요.' })}</div>`;
   return `<div class="plain-page">${pageHead('모임 규칙')}
     ${form('rules', body, '규칙 저장', '', 'rules-form')}

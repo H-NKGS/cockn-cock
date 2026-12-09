@@ -436,10 +436,11 @@
     }
 
     // full: true for a whole row, 'pair' for one of two that sit side by side even on a phone (입력칸 시안 v1, 기준 9). What
-    // a label ends with in brackets is grey: "(선택)" (기준 6: most fields are required, so only the optional ones are
-    // marked), a unit "(낱개)", or a note "(운영진만 볼 수 있어요)".
+    // a label ends with in brackets is grey: "(선택)" is 보조 글 (.field-aside; 기준 6: only the optional fields are marked),
+    // any other tail, a unit "(낱개)", is part of the label and keeps its size (.field-unit; DESIGN.md 2장).
     function field(label, control, full = false) {
-      const name = label.replace(/ (\([^()]*\))$/, ' <span class="field-aside">$1</span>');
+      const name = label.replace(/( \([^()]*\))+$/, tails => tails.replace(/ \(([^()]*)\)/g,
+        (_, tail) => ` <span class="${tail === '선택' ? 'field-aside' : 'field-unit'}">(${tail})</span>`));
       return `<label class="form-field${full === 'pair' ? ' form-field-pair' : full ? ' form-field-full' : ''}"><span>${name}</span>${control}</label>`;
     }
 

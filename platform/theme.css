@@ -30,13 +30,18 @@
   --dur-arrive: 220ms;
   --dur-nudge: 300ms;
   --shuttle-turn: 3s;
-  /* Type (DESIGN.md 2): four steps and two weights (400, 600) for every club screen. Nothing smaller than 16px but
-     보조 글 (--t4 14px, 사용자 결정 2026-12-09, part of 2026-11-28 changed): a help line or example under a field or
-     a screen, a footnote, a tail like "(선택)", a quiet text button that goes back. Always 400 in --subtle. */
+  /* Type (DESIGN.md 2): four steps (22, 16, 14, 12px) and two weights (400, 600) for every club screen; 환씨 picked
+     the 2px-smaller scale on 2026-12-09, 제목 22 kept. Nothing smaller than 14px but 보조 글 (--t4 12px, 사용자 결정
+     2026-12-09): a help line or example under a field or a screen, a footnote, a tail like "(선택)", a quiet text button
+     that goes back. Always 400 in --subtle. Body text inherits --t3 from body, not the 16px rem base of :root. */
   --t1: 1.375rem;
-  --t2: 1.125rem;
-  --t3: 1rem;
-  --t4: .875rem;
+  --t2: 1rem;
+  --t3: .875rem;
+  --t4: .75rem;
+  /* 입력칸 글자 (환씨 결정 2026-12-09): 16px whatever the steps are. iPhone Safari zooms the page in when a focused
+     field's text is under 16px, so every text field (input but checkbox and radio, select, textarea, search, login)
+     and every field-like 고르는 상자 (.picker-trigger: 날짜·시간·종류·회원) uses this, never a step. */
+  --t-field: 1rem;
   /* Colour (DESIGN.md 1, 사용자 결정 2026-11-28): white, black, grey and one bright lime, nothing else. The greys are
      the plain neutral scale of common UI kits (R = G = B), taken as they are. */
   --white: #ffffff;

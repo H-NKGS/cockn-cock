@@ -366,6 +366,7 @@
   background: var(--hint);
   color: var(--muted);
   font: inherit;
+  font-size: var(--t-field);
   font-weight: 600;
 }
 
@@ -444,7 +445,7 @@
   color: var(--ink);
 }
 
-.public-share-card h1 {
+.public-share-card :is(h1, h2) {
   margin: var(--space-8) 0 0;
   color: var(--ink);
   font-size: var(--t1);
@@ -452,7 +453,7 @@
   overflow-wrap: anywhere;
 }
 
-.public-story-head h1,
+.public-story-head :is(h1, h2),
 .public-story-head time {
   color: inherit;
 }
@@ -549,7 +550,7 @@
   box-shadow: none;
   color: var(--ink);
   font: inherit;
-  font-size: var(--t3);
+  font-size: var(--t-field);
   font-weight: 400;
   line-height: 1.5;
   transition: border-color var(--dur-quick) linear, box-shadow var(--dur-quick) linear;
