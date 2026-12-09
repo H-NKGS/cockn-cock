@@ -442,11 +442,11 @@
     return note;
   }
   const shown = field => controls(field)[0]?.getAttribute('aria-invalid') === 'true';
-  function show(field) {
+  function show(field, text = reason(field)) {
     const note = slot(field, true);
     if (!note) return;
     note.id ||= `field-error-${++serial}`;
-    note.textContent = reason(field);
+    note.textContent = text;
     for (const control of controls(field)) {
       control.setAttribute('aria-invalid', 'true');
       control.setAttribute('aria-describedby', note.id);
@@ -471,6 +471,7 @@
       waiting.delete(form);
       const first = [...form.elements].find(element => inScope(element) && shown(element));
       if (!first) return;
+      summary(form, reason(first));
       let target = controls(first)[0];
       if (target?.matches('.form-segment')) target = target.querySelector('[tabindex="0"]');
       if (!target) return;
@@ -490,6 +491,36 @@
       window.scrollBy(0, place.top - (window.innerHeight - place.height) / 2);
     }
   }
+  // 저장이 막힐 때 (50대 사용자 점검, 사용자 결정 2026-12-09): the 일정 창 also says the first reason in one line right above
+  // 만들기·저장, where the eye is when the press did nothing; it goes once every field is right again.
+  function summary(form, text) {
+    if (form.dataset.form !== 'event') return;
+    let line = form.querySelector(':scope .form-error-line');
+    if (!text) return line?.remove();
+    if (!line) {
+      line = Object.assign(document.createElement('p'), { className: 'field-error form-error-line' });
+      line.setAttribute('role', 'alert');
+      form.querySelector('.form-actions')?.before(line);
+    }
+    line.textContent = text;
+  }
+  const settled = form => [...form.elements].every(element => !inScope(element) || element.validity.valid);
+  // A refusal from the server (or the page's own check) said in the same places: under the field it names and above the
+  // button. Returns false when the form is not one that does this, so the caller says it the old way.
+  function refused(form, message, name) {
+    if (form?.dataset.form !== 'event') return false;
+    const field = name && form.elements.namedItem(name);
+    if (field instanceof HTMLElement && inScope(field)) {
+      show(field, message);
+      let target = controls(field)[0];
+      if (target?.matches('.form-segment')) target = target.querySelector('[tabindex="0"]');
+      target?.focus({ preventScroll: true });
+      if (target) center(target);
+    }
+    summary(form, message);
+    return true;
+  }
+  window.clubFormErrors = { show, clear, shown, refused, summary };
   document.addEventListener('invalid', event => {
     const field = event.target;
     if (!inScope(field)) return;
@@ -504,11 +535,11 @@
     const field = event.target;
     if (!inScope(field)) return;
     if (typable(field)) typed.add(field);
-    setTimeout(() => { if (shown(field) && field.validity.valid) clear(field); });
+    setTimeout(() => { if (shown(field) && field.validity.valid) clear(field); if (settled(field.form)) summary(field.form, ''); });
   });
   document.addEventListener('change', event => {
     const field = event.target;
-    if (inScope(field)) setTimeout(() => { if (shown(field) && field.validity.valid) clear(field); });
+    if (inScope(field)) setTimeout(() => { if (shown(field) && field.validity.valid) clear(field); if (settled(field.form)) summary(field.form, ''); });
   });
   // Leaving a field that was typed in: a wrong form shows at once; an empty one waits for 저장 unless it already shows.
   document.addEventListener('focusout', event => {
@@ -518,6 +549,198 @@
     if (field.validity.valueMissing && !shown(field)) return;
     show(field);
   });
+})();
+
+// 일정 시간이 따라온다 (50대 사용자 점검, 사용자 결정 2026-12-09): one set of rules for the 새 일정·일정 수정 창 of the 가상 체험
+// (date + deadline + deadlineTime) and of the live app (date + deadline as datetime-local), and the demo's 반복 설정 (times
+// only). The server keeps the same rules (worker/api.mjs validateEvent).
+// - 날짜를 바꾸면 투표 마감도 같은 일수만큼 옮긴다. 시작 시간을 바꾸면 종료·선발·후발이 원래 간격을 지키며 옮긴다(23:50까지).
+// - 투표 마감이 선발 모임보다 늦거나 이미 지났으면 선발 모임 1시간 전으로(그것도 지났으면 지금 이후 가장 가까운 10분),
+//   그 칸 아래 "마감을 12월 13일 15:30로 맞췄어요".
+// - 투표 마감 달력은 일정 날짜 뒤를 고르지 못한다. 저장이 막히면 문제 칸 아래와 버튼 위에 같은 한 줄.
+(() => {
+  const forms = ['event', 'repeat'];
+  const managed = form => forms.includes(form?.dataset.form);
+  const two = value => String(value).padStart(2, '0');
+  const field = (form, name) => form.elements.namedItem(name);
+  const value = (form, name) => field(form, name)?.value ?? '';
+  const minutes = clock => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+  const clock = total => `${two(Math.floor(total / 60))}:${two(total % 60)}`;
+  // 'YYYY-MM-DDTHH:MM' moved by minutes, as plain numbers (no time zone: every value here is 한국 시간).
+  function shift(stamp, delta) {
+    const moved = new Date(Date.parse(`${stamp}:00Z`) + delta * 60000).toISOString();
+    return moved.slice(0, 16);
+  }
+  const addDays = (date, days) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+  const dayGap = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+  // The demo's clock is fixed (state.js demoNow); the live one is 한국 시간 now.
+  const demo = form => Boolean(field(form, 'deadlineTime'));
+  const now = form => demo(form) ? window.clubModel.demoNow
+    : new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short' }).format(new Date()).replace(' ', 'T');
+  const openBox = form => field(form, 'pollOpen') ?? field(form, 'open');
+  // 투표 마감 as one 'YYYY-MM-DDTHH:MM' whichever shape the form has, and where it is shown.
+  function deadline(form) {
+    return demo(form) ? (value(form, 'deadline') && value(form, 'deadlineTime') ? `${value(form, 'deadline')}T${value(form, 'deadlineTime')}` : '')
+      : value(form, 'deadline');
+  }
+  const deadlineField = (form, stamp = deadline(form)) => demo(form)
+    ? (stamp.slice(0, 10) > value(form, 'date') ? 'deadline' : 'deadlineTime') : 'deadline';
+  let setting = false;
+  function put(form, name, next) {
+    const target = field(form, name);
+    if (!target || target.value === next) return;
+    target.value = next;
+    setting = true;
+    try { target.dispatchEvent(new Event('change', { bubbles: true })); } finally { setting = false; }
+  }
+  function setDeadline(form, stamp) {
+    if (demo(form)) {
+      put(form, 'deadline', stamp.slice(0, 10));
+      put(form, 'deadlineTime', stamp.slice(11, 16));
+    } else put(form, 'deadline', stamp);
+  }
+
+  const start = new WeakMap();
+  // How far 종료·선발·후발 sit from 시작, kept while 시작 moves: one pushed to 23:50 comes back to its place when 시작 does.
+  const gaps = form => Object.fromEntries(['endTime', 'earlyTime', 'lateTime'].filter(name => value(form, name) && value(form, 'time'))
+    .map(name => [name, minutes(value(form, name)) - minutes(value(form, 'time'))]));
+  const remember = form => start.set(form, { date: value(form, 'date'), time: value(form, 'time'), saved: times(form), gaps: gaps(form) });
+  const times = form => ['date', 'time', 'endTime', 'earlyTime', 'lateTime'].map(name => value(form, name)).join('|') + '|' + deadline(form);
+  // A saved event made before these rules (후발 after the start, say) can still have its notes fixed: the rules that came
+  // with them apply to a new event, or once a time of it is changed (the server does the same).
+  const strict = form => !form.dataset.id || form.dataset.form !== 'event' || start.get(form)?.saved !== times(form);
+
+  // The rules, field by field, in the words of the 점검 (어느 칸인지 구체적으로).
+  function problems(form) {
+    const found = {};
+    const say = (name, text) => { found[name] ??= text; };
+    const time = value(form, 'time');
+    const end = value(form, 'endTime');
+    const early = value(form, 'earlyTime');
+    const late = value(form, 'lateTime');
+    if (time && end && end <= time) say('endTime', '종료 시간이 시작 시간보다 빨라요.');
+    if (strict(form)) {
+      if (time && early && early >= time) say('earlyTime', '선발 모임은 시작 시간보다 빨라야 해요.');
+      if (early && late && time && (late <= early || late > time)) say('lateTime', '후발 모임은 선발 모임과 시작 시간 사이여야 해요.');
+    } else if (early && late && late <= early) say('lateTime', '후발 모임은 선발 모임보다 늦어야 해요.');
+    const date = value(form, 'date');
+    const due = form.dataset.form === 'event' ? deadline(form) : '';
+    if (due && date) {
+      const limit = strict(form) && early ? `${date}T${early}` : `${date}T${time}`;
+      if (due > limit) say(deadlineField(form, due), strict(form) && early ? '투표 마감은 선발 모임 전이어야 해요.' : '투표 마감은 시작 시간 전이어야 해요.');
+      else if (openBox(form)?.checked && strict(form) && due <= now(form)) say(deadlineField(form, due), '투표 마감이 이미 지났어요. 지금 이후로 정해 주세요.');
+    }
+    return found;
+  }
+  const ruled = ['endTime', 'earlyTime', 'lateTime', 'deadline', 'deadlineTime'];
+  function check(form) {
+    const found = problems(form);
+    for (const name of ruled) {
+      const target = field(form, name);
+      if (!target) continue;
+      const text = found[name] ?? '';
+      if (target.validationMessage === text || (!text && !ruledMessage.has(target))) continue;
+      target.setCustomValidity(text);
+      if (text) ruledMessage.add(target); else ruledMessage.delete(target);
+      // Already showing a reason: show the new one (or let the field's own check clear it).
+      if (text && window.clubFormErrors?.shown(target)) window.clubFormErrors.show(target, text);
+    }
+  }
+  const ruledMessage = new WeakSet();
+
+  function note(form, text) {
+    const anchor = field(form, demo(form) ? 'deadlineTime' : 'deadline')?.closest('label');
+    if (!anchor) return;
+    let line = anchor.querySelector('[data-deadline-note]');
+    if (!text) return line?.remove();
+    if (!line) {
+      line = Object.assign(document.createElement('small'), { className: 'form-note' });
+      line.setAttribute('data-deadline-note', '');
+      line.setAttribute('role', 'status');
+      anchor.append(line);
+    }
+    line.textContent = text;
+  }
+  // 마감 that is after 선발 모임 or already gone moves to an hour before 선발 (or the next 10 minutes from now). Nothing moves
+  // when even that would not come before 선발 (an event about to start): the rule then says so at 저장.
+  function fitDeadline(form, quiet = false) {
+    if (form.dataset.form !== 'event' || !strict(form)) return;
+    const date = value(form, 'date');
+    const early = value(form, 'earlyTime');
+    const due = deadline(form);
+    if (!date || !early || !due) return;
+    const gate = `${date}T${early}`;
+    const current = now(form);
+    const passed = due <= current && (!form.dataset.id || openBox(form)?.checked);
+    if (due <= gate && !passed) return;
+    let next = shift(gate, -60);
+    if (next <= current) {
+      const ahead = shift(current, 1);
+      next = shift(ahead, (10 - Number(ahead.slice(15, 16))) % 10);
+    }
+    if (next > gate || next === due) return;
+    setDeadline(form, next);
+    if (!quiet) note(form, `마감을 ${Number(next.slice(5, 7))}월 ${Number(next.slice(8, 10))}일 ${next.slice(11, 16)}로 맞췄어요.`);
+  }
+  // 투표 마감 달력: no day after the event's.
+  function limit(form) {
+    const date = value(form, 'date');
+    const target = field(form, 'deadline');
+    if (form.dataset.form !== 'event' || !target || !date) return;
+    target.max = target.type === 'datetime-local' ? `${date}T23:59` : date;
+  }
+
+  function follow(event) {
+    const form = event.target.form;
+    if (setting || !managed(form)) return;
+    const name = event.target.name;
+    const was = start.get(form) ?? {};
+    note(form, '');
+    if (name === 'date' && was.date && value(form, 'date')) {
+      const days = dayGap(was.date, value(form, 'date'));
+      const due = deadline(form);
+      if (days && due) setDeadline(form, `${addDays(due.slice(0, 10), days)}${due.slice(10)}`);
+    }
+    let kept = name === 'time' ? was.gaps : gaps(form);
+    if (name === 'time' && was.time && value(form, 'time') && value(form, 'time') !== was.time) {
+      for (const [other, gap] of Object.entries(was.gaps ?? {})) {
+        put(form, other, clock(Math.min(Math.max(minutes(value(form, 'time')) + gap, 0), 23 * 60 + 50)));
+      }
+    }
+    if (!kept || !value(form, 'time')) kept = gaps(form);
+    if (['date', 'time', 'endTime', 'earlyTime', 'lateTime', 'deadline', 'deadlineTime', 'pollOpen', 'open'].includes(name)) fitDeadline(form);
+    start.set(form, { date: value(form, 'date'), time: value(form, 'time'), saved: was.saved, gaps: kept });
+    limit(form);
+    check(form);
+  }
+  document.addEventListener('change', follow);
+
+  function prepare(form) {
+    if (!managed(form) || start.has(form)) return;
+    remember(form);
+    limit(form);
+    // A new event opens with a 마감 that fits (the default day-before 15:30 can be gone on a Saturday evening).
+    if (!form.dataset.id) fitDeadline(form);
+    check(form);
+  }
+  const scan = root => root instanceof Element && (root.matches('form[data-form]') ? [root] : root.querySelectorAll('form[data-form]')).forEach(prepare);
+  scan(document.body);
+  new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(scan))).observe(document.body, { childList: true, subtree: true });
+  // "Now" moves while the window is open: the rules run again as 만들기·저장 is pressed (before the browser's own check).
+  document.addEventListener('click', event => {
+    const form = event.target.closest?.('button[type="submit"]')?.form;
+    if (managed(form)) check(form);
+  }, true);
+
+  // A refusal from the server names its field by its words (worker/api.mjs validateEvent and friends).
+  const words = [[/투표 마감/, 'deadline'], [/종료 시간/, 'endTime'], [/후발/, 'lateTime'], [/선발/, 'earlyTime'],
+    [/지금 이후|시작 시간/, 'time'], [/날짜/, 'date'], [/정원/, 'capacity'], [/제목/, 'title'], [/장소/, 'place'], [/종류/, 'kind']];
+  window.clubEventTimes = {
+    fieldFor(form, message) {
+      const name = words.find(([pattern]) => pattern.test(message))?.[1];
+      return name === 'deadline' ? deadlineField(form) : name;
+    },
+  };
 })();
 
 // 입력 도우미 (사용자 요청 2026-11-29, DESIGN.md UX 점검표 18 포스텔의 법칙: 입력은 너그럽게, 결과는 깔끔하게). One listener

@@ -340,7 +340,7 @@
       return `<option value="${e(value)}"${String(value) === String(selected) ? ' selected' : ''}>${e(label)}</option>`;
     }
 
-    // The live membersScreen: one list (Staff first), small filter chips under a search with + beside it; a long press or
+    // The live membersScreen: one list (운영진 first), small filter chips under a search with + beside it; a long press or
     // right click on a row opens its menu (actionsDialog kind 'member').
     const ageBand = (member, year) => member.birthYear ? String(Math.min(60, Math.floor((year - member.birthYear) / 10) * 10)) : '';
     const ageWord = band => band === '60' ? '60대 이상' : `${band}대`;
@@ -375,12 +375,12 @@
       const count = people ? state.members.filter(member => member.status === 'active').length : state.members.length;
       const controls = `<div class="search-add"><label class="search-field">${icon('search')}<input type="search" data-filter="member-query" aria-label="이름 검색" placeholder="이름 검색 · ${count}명" value="${e(ui.memberQuery)}"></label>
         ${people ? '' : `<button class="btn btn-secondary btn-icon" type="button" data-action="open-member" aria-label="회원 추가" title="회원 추가">${icon('plus', 20)}</button>`}</div>
-        <div class="filter-chips" role="group" aria-label="회원 걸러 보기">${toggle('staff', '<span lang="en">Staff</span>')}${choose('affiliation')}${choose('gender')}${choose('grade')}${choose('age')}${inactive || (!people && f.inactive) ? toggle('inactive', '활동 중지') : ''}</div>`;
+        <div class="filter-chips" role="group" aria-label="회원 걸러 보기">${toggle('staff', '운영진')}${choose('affiliation')}${choose('gender')}${choose('grade')}${choose('age')}${inactive || (!people && f.inactive) ? toggle('inactive', '활동 중지') : ''}</div>`;
       const rows = filtered.map(member => {
         const marks = [...memberFacts(member, year).map(e), member.status === 'active' ? '' : '활동 중지', people ? `이번 반기 출석 ${people.attended(member)}회` : ''].filter(Boolean).join(' · ');
         const open = people ? `class="event-link" type="button" data-route="member-people/${e(member.id)}" aria-label="${e(member.name)} 출석 현황"`
           : `class="event-link member-row" type="button" data-action="open-member" data-id="${e(member.id)}" aria-label="${e(member.name)} 회원 정보"`;
-        return `<li><button ${open}><span><span class="name-row">${memberNameTag(member, e)}${people && member.id === people.me ? '<span class="me-pill">나</span>' : ''}${staff(member) ? '<span class="role-pill" lang="en">Staff</span>' : ''}</span>${marks ? `<small>${marks}</small>` : ''}</span>${icon('chevron-right', 18)}</button></li>`;
+        return `<li><button ${open}><span><span class="name-row">${memberNameTag(member, e)}${people && member.id === people.me ? '<span class="me-pill">나</span>' : ''}${staff(member) ? '<span class="role-pill">운영진</span>' : ''}</span>${marks ? `<small>${marks}</small>` : ''}</span>${icon('chevron-right', 18)}</button></li>`;
       });
       return `<h1 class="sr-only"${people ? ' tabindex="-1"' : ''}>${people ? '회원' : '회원 관리'}</h1><div class="list-search">${controls}</div>`
         + `<div class="member-rows">${rows.length ? `<ul class="event-list">${rows.join('')}</ul>` : '<p class="muted home-empty">조건에 맞는 회원이 없어요.</p>'}</div>`;
@@ -447,8 +447,8 @@
     }
 
     function slotFields(event) {
-      return field('선발 시간', input('earlyTime', event.earlyTime, 'type="time" required'), 'pair')
-        + field('후발 시간', input('lateTime', event.lateTime, 'type="time" required'), 'pair');
+      return field('선발 모임', input('earlyTime', event.earlyTime, 'type="time" required'), 'pair')
+        + field('후발 모임', input('lateTime', event.lateTime, 'type="time" required'), 'pair');
     }
 
     function form(dialog, title, content, submit = '저장') {
@@ -463,7 +463,7 @@
       // 새 일정은 지금 이후로만 (the live eventDefaults): once today's usual start has passed, the default is tomorrow.
       const firstDay = `${today}T${state.repeat.time}` > window.clubModel.demoNow ? today : helpers.addDays(today, 1);
       const event = state.events.find(event => event.id === dialog.id) || {
-        ...state.repeat, title:'', date:firstDay, ...(dialog.onDate && {date:dialog.onDate, deadline:helpers.addDays(dialog.onDate, -1), pollOpen:false})
+        ...state.repeat, title:'', date:firstDay, ...(dialog.onDate && {date:dialog.onDate, deadline:helpers.addDays(dialog.onDate, -1)})
       };
       // Three groups, as the live eventForm (DESIGN.md 6 UX 점검표 16): what and where, when, what members see.
       const group = (legend, body) => `<fieldset class="form-group"><legend>${legend}</legend><div class="form-grid">${body}</div></fieldset>`;
@@ -483,7 +483,7 @@
     }
 
     // A member's page (#members/:id), as the live memberDetailScreen: what the club keeps in order first, the form only
-    // after 수정 (사용자 요청 2026-11-29). Name and Staff pill, 나이 · 급수 · 소속 · 활동 중지, 전화번호 (a tap calls),
+    // after 수정 (사용자 요청 2026-11-29). Name and 운영진 pill, 나이 · 급수 · 소속 · 활동 중지, 전화번호 (a tap calls),
     // 생년월일, 성별, 메모, then 수정 and 비밀번호 초기화, and 회원 삭제 last.
     function memberDetail(id, state) {
       const member = state.members.find(item => item.id === id);
@@ -495,7 +495,7 @@
         ['생년월일', e(birthday)], ['성별', genderChoices().find(([value]) => value === member.gender)?.[1] ?? ''], ['메모', e(member.notes ?? '')],
       ].filter(([, value]) => value);
       return `<a class="member-back" href="#members" data-route="members">회원 관리</a>
-        <h1 tabindex="-1" class="member-page-title"><span class="name-row">${e(member.name)}${member.role === '운영진' ? '<span class="role-pill" lang="en">Staff</span>' : ''}</span></h1>
+        <h1 tabindex="-1" class="member-page-title"><span class="name-row">${e(member.name)}${member.role === '운영진' ? '<span class="role-pill">운영진</span>' : ''}</span></h1>
         ${facts.length ? `<p class="member-person-facts">${e(facts.join(' · '))}</p>` : ''}
         ${info.length ? `<dl class="member-info">${info.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>` : ''}
         <div class="form-actions member-detail-actions"><button class="btn btn-primary" type="button" data-action="edit-member-form" data-id="${e(member.id)}" aria-label="${e(member.name)} 정보 수정">수정</button><button class="btn btn-secondary" type="button" data-action="reset-member" data-id="${e(member.id)}" aria-label="${e(member.name)} 비밀번호 초기화"${member.status === 'active' ? '' : ' disabled'}>비밀번호 초기화</button></div>`
@@ -577,9 +577,13 @@
       if (!event || event.finalized) return '';
       const guest = event.guests.find(item => item.id === dialog.kind) ?? {};
       const payment = guest.transferWon != null || guest.receivedShuttles != null;
+      const inviter = guest.invitedMember && state.members.find(member => member.id === guest.invitedMember)?.name;
       return form(dialog, guest.id ? '게스트 수정' : '게스트 등록',
         (guest.id ? `<input type="hidden" name="guest" value="${e(guest.id)}">` : '')
         + field('이름', input('guestName', guest.name ?? '', 'required maxlength="40" placeholder="게스트 이름"'), true)
+        // 50대 사용자 점검 2026-12-09 (the live guestForm): 급수 as the members' choice, and who asked for a member's guest.
+        + field('급수 (선택)', `<select name="level">${window.clubMemberLabel.guestLevelChoices(guest.level ?? '').map(([value, label]) => option(value, label, guest.level ?? '')).join('')}</select>`)
+        + (inviter ? `<div class="form-field guest-inviter"><span>초대한 회원</span><p>${e(window.clubMemberLabel.guestInviter(inviter))}</p></div>` : '')
         + (guest.status === 'pending' ? check('confirm', '신청을 확정해요', false) : '')
         + (event.date <= today ? check('arrived', '도착을 확인했어요', guest.arrived) : '')
         + check('paid', '게스트 비용 확인', guest.paid)

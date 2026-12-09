@@ -343,7 +343,9 @@ function validateVote(body, allowClear = false, allowed = slots) {
   return { slot: body.slot, lunch };
 }
 
-function validateEvent(input) {
+// strict: the order 선발 < 후발 ≤ 시작 and 마감 ≤ 선발 (50대 사용자 점검, 사용자 결정 2026-12-09, platform/form-pickers.js 일정
+// 시간). A new event always; a saved one once a time of it changes, so an event saved before this rule can still be fixed.
+function validateEvent(input, strict = true) {
   const fields = {
     title: text(input.title, '일정 제목', 120),
     date: dateOrThrow(input.date, '날짜'),
@@ -361,10 +363,15 @@ function validateEvent(input) {
   };
   if (fields.capacity === 0) bad('정원은 1명 이상으로 설정해 주세요.');
   if (!eventKinds.includes(fields.kind)) bad('일정 종류를 확인해 주세요.');
-  if (fields.endTime <= fields.time || fields.lateTime <= fields.earlyTime) {
-    bad('시간과 선발·후발 순서를 확인해 주세요.');
+  if (fields.endTime <= fields.time) bad('종료 시간이 시작 시간보다 빨라요.');
+  if (!strict) {
+    if (fields.lateTime <= fields.earlyTime) bad('후발 모임은 선발 모임보다 늦어야 해요.');
+    if (fields.deadline > fields.date + 'T' + fields.time) bad('투표 마감은 시작 시간 전이어야 해요.');
+    return fields;
   }
-  if (fields.deadline > fields.date + 'T' + fields.time) bad('투표 마감 시간은 운동 시작 시간보다 늦을 수 없어요.');
+  if (fields.earlyTime >= fields.time) bad('선발 모임은 시작 시간보다 빨라야 해요.');
+  if (fields.lateTime <= fields.earlyTime || fields.lateTime > fields.time) bad('후발 모임은 선발 모임과 시작 시간 사이여야 해요.');
+  if (fields.deadline > fields.date + 'T' + fields.earlyTime) bad('투표 마감은 선발 모임 전이어야 해요.');
   return fields;
 }
 
@@ -841,7 +848,7 @@ async function resetMember(env, id, body = {}) {
 
 function ensureVoteStartsBeforeDeadline(event, previous) {
   if (!event.open || (previous?.open && previous.deadline === event.deadline && (previous.published || !event.published))) return;
-  if (toEpoch(event.deadline) <= currentSeconds()) bad('투표 마감은 투표를 여는 시각보다 늦어야 해요.');
+  if (toEpoch(event.deadline) <= currentSeconds()) bad('투표 마감이 이미 지났어요. 지금 이후로 정해 주세요.');
 }
 
 async function addEvent(db, club, body) {
@@ -863,7 +870,8 @@ async function addEvent(db, club, body) {
 
 async function updateEvent(db, club, id, body) {
   const previous = await fetchEvent(db, club, id);
-  const data = validateEvent({ ...previous, ...body });
+  const timed = ['date', 'time', 'endTime', 'earlyTime', 'lateTime', 'deadline'];
+  const data = validateEvent({ ...previous, ...body }, timed.some(key => key in body && body[key] !== previous[key]));
   if (data.open && previous.cancelled) throw new ApiError(409, '취소한 일정은 투표를 열 수 없어요. 먼저 취소를 풀어 주세요.');
   try {
     ensureVoteStartsBeforeDeadline(data, previous);

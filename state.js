@@ -145,11 +145,11 @@
 
     // 여러 일정이 한 주에 겹치는 흐름 (FLOW.md 7): 마감이 하루 안에 다가오는 평일 번개와, 아직 투표를 열지 않은 송년 모임.
     const flash = regularEvent('e-nov26-flash', '2026-11-26', roster);
-    Object.assign(flash, {title: '목요 번개', kind: 'flash', time: '19:00', endTime: '21:00', earlyTime: '18:50', lateTime: '19:30',
+    Object.assign(flash, {title: '목요 번개', kind: 'flash', time: '19:00', endTime: '21:00', earlyTime: '18:30', lateTime: '18:50',
       deadline: '2026-11-25', deadlineTime: '10:00', notes: '평일 저녁 번개예요. 오실 수 있는 분만 응답해 주세요.', pollOpen: true});
     flash.votes = Object.fromEntries(roster.slice(0, 6).map((id, index) => [id, index < 4 ? 'early' : 'late']));
     const yearEnd = regularEvent('e-dec20-social', '2026-12-20', roster);
-    Object.assign(yearEnd, {title: '송년 모임', kind: 'social', time: '18:00', endTime: '21:00', earlyTime: '17:50', lateTime: '18:30',
+    Object.assign(yearEnd, {title: '송년 모임', kind: 'social', time: '18:00', endTime: '21:00', earlyTime: '17:30', lateTime: '17:50',
       place: '예시 식당', deadline: '2026-12-13', deadlineTime: '15:30', notes: '운동 없이 저녁만 함께해요.'});
 
     return {

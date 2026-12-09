@@ -182,10 +182,10 @@
   }
 
   // 게스트 신청 (FLOW.md 14), as the live vote screen: the guests this member asked for, not taken back. A guest the
-  // organisers added in the 체험 has no state of its own: 도착 once arrived, else 확정.
+  // organisers added in the 체험 has no state of its own: 도착 once arrived (any guest), else 확정.
   function ownGuests(event, memberId) {
     return (event.guests ?? []).filter(guest => guest.invitedMember === memberId && guest.status !== 'cancelled')
-      .map(guest => ({id: guest.id, name: guest.name, level: guest.level ?? '', status: guest.status ?? (guest.arrived ? 'arrived' : 'confirmed')}));
+      .map(guest => ({id: guest.id, name: guest.name, level: guest.level ?? '', status: guest.arrived ? 'arrived' : guest.status ?? 'confirmed'}));
   }
 
   // How many guests come (every state but 취소), for the vote card's 마감 한 줄 and 투표 현황.
@@ -239,7 +239,7 @@
     const goal = 3;
     const period = (range, count) => `<div><dt>${escape(range)}</dt><dd>줄서기 인정 ${count}/${goal}회 · <strong>${count >= goal ? '목표 달성' : `${goal - count}회 남음`}</strong></dd></div>`;
     const facts = window.clubMemberLabel.memberFacts(member, year);
-    return memberPage(`<h1 tabindex="-1" class="member-page-title"><span class="name-row">${escape(member.name)}${member.id === demoMe ? '<span class="me-pill">내 정보</span>' : ''}${member.role === '운영진' ? '<span class="role-pill" lang="en">Staff</span>' : ''}</span></h1>
+    return memberPage(`<h1 tabindex="-1" class="member-page-title"><span class="name-row">${escape(member.name)}${member.id === demoMe ? '<span class="me-pill">내 정보</span>' : ''}${member.role === '운영진' ? '<span class="role-pill">운영진</span>' : ''}</span></h1>
       ${facts.length ? `<p class="member-person-facts">${escape(facts.join(' · '))}</p>` : ''}
       <section class="public-share-card member-list member-record-card" aria-labelledby="person-record"><div class="public-share-content">
         <h2 id="person-record" class="sr-only">${escape(credits.period)} 출석 현황</h2>

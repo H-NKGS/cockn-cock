@@ -2,7 +2,7 @@ import { shuttlecockMark } from './shuttlecock.mjs';
 import { loadingCenter, shellSkeleton } from './skeleton.mjs';
 import { awaitingVote, eventStage, finished, flowOrder, koreanNow, memberOrder } from './flow.mjs';
 import { calendarBlock, calendarButton, calendarDayPanel } from './calendar.mjs';
-import { eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine, nameNotes, nameBox, guestSection, guestFeeLine } from './member-label.mjs';
+import { eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine, nameNotes, nameBox, guestSection, guestFeeLine, guestLevelChoices, guestInviter } from './member-label.mjs';
 
 // Markup follows the demo (app.js, screens.js, share.js) so both share styles.css and share.css. See DESIGN.md.
 const escapeChars = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -42,8 +42,9 @@ export function eventDefaults(previous = null, defaultPlace = '', { keepFuture =
       ...previous,
       date: addDays(previous.date, daysToAdd),
       deadline: `${addDays(previous.deadline.slice(0, 10), daysToAdd)}${previous.deadline.slice(10)}`,
-      open: false,
-      published: false,
+      // 새 일정은 공개·투표 열림으로 시작한다 (50대 사용자 점검, 사용자 결정 2026-12-09); 일정 수정은 저장된 값 그대로.
+      open: true,
+      published: true,
       capacity: null,
     };
   }
@@ -55,7 +56,7 @@ export function eventDefaults(previous = null, defaultPlace = '', { keepFuture =
   return {
     title: '', date, time: '10:00', endTime: '13:00',
     earlyTime: '09:30', lateTime: '09:50', place: defaultPlace,
-    deadline: `${addDays(date, -1)}T15:30`, notes: '', open: false, published: false, kind: 'regular',
+    deadline: `${addDays(date, -1)}T15:30`, notes: '', open: true, published: true, kind: 'regular',
   };
 }
 
@@ -281,7 +282,7 @@ function pinCard(user) {
     <button type="button" class="share-button share-button--secondary" data-action="pin">내 번호 정하기</button></section>`;
   }
   return `<section class="member-pin" aria-labelledby="member-pin-title"><h2 id="member-pin-title">내 로그인</h2>
-    <p>지금은 생년월일 뒤 6자리나 임시 번호로 로그인해요. 원하면 나만 아는 PIN 6자리로 바꿀 수 있어요.</p>
+    <p>지금은 생년월일 6자리나 임시 번호로 로그인해요. 원하면 나만 아는 PIN 6자리로 바꿀 수 있어요.</p>
     <button type="button" class="share-button share-button--secondary" data-action="pin">PIN 만들기</button></section>`;
 }
 
@@ -388,12 +389,11 @@ export function noticeScreen(notice) {
   return memberPage(memberCard('notice', '', notice.title, date, body, '', '', '모임 공지'), { back: ['notices', '공지'] });
 }
 
-// The place before sign-in (worker/api.mjs listPublic, fetchPublic give null).
-// What waits for sign-in (사용자 요청 2026-11-29): a quiet grey bar with a light passing over it, low in the page's
-// order, that opens the 로그인 dialog when pressed; reading programs hear 로그인 후 보여요.
+// The place before sign-in (worker/api.mjs listPublic, fetchPublic give null): grey words "장소는 로그인 후 보여요" that open the
+// 로그인 dialog when pressed (50대 사용자 점검 2026-12-09: the empty grey bar of 2026-11-29 read as a page still loading).
 function placeText(event) {
   return event.place === null
-    ? '<button type="button" class="member-locked" data-action="sign-in"><span class="member-locked-bar" aria-hidden="true"></span><span class="sr-only">로그인 후 보여요</span></button>'
+    ? '<button type="button" class="member-locked member-locked-text" data-action="sign-in">장소는 로그인 후 보여요</button>'
     : esc(event.place);
 }
 
@@ -620,12 +620,12 @@ export function peopleScreen(roster, user, filter) {
 // On my own page the lime dot of the lists becomes a pill that says so (사용자 결정 2026-11-29), after the name.
 const myPill = '<span class="me-pill">내 정보</span>';
 
-// One person's 출석 현황 (#people/:id): back to 회원, the name (내 정보 on my own, the Staff pill), 나이 · 급수 · 소속, then the 내 기록
+// One person's 출석 현황 (#people/:id): back to 회원, the name (내 정보 on my own, the 운영진 pill), 나이 · 급수 · 소속, then the 내 기록
 // card — counts for anyone, the dates and 내 로그인 · 로그아웃 only on my own (사용자 결정 2026-11-29).
 export function personScreen({ member, record }, user) {
   const self = member.id === user.id;
   const facts = memberFacts(member, Number(today().slice(0, 4)));
-  return memberPage(`<h1 tabindex="-1" class="member-page-title"><span class="name-row">${esc(member.name)}${self ? myPill : ''}${member.organizer ? '<span class="role-pill" lang="en">Staff</span>' : ''}</span></h1>
+  return memberPage(`<h1 tabindex="-1" class="member-page-title"><span class="name-row">${esc(member.name)}${self ? myPill : ''}${member.organizer ? '<span class="role-pill">운영진</span>' : ''}</span></h1>
     ${facts.length ? `<p class="member-person-facts">${esc(facts.join(' · '))}</p>` : ''}
     ${recordCard(record, { detail: self, title: '', attended: member.attended })}
     ${self ? pinCard(user) + '<div class="member-logout"><button type="button" class="share-button share-button--secondary" data-action="logout">로그아웃</button></div>' : ''}`,
@@ -633,15 +633,17 @@ export function personScreen({ member, record }, user) {
 }
 
 export function loginForm(name, numberStep) {
-  const label = numberStep ? '번호 6자리' : '성함';
+  // 생년월일 6자리 (50대 사용자 점검 2026-12-09): the old words with 뒤 read as the back of a 주민번호, so it is never said.
+  const label = numberStep ? '생년월일 6자리 또는 내 PIN' : '성함';
   const input = !numberStep
     ? `<input id="login-value" name="name" type="text" value="${esc(name)}" autocomplete="off" autocapitalize="off"
       spellcheck="false" maxlength="64" enterkeyhint="next" required>`
     : `<span class="login-code">
       <input id="login-value" name="credential" type="password" inputmode="numeric" autocomplete="off" enterkeyhint="go"
-        maxlength="6" pattern="[0-9]{6}" data-login-code required>
+        maxlength="6" pattern="[0-9]{6}" data-login-code aria-describedby="login-hint" required>
       <span class="login-code-cells" aria-hidden="true">${'<span></span>'.repeat(6)}</span>
-    </span>`;
+    </span>
+    <p class="login-hint" id="login-hint">처음이면 생년월일 6자리예요 (예: 1965년 3월 5일생 → 650305)</p>`;
   return `<form class="form login-form" aria-label="로그인" data-form="${numberStep ? 'login' : 'login-name'}">
       ${numberStep ? `<div class="login-greeting"><button type="button" class="icon-button login-back" data-action="login-back" aria-label="성함 입력으로 돌아가기">${icon('arrow-left')}</button>
         <p id="login-greeting">안녕하세요. ${esc(name)}님!</p></div>` : ''}
@@ -654,7 +656,7 @@ export function loginForm(name, numberStep) {
       <button type="submit" class="btn btn-primary login-submit"${numberStep ? ' hidden' : ''}>${numberStep ? '로그인' : '다음'}</button>
     </form>
     <div class="login-guide" id="login-guide" hidden>
-      <p><strong>회원</strong> 생년월일 뒤 6자리, 내 PIN 또는 임시 번호</p><p><strong>운영진</strong> 운영 번호 6자리</p>
+      <p><strong>회원</strong> 생년월일 6자리, 내 PIN 또는 임시 번호</p><p><strong>운영진</strong> 운영 번호 6자리</p>
     </div>`;
 }
 
@@ -1275,7 +1277,7 @@ function guestPaymentText(guest) {
 // words on the line under the name (no chips). Once 마무리 is confirmed the rows are read only.
 // 게스트 신청 (FLOW.md 14): "신청 · 표은솔 초대 · B급" first — who brings them (the member who asked, else the name an
 // organiser typed), then the 급수 — and the cost after; under the list, the club's 게스트 비용 in one grey line.
-function guestsPanel(guests, confirmed, fee = null) {
+export function guestsPanel(guests, confirmed, fee = null) {
   const facts = guest => [guestStatus[guest.status] ?? '', (guest.invitedMember?.name || guest.invitedBy) && `${guest.invitedMember?.name || guest.invitedBy} 초대`,
     guest.level && (/^[SA-F]$/.test(guest.level) ? `${guest.level}급` : guest.level), guest.paid ? '비용 확인' : '비용 미확인', guestPaymentText(guest)].filter(Boolean).join(' · ');
   const rows = guests.map(guest => `<li><button type="button" class="event-link" data-action="edit-guest" data-id="${esc(guest.id)}" aria-label="${esc(guest.name)} 게스트 수정"${confirmed ? ' disabled' : ''}>
@@ -1286,11 +1288,17 @@ function guestsPanel(guests, confirmed, fee = null) {
     ${rows.length ? `<ul class="event-list">${rows.join('')}</ul>` : ''}${guestFeeLine(fee, esc)}</section>`;
 }
 
+// 게스트 수정 (50대 사용자 점검 2026-12-09): a guest a member asked for names that member in one read-only line ("남궁부 (회원이
+// 직접 신청)") instead of an empty 초대한 회원 box; 급수 is the members' choice (미기재·S~F급), with a level typed before kept.
 export function guestForm(guest = null) {
+  const inviter = guest?.invitedMember
+    ? `<div class="form-field guest-inviter"><span>초대한 회원</span><p>${esc(guestInviter(guest.invitedMember.name))}</p>
+      <input type="hidden" name="invitedBy" value="${esc(guest.invitedBy ?? '')}"></div>`
+    : field('초대한 회원 (선택)', 'invitedBy', guest?.invitedBy, { attrs: 'maxlength="60"' });
   return form('guest', `<div class="form-grid">
     ${field('이름', 'name', guest?.name, { attrs: 'required maxlength="60"' })}
-    ${field('급수 (선택)', 'level', guest?.level, { attrs: 'maxlength="30"' })}
-    ${field('초대한 회원 (선택)', 'invitedBy', guest?.invitedBy, { attrs: 'maxlength="60"' })}
+    ${select('급수 (선택)', 'level', guestLevelChoices(guest?.level ?? ''), guest?.level ?? '')}
+    ${inviter}
     ${select('상태', 'status', Object.entries(guestStatus), guest?.status ?? 'pending')}</div>`
     + check('게스트 비용 확인', 'paid', guest?.paid)
     + `<details class="event-past"${guestPaymentText(guest ?? {}) ? ' open' : ''}><summary>이체·콕 기록 (선택)</summary>
@@ -1304,8 +1312,7 @@ function guestPaymentSummary(guests) {
   const paid = guests.filter(guest => guest.paid && guest.status !== 'cancelled');
   const won = paid.reduce((sum, guest) => sum + (guest.transferWon ?? 0), 0);
   const shuttles = paid.reduce((sum, guest) => sum + (guest.receivedShuttles ?? 0), 0);
-  const unspecified = paid.filter(guest => guest.transferWon == null && guest.receivedShuttles == null).length;
-  return paid.length ? `게스트 비용 확인 ${paid.length}명${won ? ` · 이체 ${won.toLocaleString('ko-KR')}원` : ''}${shuttles ? ` · 콕 ${shuttles}개` : ''}${unspecified ? ` · 세부 미기록 ${unspecified}명` : ''}` : '';
+  return paid.length ? `게스트 비용 확인 ${paid.length}명${won ? ` · 이체 ${won.toLocaleString('ko-KR')}원` : ''}${shuttles ? ` · 콕 ${shuttles}개` : ''}` : '';
 }
 
 export function settlementPanel(value, counts, carry = null, guests = [], roster = []) {
@@ -1359,9 +1366,9 @@ export function reportText(detail, clubName) {
   ].filter(Boolean).join('\n');
 }
 
-// The 회원 명단 as one list (사용자 결정 2026-11-29): 운영진 (shown as Staff) is something a member is, not a list of its own.
-// Me first with a lime dot, then Staff, then everyone else in the order they came. Under the search: small filter chips
-// (사용자 지적 2026-11-29: the big ones took too much room, and one filter was not enough). Staff and 활동 중지 switch on
+// The 회원 명단 as one list (사용자 결정 2026-11-29): 운영진 (shown as a 운영진 pill, not Staff since 2026-12-09) is something a member is, not a list of its own.
+// Me first with a lime dot, then 운영진, then everyone else in the order they came. Under the search: small filter chips
+// (사용자 지적 2026-11-29: the big ones took too much room, and one filter was not enough). 운영진 and 활동 중지 switch on
 // and off; 성별, 급수 and 나이대 open a short menu of the values the club has (memberFilterMenu). All of them and the name
 // search narrow the list together (app.mjs applyFilter). A row's page opens on a tap; a long press or right click opens
 // its menu (memberRowMenu).
@@ -1408,14 +1415,14 @@ export function membersScreen(members, organizers = [], me = null, filter = empt
   const matches = (member, staff) => (!filter.staff || staff) && (people || !filter.inactive || !member.active)
     && (!filter.gender || member.gender === filter.gender) && (!filter.grade || member.grade === filter.grade)
     && (!filter.age || ageBand(member, year) === filter.age) && (!filter.affiliation || member.affiliation === filter.affiliation);
-  // On the name's line: a lime "나" pill after my own name (2026-12-09), a grey Staff pill after an organiser's; under it 급수 · 나이 and
+  // On the name's line: a lime "나" pill after my own name (2026-12-09), a grey 운영진 pill after an organiser's; under it 급수 · 나이 and
   // 활동 중지 when so.
   const rows = ordered.map(({ member }) => {
     const staff = organizerIds.has(member.id);
     const facts = [...memberFacts(member, year), member.active ? '' : '활동 중지', people ? `이번 반기 출석 ${member.attended ?? 0}회` : ''].filter(Boolean);
     const open = people ? `class="event-link" data-action="open-person" data-id="${esc(member.id)}" aria-label="${esc(member.name)} 출석 현황"`
       : `class="event-link member-row" data-action="edit-member" data-id="${esc(member.id)}" aria-label="${esc(member.name)} 회원 정보"`;
-    return `<li data-search="${esc(member.name)}" data-staff="${staff}" data-active="${member.active}" data-gender="${esc(member.gender ?? '')}" data-grade="${esc(member.grade ?? '')}" data-age="${ageBand(member, year)}" data-affiliation="${esc(member.affiliation ?? '')}"${matches(member, staff) ? '' : ' hidden'}><button type="button" ${open}><span><span class="name-row">${memberNameTag(member, esc)}${member.id === me ? '<span class="me-pill">나</span>' : ''}${staff ? '<span class="role-pill" lang="en">Staff</span>' : ''}</span>
+    return `<li data-search="${esc(member.name)}" data-staff="${staff}" data-active="${member.active}" data-gender="${esc(member.gender ?? '')}" data-grade="${esc(member.grade ?? '')}" data-age="${ageBand(member, year)}" data-affiliation="${esc(member.affiliation ?? '')}"${matches(member, staff) ? '' : ' hidden'}><button type="button" ${open}><span><span class="name-row">${memberNameTag(member, esc)}${member.id === me ? '<span class="me-pill">나</span>' : ''}${staff ? '<span class="role-pill">운영진</span>' : ''}</span>
     ${facts.length ? `<small>${esc(facts.join(' · '))}</small>` : ''}</span>${icon('chevron-right', 18)}</button></li>`;
   });
   const inactive = members.some(member => !member.active);
@@ -1426,7 +1433,7 @@ export function membersScreen(members, organizers = [], me = null, filter = empt
     const picked = filter[kind] ? (memberFilterChoices(members, kind).find(([value]) => value === filter[kind])?.[1] ?? filter[kind]) : filterKinds[kind];
     return `<button type="button" class="filter-chip filter-chip-menu" data-action="member-filter-menu" data-id="${kind}" aria-pressed="${Boolean(filter[kind])}" aria-haspopup="dialog">${esc(picked)}</button>`;
   };
-  const chips = `<div class="filter-chips" role="group" aria-label="회원 걸러 보기">${toggle('staff', '<span lang="en">Staff</span>')}${choose('affiliation')}${choose('gender')}${choose('grade')}${choose('age')}${!people && (inactive || filter.inactive) ? toggle('inactive', '활동 중지') : ''}</div>`;
+  const chips = `<div class="filter-chips" role="group" aria-label="회원 걸러 보기">${toggle('staff', '운영진')}${choose('affiliation')}${choose('gender')}${choose('grade')}${choose('age')}${!people && (inactive || filter.inactive) ? toggle('inactive', '활동 중지') : ''}</div>`;
   // + beside the search (사용자 요청 2026-11-29: 회원 추가 took a row of its own); the count lives in the search's hint.
   const searchRow = `<div class="search-add"><label class="search-field">${icon('search', 18)}<input type="search" data-filter="members" aria-label="회원 이름 검색" placeholder="이름 검색 · ${members.length}명" maxlength="80" autocomplete="off"></label>
     ${people ? '' : button(icon('plus', 20), 'new-member', { css: 'secondary btn-icon', label: '회원 추가' })}</div>`;
@@ -1497,7 +1504,7 @@ export function memberScreen(member, organizer, me) {
 }
 
 // A member's page (#members/:id). Tapping a member opens what the club keeps in order first, the form only after 수정
-// (사용자 요청 2026-11-29: not straight into the inputs). The name with 내 정보 or the Staff pill, 나이 · 급수 · 소속 ·
+// (사용자 요청 2026-11-29: not straight into the inputs). The name with 내 정보 or the 운영진 pill, 나이 · 급수 · 소속 ·
 // 활동 중지 under it as on the 회원 탭's page (personScreen), then 전화번호 (a tap calls), 생년월일, 성별, 메모, with
 // nothing for what is not kept; 수정 and the password button; 운영 권한 and 회원 삭제 last.
 export function memberDetailScreen(member, organizer, me) {
@@ -1511,7 +1518,7 @@ export function memberDetailScreen(member, organizer, me) {
     ['생년월일', esc(birthday)], ['성별', gender], ['메모', esc(member.memo ?? '')],
   ].filter(([, value]) => value);
   return `<div class="plain-page member-page-detail"><a class="member-back" href="#members">회원 관리</a>
-    <h1 tabindex="-1" class="member-page-title"><span class="name-row">${esc(member.name)}${self ? myPill : ''}${organizer ? '<span class="role-pill" lang="en">Staff</span>' : ''}</span></h1>
+    <h1 tabindex="-1" class="member-page-title"><span class="name-row">${esc(member.name)}${self ? myPill : ''}${organizer ? '<span class="role-pill">운영진</span>' : ''}</span></h1>
     ${facts.length ? `<p class="member-person-facts">${esc(facts.join(' · '))}</p>` : ''}
     ${info.length ? `<dl class="member-info">${info.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>` : ''}
     <div class="form-actions member-detail-actions">${button('수정', 'edit-member-form', { id: member.id, label: `${member.name} 정보 수정` })}${passwordAction(member, me)}</div>

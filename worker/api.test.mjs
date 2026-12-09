@@ -776,7 +776,7 @@ test('members see vote counts without names and their own half-year record', asy
   const record = (periods, rewarded, attendance) => ({year, half, periods, goal:3, reward:'manual', rewarded, eligible:false, attendance});
   assert.deepEqual(home.record, record([[], []], false, noAttendance));
   const {event: done} = await pastEvent(admin, {
-    ...futureEvent(), date:today, time:'00:01', endTime:'00:03', deadline:today + 'T00:00', open:false, earlyTime:'00:01', lateTime:'00:02'
+    ...futureEvent(), date:today, time:'00:02', endTime:'00:03', deadline:today + 'T00:00', open:false, earlyTime:'00:00', lateTime:'00:01'
   });
   const donePath = '/api/admin/events/' + done.id;
   await admin.request(donePath + '/attendance/' + members[0].id, {method:'PUT', body:{present:true, recognition:'substitute'}});
@@ -784,7 +784,7 @@ test('members see vote counts without names and their own half-year record', asy
   await admin.request(donePath + '/settlement', {method:'PUT', body:{priorSingles:1, priorTubes:0, remainingSingles:0, courtDonation:0, confirmed:true}});
   // Present at an event not yet finalized does not count until its 마무리 is confirmed.
   const {event: open} = await pastEvent(admin, {
-    ...futureEvent(), date:today, time:'00:04', endTime:'00:06', deadline:today + 'T00:00', open:false, earlyTime:'00:04', lateTime:'00:05'
+    ...futureEvent(), date:today, time:'00:05', endTime:'00:06', deadline:today + 'T00:00', open:false, earlyTime:'00:03', lateTime:'00:04'
   });
   await admin.request('/api/admin/events/' + open.id + '/attendance/' + members[0].id, {method:'PUT', body:{present:true, recognition:null}});
   // 콕 2개 goes with the check-in: refused without it, kept when a later save leaves it out (출석 상세), cleared when the
@@ -926,20 +926,41 @@ test('published notices and KST deadlines are respected without exposing drafts'
   const recent = {...futureEvent(), date, deadline:inKorea(-15)};
   // 새 일정은 지금 이후로만: a start a minute ago is refused even with the vote closed; a past record goes through 일정 수정.
   const gone = inKorea(-1);
-  const startedBody = {...futureEvent(), date:gone.slice(0, 10), time:gone.slice(11), endTime:'23:59', earlyTime:'00:00', lateTime:'00:01', deadline:inKorea(-2), open:false};
+  const startedBody = {...futureEvent(), date:gone.slice(0, 10), time:gone.slice(11), endTime:'23:59', earlyTime:'00:00', lateTime:'00:01', deadline:gone.slice(0, 10) + 'T00:00', open:false};
   if (gone.slice(11) > '00:01' && gone.slice(11) < '23:59') {
     assert.match((await admin.request('/api/admin/events', {method:'POST', expect:400, body:startedBody})).error, /지금 이후/);
   }
-  assert.match((await admin.request('/api/admin/events', {method:'POST', expect:400, body:recent})).error, /투표를 여는 시각/);
+  assert.match((await admin.request('/api/admin/events', {method:'POST', expect:400, body:recent})).error, /이미 지났/);
   const {event} = await admin.request('/api/admin/events', {method:'POST', expect:201, body:{...recent, open:false}});
   const path = '/api/admin/events/' + event.id;
-  assert.match((await admin.request(path, {method:'PATCH', body:{open:true}, expect:400})).error, /투표를 여는 시각/);
+  assert.match((await admin.request(path, {method:'PATCH', body:{open:true}, expect:400})).error, /이미 지났/);
   assert.equal((await visitor.request('/api/public/vote/' + event.id)).event.canVote, false);
   await admin.request('/api/admin/events/' + event.id, {
     method:'PATCH', body:{date:inKorea(48 * 60).slice(0, 10), deadline:inKorea(15), open:true}
   });
   assert.equal((await visitor.request('/api/public/vote/' + event.id)).event.canVote, true);
-  assert.match((await admin.request(path, {method:'PATCH', body:{deadline:recent.deadline}, expect:400})).error, /투표를 여는 시각/);
+  assert.match((await admin.request(path, {method:'PATCH', body:{deadline:recent.deadline}, expect:400})).error, /이미 지났/);
+});
+
+// 일정 시간 (50대 사용자 점검, 사용자 결정 2026-12-09): each refusal names its field, in the 일정 창's words; an event saved
+// before the rule keeps its other fields editable until one of its times changes.
+test('event times say which field is wrong and spare an older event until its times change', async t => {
+  const {DB, client} = setup(t);
+  const admin = client();
+  await admin.adminLogin();
+  const base = futureEvent();
+  const refused = async (body, pattern) => assert.match((await admin.request('/api/admin/events', {method:'POST', expect:400, body:{...base, ...body}})).error, pattern);
+  await refused({endTime:'09:00'}, /^종료 시간이 시작 시간보다 빨라요/);
+  await refused({earlyTime:'10:00', lateTime:'10:00'}, /^선발 모임은 시작 시간보다 빨라야 해요/);
+  await refused({lateTime:'10:30'}, /^후발 모임은 선발 모임과 시작 시간 사이여야 해요/);
+  await refused({lateTime:'09:20'}, /^후발 모임은 선발 모임과 시작 시간 사이여야 해요/);
+  await refused({deadline:base.date + 'T09:40'}, /^투표 마감은 선발 모임 전이어야 해요/);
+  const {event} = await admin.request('/api/admin/events', {method:'POST', expect:201, body:{...base, lateTime:'10:00'}});
+  // An event saved with 후발 after the start (before this rule): its notes still save, a time change meets the rule.
+  await DB.prepare("UPDATE events SET late_time = '10:30' WHERE id = ?").bind(event.id).run();
+  const path = '/api/admin/events/' + event.id;
+  await admin.request(path, {method:'PATCH', body:{notes:'안내만 고침'}});
+  assert.match((await admin.request(path, {method:'PATCH', expect:400, body:{endTime:'12:00'}})).error, /^후발 모임은 선발 모임과 시작 시간 사이여야 해요/);
 });
 
 test('concurrent schedule patches do not silently overwrite one another', async t => {
@@ -1295,7 +1316,7 @@ test('deactivating a member keeps the answers of a limited event that ended earl
   const path = '/api/admin/events/' + event.id;
   for (const {session} of people) await session.request('/api/votes/' + event.id, {method:'PUT', body:{slot:'early', lunch:false}});
   const today = local.toISOString().slice(0, 10);
-  await admin.request(path, {method:'PATCH', body:{date:today, time:'00:00', endTime:'00:01', earlyTime:'00:00', lateTime:'00:01', deadline:today + 'T00:00', open:false}});
+  await admin.request(path, {method:'PATCH', body:{date:today, time:'00:02', endTime:'00:03', earlyTime:'00:00', lateTime:'00:01', deadline:today + 'T00:00', open:false}});
   const before = (await admin.request(path)).roster.map(row => [row.id, row.slot, row.waitingPosition ?? null]);
   await admin.request('/api/admin/members/' + people[0].id, {method:'PATCH', body:{active:false}});
   const after = (await admin.request(path)).roster.map(row => [row.id, row.slot, row.waitingPosition ?? null]);
@@ -1319,7 +1340,7 @@ test('회원 명단: signed-in members see active members with no memo or creden
   await admin.request('/api/admin/members/' + resting.id, {method:'PATCH', body:{active:false}});
   // Today's event, 마무리 confirmed: 명단 회원 가 came (출석, no 인정); the organiser came with a 줄서기 인정.
   const today = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const {event: done} = await pastEvent(admin, {...futureEvent(), title:'가상 오늘 운동', date:today, time:'00:00', endTime:'00:30', deadline:today + 'T00:00', open:false});
+  const {event: done} = await pastEvent(admin, {...futureEvent(), title:'가상 오늘 운동', date:today, time:'00:02', endTime:'00:30', earlyTime:'00:00', lateTime:'00:01', deadline:today + 'T00:00', open:false});
   const organizerId = (await admin.request('/api/admin')).organizers[0].id;
   const attendance = '/api/admin/events/' + done.id + '/attendance/';
   await admin.request(attendance + kept.id, {method:'PUT', body:{present:true, recognition:null}});
@@ -1428,7 +1449,7 @@ test('회원 삭제: organisers remove a member with their records, never themse
   const { member: gone } = await admin.request('/api/admin/members', {method:'POST', expect:201, body:{name:'삭제 회원 가', birthday:'19880517'}});
   const { member: stays } = await admin.request('/api/admin/members', {method:'POST', expect:201, body:{name:'삭제 회원 나', birthday:'19770210'}});
   const today = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const {event: done} = await pastEvent(admin, {...futureEvent(), title:'가상 삭제 전 운동', date:today, time:'00:00', endTime:'00:30', deadline:today + 'T00:00', open:false});
+  const {event: done} = await pastEvent(admin, {...futureEvent(), title:'가상 삭제 전 운동', date:today, time:'00:02', endTime:'00:30', earlyTime:'00:00', lateTime:'00:01', deadline:today + 'T00:00', open:false});
   const attendance = '/api/admin/events/' + done.id + '/attendance/';
   await admin.request(attendance + gone.id, {method:'PUT', body:{present:true, recognition:'direct'}});
   await admin.request(attendance + stays.id, {method:'PUT', body:{present:true, recognition:'direct'}});

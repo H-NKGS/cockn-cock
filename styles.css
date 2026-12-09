@@ -1044,7 +1044,7 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 .today-more:not(:disabled):hover { background: none; text-decoration: underline; text-underline-offset: 3px; }
 .today-card .today-more { justify-self: end; margin-bottom: calc(-1 * var(--space-12)); }
 /* 회원 관리 names: my own name has a small lime "나" pill after it (사용자 결정 2026-12-09: the lime dot before it, 2026-11-29,
-   now read as a 성별 dot), then a quiet grey Staff pill after an organiser's, all on the name's line. */
+   now read as a 성별 dot), then a quiet grey 운영진 pill after an organiser's, all on the name's line. */
 .name-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
 .role-pill { padding: 0 var(--space-8); border-radius: 6px; background: var(--gray-100); color: var(--muted); font-size: var(--t3); font-weight: 400; line-height: 1.5; }
 /* "나" in a list and 내 정보 on my own page, after the name (사용자 결정 2026-11-29, 2026-12-09): lime face, black words
@@ -1053,7 +1053,7 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 /* A member's page (#members/:id): the name as the page's title, room before the form (사용자 결정 2026-11-29). */
 .member-page-title { margin: var(--space-8) 0 var(--space-16); font-size: var(--t1); }
 /* Filter chips (회원 관리, 사용자 지적 2026-11-29: the first ones were too big): 32px to see, 44px to press (the ::before
-   reaches past the chip), one row that scrolls sideways on a phone. Staff and 활동 중지 switch; 성별 · 급수 · 나이대 carry
+   reaches past the chip), one row that scrolls sideways on a phone. 운영진 and 활동 중지 switch; 성별 · 급수 · 나이대 carry
    a small caret and open a menu. The pressed one is lime (lime = 고른 것). */
 /* The search block is a grid item; without min-width 0 the chips' row widened it and the whole page scrolled sideways
    (사용자 지적 2026-11-29). Only the chips scroll. */
@@ -1089,6 +1089,8 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 .form-field > span:first-child { color: var(--ink); font-weight: 600; }
 .field-aside { color: var(--muted); font-weight: 400; }
 .form-field > .form-note { font-weight: 400; }
+/* 게스트 수정's 초대한 회원 for a guest a member asked for (2026-12-09): read-only words where the box would be, same height. */
+.guest-inviter > p { display: flex; align-items: center; min-height: var(--touch-target); margin: 0; color: var(--ink); font-weight: 400; }
 /* 구역 제목 (기본 정보, 날짜와 시간, 공개 설정) a step above the labels: 18px, 600, ink; 32px between groups. */
 .form-group > legend { margin-bottom: var(--space-16); color: var(--ink); font-size: var(--t2); font-weight: 600; }
 .form-group + .form-group { margin-top: var(--space-32); }
@@ -1126,7 +1128,10 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 }
 .field-error, .picker-problem:not(:empty) {
   display: flex; align-items: flex-start; gap: var(--space-4); margin: 0; color: var(--error); font-size: var(--t3); font-weight: 400; line-height: 1.5;
+  word-break: keep-all; overflow-wrap: anywhere;
 }
+/* 저장이 막힐 때 the same reason once more right above 만들기·저장 (form-pickers.js summary, 2026-12-09). */
+.form-error-line { margin-top: var(--space-16); }
 .field-error::before, .picker-problem:not(:empty)::before {
   --info: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='M12 11v6M12 7.5v.5'/%3E%3C/svg%3E");
   content: ''; flex: none; width: 16px; height: 16px; margin-top: var(--space-4); background: currentColor;

@@ -713,17 +713,19 @@
 .vote-guest-open { flex: none; min-height: var(--touch-target); padding: 0 var(--space-12); font-size: var(--t3); }
 .vote-guest-list { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
 .vote-guest { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: var(--touch-target); padding-left: var(--space-12); border-radius: var(--control-radius); background: var(--gray-100); }
-.vote-guest-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-8); min-width: 0; overflow-wrap: anywhere; }
+.vote-guest-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); min-width: 0; padding-block: var(--space-8); overflow-wrap: anywhere; }
 .vote-guest-name b { font-weight: 400; }
-.vote-guest-name small, .vote-guest-state { color: var(--muted); font-size: var(--t3); }
-.vote-guest-state { padding-right: var(--space-12); }
+.vote-guest-name small { color: var(--muted); font-size: var(--t3); }
+/* 확인 전 · 확정 · 도착 (2026-12-09): the grey pill, a step darker than the row's --gray-100 so it reads as one. */
+.vote-guest .vote-guest-state { padding: 0 var(--space-8); background: var(--gray-200); font-weight: 400; line-height: 1.75; }
+.vote-guest:not(:has(.vote-guest-remove)) { padding-right: var(--space-12); }
 .vote-guest-remove { display: grid; place-items: center; flex: none; width: var(--touch-target); height: var(--touch-target); padding: 0; border: 0; border-radius: var(--control-radius); background: none; color: var(--muted); font: inherit; font-size: var(--t1); cursor: pointer; }
 @media (hover: hover) { .vote-guest-remove:hover { background: var(--gray-200); color: var(--ink); } }
 .vote-guest-remove:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .vote-guest-add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 6.5rem) auto; align-items: end; gap: var(--space-8); }
 .vote-guest-add[hidden], .vote-guest-open[hidden] { display: none; }
 .vote-guest-submit { min-height: var(--touch-target); padding: 0 var(--space-12); font-size: var(--t3); }
-.vote-guest-fee { display: grid; gap: var(--space-2); padding: var(--space-12); border-radius: var(--control-radius); background: var(--gray-100); color: var(--muted); font-size: var(--t3); line-height: 1.5; }
+.vote-guest-fee { display: grid; gap: var(--space-2); word-break: keep-all; padding: var(--space-12); border-radius: var(--control-radius); background: var(--gray-100); color: var(--muted); font-size: var(--t3); line-height: 1.5; }
 .vote-guest-fee p { margin: 0; }
 .vote-guest-fee strong { color: var(--ink); font-weight: 600; }
 /* An organiser who came by the 카톡 vote link (views.mjs memberVoteScreen staff): one quiet link under the card. */
@@ -738,6 +740,20 @@
   @supports not (overflow: clip) { .vote-card { overflow: visible; } }
   .vote-bar { bottom: calc(88px + env(safe-area-inset-bottom)); }
 }
+/* 아래 고정 막대가 내용을 가리지 않게 (50대 사용자 점검, 사용자 결정 2026-12-09): what scrolls into sight by focus or by a
+   script (+ 게스트 추가's row, 게스트 입력칸, 응답 취소, 출석 체크's rows) stops above the bars that stay in front of it:
+   --bars-bottom is how far up they reach — 투표하기 (8 + 52 + 8, with the 마감 한 줄 44 more) or 출석 체크's count (52), 16px
+   apart, and on a phone the tab bar (80px). The page scrolls the same way (scroll-padding), every control keeps it too. */
+:root { --bars-bottom: var(--space-16); }
+:root:has(.vote-bar) { --bars-bottom: calc(var(--space-16) + 112px + var(--space-16)); }
+:root:has(.att-foot) { --bars-bottom: calc(var(--space-16) + 52px + var(--space-16)); }
+@media (max-width: 700px) {
+  :root:has(.tab-bar) { --bars-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  :root:has(.tab-bar):has(.vote-bar) { --bars-bottom: calc(88px + 112px + var(--space-16) + env(safe-area-inset-bottom)); }
+  :root:has(.tab-bar):has(.att-foot) { --bars-bottom: calc(88px + 52px + var(--space-16) + env(safe-area-inset-bottom)); }
+}
+html { scroll-padding-bottom: var(--bars-bottom); }
+:is(.vote-form, .vote-guests, .vote-guest-add, #attendance, #guests) :is(a, button, input, select, textarea, summary), .vote-guest-add, .vote-cancel { scroll-margin-bottom: var(--bars-bottom); }
 
 .public-form-note {
   color: var(--muted);
@@ -874,6 +890,8 @@
 
 /* 로그인 없이 보기: what waits for sign-in reads quieter than what is shown. */
 .member-locked { display: inline-flex; align-items: center; min-height: var(--touch-target); margin-block: calc(-1 * var(--space-12)); padding: 0; border: 0; background: none; cursor: pointer; }
+.member-locked-text { color: var(--muted); font: inherit; font-weight: 400; text-align: left; }
+@media (hover: hover) { .member-locked-text:hover { color: var(--ink); } }
 .member-locked-bar { position: relative; display: block; width: 112px; height: 16px; overflow: hidden; border-radius: 6px; background: var(--gray-200); }
 @media (prefers-reduced-motion: no-preference) {
   .member-locked-bar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 40%; background: #ffffff8c; translate: -100% 0; animation: locked-pass 1.6s var(--ease-settle) infinite; }

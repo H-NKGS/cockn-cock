@@ -3,7 +3,7 @@ import {
   accountActions, adminHome, adminMenu, adminShell, appSections, attendanceForm, attendanceListed, attendanceRow, attendanceCount, attendanceSummary, brand, button,
   calendarScreen, countEvent, deadlinePassed, esc, eventDefaults, eventForm, eventMenu, eventScreen, noticeMenu,
   icon, loader, loadingPage, menuIcon, messagePage,
-  guestForm, homeScreen, loginForm, loginTitle, memberEventsScreen, memberFilterMenu, memberNoticesScreen, memberRowMenu, memberDetailScreen, memberScreen, emptyMemberFilter, resetBirthdayForm, memberRecordScreen, membersScreen, peopleScreen, personScreen,
+  guestForm, guestsPanel, homeScreen, loginForm, loginTitle, memberEventsScreen, memberFilterMenu, memberNoticesScreen, memberRowMenu, memberDetailScreen, memberScreen, emptyMemberFilter, resetBirthdayForm, memberRecordScreen, membersScreen, peopleScreen, personScreen,
   memberVoteScreen, noticeForm, noticeScreen, noticesScreen, operating, overrideForm, pinForm, progressScreen, reportText,
   rosterList, rosterTitle, rulesScreen, sharePreview, today, voteRoster, voteShareAction, voteSummary,
 } from './views.mjs';
@@ -737,29 +737,45 @@ function replaceKeepingFocus(selector, html) {
   (same ?? main.querySelector('#main-content'))?.focus({ preventScroll: true });
 }
 
+// Every 15 seconds on the organisers' 일정 상세: the 참석 투표 numbers with their names, and the 게스트 list on 참석 투표 and 출석
+// 체크 (50대 사용자 점검 2026-12-09: a guest a member adds shows up without reloading). Skipped while a window is open or a
+// field is being typed in; focus stays where it was.
 async function refreshVoteCounts() {
   if (document.hidden || busy || dialog.open || !operating(state.user)) return;
   const target = main.querySelector('#vote-counts');
-  if (!target) return;
+  if (!target && !main.querySelector('#guests')) return;
+  const typing = () => document.activeElement?.matches?.('input:not([type="checkbox"], [type="radio"]), textarea, select, [contenteditable="true"]');
+  if (typing()) return;
+  const eventId = state.selectedEvent;
   try {
-    const detail = await request(adminEventPath(state.selectedEvent));
-    if (target.isConnected && !busy) {
-      {
-        // The names follow the numbers, so the list under them never disagrees; the fold stays as it was.
-        state.detail = detail;
-        target.innerHTML = voteSummary(detail.roster, detail.event);
-        const share = main.querySelector('#vote-share');
-        const actions = voteShareAction(detail.event, detail.roster);
-        if (share && share.innerHTML !== actions) {
-          const focused = share.contains(document.activeElement);
-          share.innerHTML = actions;
-          if (focused) share.querySelector('button')?.focus({ preventScroll: true });
-        }
-        replaceKeepingFocus('.vote-roster', voteRoster(detail.event, detail.roster));
+    const detail = await request(adminEventPath(eventId));
+    if (busy || dialog.open || typing() || state.selectedEvent !== eventId || !state.detail) return;
+    if (target?.isConnected) {
+      // The names follow the numbers, so the list under them never disagrees; the fold stays as it was.
+      state.detail = detail;
+      target.innerHTML = voteSummary(detail.roster, detail.event);
+      const share = main.querySelector('#vote-share');
+      const actions = voteShareAction(detail.event, detail.roster);
+      if (share && share.innerHTML !== actions) {
+        const focused = share.contains(document.activeElement);
+        share.innerHTML = actions;
+        if (focused) share.querySelector('button')?.focus({ preventScroll: true });
       }
+      replaceKeepingFocus('.vote-roster', voteRoster(detail.event, detail.roster));
+    } else {
+      // 출석 체크: only the guests are new; the members' rows keep what this screen saved.
+      state.detail = { ...state.detail, guests: detail.guests };
+      const { roster, guests } = state.detail;
+      const count = main.querySelector('#att-count');
+      if (count) count.textContent = attendanceCount(countEvent(roster, guests));
+      const summary = main.querySelector('#att-summary');
+      if (summary) summary.innerHTML = attendanceSummary(roster, guests);
     }
+    const fresh = guestsPanel(detail.guests, detail.settlement?.confirmed, detail.guestFee);
+    const current = main.querySelector('#guests');
+    if (current && current.outerHTML !== fresh) replaceKeepingFocus('#guests', fresh);
   } catch (error) {
-    if (error.status === 401 && target.isConnected) loginExpired();
+    if (error.status === 401 && main.querySelector('#vote-counts, #guests')) loginExpired();
     // The existing counts remain visible when a background refresh cannot reach the server.
   }
 }
@@ -1175,7 +1191,10 @@ async function doAction(action, itemId, tab, roster = '') {
       row.hidden = false;
       opener.setAttribute('aria-expanded', 'true');
       opener.hidden = true;
-      row.querySelector('input[name="name"]')?.focus({ preventScroll: false });
+      // The whole row (이름, 급수, 추가) above the 투표하기 bar and the tab bar, not under them (50대 사용자 점검 2026-12-09):
+      // the row's scroll-margin-bottom is the bars' height (share.css).
+      row.querySelector('input[name="name"]')?.focus({ preventScroll: true });
+      row.scrollIntoView({ block: 'nearest' });
       break;
     }
     case 'remove-guest': {
@@ -1207,7 +1226,7 @@ async function doAction(action, itemId, tab, roster = '') {
     case 'open-person':
       await goTo('people', { personId: itemId });
       break;
-    // 회원 관리's chips: Staff and 활동 중지 switch; 소속 · 성별 · 급수 · 나이대 open a short menu of the club's values.
+    // 회원 관리's chips: 운영진 and 활동 중지 switch; 소속 · 성별 · 급수 · 나이대 open a short menu of the club's values.
     case 'toggle-member-filter':
       state.memberFilter = { ...state.memberFilter, [itemId]: !state.memberFilter[itemId] };
       render();
@@ -1651,6 +1670,9 @@ async function run(work, control) {
     finishPending();
     if (error.name === 'AbortError') return;
     if (error.status === 401 && state.user) return loginExpired();
+    // 일정 창 (50대 사용자 점검 2026-12-09): under the field the refusal names and above 만들기·저장, not at the window's top.
+    if (form?.dataset.form === 'event' && form.isConnected
+      && window.clubFormErrors?.refused(form, error.message, window.clubEventTimes?.fieldFor(form, error.message))) return;
     if (inline?.isConnected && (form?.contains(inline) || (form?.id && inline.dataset.for === form.id) || dialog.open)) {
       inline.textContent = error.message;
       inline.hidden = false;
@@ -1822,7 +1844,7 @@ document.addEventListener('submit', event => {
 function applyFilter(control) {
   const term = control.value.trim().toLocaleLowerCase('ko-KR');
   const gender = control.dataset.filter === 'progress' ? state.progressGender : 'all';
-  // 회원 관리's chips (views.mjs membersScreen): Staff, 활동 중지, 성별, 급수 and 나이대 all at once.
+  // 회원 관리's chips (views.mjs membersScreen): 운영진, 활동 중지, 성별, 급수 and 나이대 all at once.
   const f = control.dataset.filter === 'members' ? state.memberFilter : null;
   const member = item => !f || ((!f.staff || item.dataset.staff === 'true') && (state.section === 'people' || !f.inactive || item.dataset.active === 'false')
     && (!f.gender || item.dataset.gender === f.gender) && (!f.grade || item.dataset.grade === f.grade) && (!f.age || item.dataset.age === f.age)
