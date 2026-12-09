@@ -154,6 +154,7 @@ for (const hash of ['#event/e-nov28', '#event/e-nov28/attendance', '#members/m3'
 }
 const shareCss = (await read('share.css')).toString();
 assert(shareCss.includes('.main-content:has(> :is(.plain-page, .member-page) > .member-back:first-child) { padding-top: 0; }'), '뒤로 drops the content area\'s top room');
+assert.match(shareCss, /@media \(min-width: 701px\) \{\s*\.topbar-sub:has\(> \.member-back\), \.main-content:has\(> :is\(\.plain-page, \.member-page\) > \.member-back:first-child\) \{ padding-top: var\(--space-32\); \}/, 'on a wide screen 뒤로 keeps 32px above it, level with the side menu\'s mark');
 assert(shareCss.includes(':is(.plain-page, .member-page) > .member-back:first-child { margin-bottom: calc(var(--space-24) - var(--stack-gap)); }'), 'the block after 뒤로 starts 24px below it');
 assert.match(openDemo(() => '#public-vote/').html, /공유 내용을 찾을 수 없어요/);
 
