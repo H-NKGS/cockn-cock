@@ -698,9 +698,9 @@
 @media (hover: hover) { .vote-status:hover { color: var(--ink); } }
 .vote-status:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--control-radius); }
 .vote-foot { display: flex; justify-content: flex-end; }
-/* 투표 현황: the groups in their boxes (styles.css .roster-names .name-box), 아직 안 함 n명 the last box, then the exact
-   deadline as a plain grey line outside the boxes. */
-.vote-status-deadline { margin: 0; padding: 0 var(--space-16); color: var(--muted); font-size: var(--t3); }
+/* 투표 현황: the groups in their boxes (styles.css .roster-names .name-box), 투표 미참여 n명 the last box, then the exact
+   deadline as a plain grey line outside the boxes, right-aligned "마감기한: …" (사용자 결정 2026-12-09). */
+.vote-status-deadline { margin: 0; padding: 0 var(--space-16); color: var(--muted); font-size: var(--t3); text-align: right; }
 .vote-cancel { justify-self: center; min-height: var(--touch-target); padding: 0 var(--space-12); border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t3); text-decoration: underline; cursor: pointer; }
 /* An organiser who came by the 카톡 vote link (views.mjs memberVoteScreen staff): one quiet link under the card. */
 .vote-staff { margin: var(--space-16) 0 0; text-align: center; }

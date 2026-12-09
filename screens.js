@@ -137,7 +137,7 @@
     }
 
     // 투표 현황 (사용자 결정 2026-12-09), the live app.mjs vote-status: the vote card's "n명 참여 · 마감 … ›" opens the
-    // groups with their names (the 체험 shows its example names as a signed-in member would see them), 아직 안 함 as a
+    // groups with their names (the 체험 shows its example names as a signed-in member would see them), 투표 미참여 as a
     // number and the exact deadline (member-label.mjs voteStatusBody).
     function statusDialog(dialog, state) {
       const event = state.events.find(item => item.id === dialog.id);

@@ -217,7 +217,7 @@ p { line-height: 1.58; }
 .roster-empty { display: flex; align-items: center; min-height: var(--touch-target); margin: 0; font-size: var(--t3); }
 @media (hover: hover) { .roster-open:hover { color: var(--ink); } }
 /* 명단 창 (응답 명단 미응답·대기·응답한, 회원의 투표 현황; 사용자 결정 2026-12-09): each group (선발 n명, 후발, 점심,
-   아직 안 함, or a dialog's one list) is a pale box of its own, --gray-100, no edge, 12px corners, 16px sides, 12px between
+   투표 미참여, or a dialog's one list) is a pale box of its own, --gray-100, no edge, 12px corners, 16px sides, 12px between
    boxes; its title small and grey at the top, then one name a line, never tags side by side. The name tag on the left,
    its notes (점심, 비활성, 대기 순번) as white pills on the right, about 44px a line, no lines between them. Where a name
    opens 응답 변경 the whole line is the button, and its hover and press show as a darker grey face on the box. A note
