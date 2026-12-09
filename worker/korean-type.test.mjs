@@ -15,7 +15,6 @@ const latinOnly = [
 ];
 // 1.32보다 낮아도 되는 곳: 한 줄로만 쓰는 글자. 이유를 함께 적는다.
 const oneLine = [
-  [/\.login-help-toggle span/, '? 기호 한 글자'],
   [/^\.event-when$/, '날짜 칸: "12.2"와 "수 19:00"이 4rem 폭에서 각각 한 줄'],
   [/\.picker-caption$/, '선택 칸 이름(날짜·시간 같은 칸 이름) 한 줄'],
   [/^\.current-club$/, '총괄 콘솔 머리의 고정 글자 "총괄"·"콕콕콕!"'],

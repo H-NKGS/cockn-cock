@@ -13,10 +13,13 @@ const exceptions = [
   [/\.share-art/, /^[\d.]+cqw$/, '공유 그림 안의 글자, 그림 폭에 비례'],
   [/\.hero h1/, /^clamp\(2rem, 6vw, 3\.1rem\)$/, '총괄 로그인 코트 장면의 큰 제목 (DESIGN.md 2 예외)'],
   [/^\.hero h1$/, /^clamp\(3rem, 8\.8vw, 6\.6rem\)$/, '소개 홈 코트 장면의 큰 제목 "콕콕콕!" (DESIGN.md 2 예외)'],
+  [/^\.login-heading$/, /^1\.3125rem$/, '로그인 창 B안 큰 제목 21px (환씨 결정 2026-12-09, DESIGN.md 2 예외)'],
+  [/^\.login-lead$|^\.club-login-dialog \.login-hint$/, /^\.9375rem$/, '로그인 창 B안 회색 안내 15px (환씨 결정 2026-12-09, DESIGN.md 2 예외)'],
 ];
 // Weights other than 400 and 600, each with its reason.
 const weightExceptions = [
   [/^\.today-label$/, /^700$/, '오늘 일정 표시 "TODAY" (영문 대문자 굵은 글자, DESIGN.md)'],
+  [/^\.login-heading$/, /^700$/, '로그인 창 B안 큰 제목 (환씨 결정 2026-12-09, DESIGN.md 2 예외)'],
 ];
 
 test('every font size is one of the three type steps', async () => {
