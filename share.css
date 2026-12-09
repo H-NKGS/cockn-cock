@@ -757,7 +757,10 @@
    A step lower again (사용자 지적 2026-11-29: size and depth of colour both one step down): the strokes in the lighter grey
    (--gray-500, 4.35:1 on --paper, enough for a mark), a shorter stroke and a smaller indent. The word stays 16px in
    --muted (7:1): 16px is the smallest letter and 7:1 the grey for the club's eyes (DESIGN.md 1·2). */
-.member-back { position: relative; display: inline-flex; align-items: flex-start; width: fit-content; min-height: var(--touch-target); padding: var(--space-12) 0 0 var(--space-16); border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t3); font-weight: 400; line-height: 1.5; text-decoration: none; cursor: pointer; }
+/* 뒤로 (사용자 결정 2026-12-09): at least 96px (fits the longest, "회원 관리") whatever the word, the word at the right end
+   of the line so a short "일정" still reads as an arrow; 16px kept on the left so a longer word never meets the slash
+   (then it grows with the word). The line spans the whole button, and so does the touch area. */
+.member-back { position: relative; display: inline-flex; align-items: flex-start; justify-content: flex-end; width: fit-content; min-width: 96px; min-height: var(--touch-target); padding: var(--space-12) 0 0 var(--space-16); border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t3); font-weight: 400; line-height: 1.5; text-decoration: none; cursor: pointer; }
 .member-back::before, .member-back::after { content: ''; position: absolute; top: 8px; left: 0; height: 1px; background: var(--gray-500); }
 .member-back::before { right: 0; }
 .member-back::after { width: 12px; transform-origin: 0 50%; rotate: 37deg; }
