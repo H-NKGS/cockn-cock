@@ -124,11 +124,12 @@
         return `<li>${event.finalized ? `<span class="name-chip">${body}</span>`
           : `<button class="name-chip" type="button" data-action="open-vote" data-id="${e(event.id)}" data-kind="${e(member.id)}" aria-label="${e(member.name)}${note ? ` ${e(note)}` : ''} 응답 변경">${body}</button>`}</li>`;
       };
-      const chips = items => `<ul class="name-chips">${items.join('')}</ul>`;
+      const {nameBox} = window.clubMemberLabel;
+      const chips = items => nameBox('', `<ul class="name-chips">${items.join('')}</ul>`);
       const body = kind === 'answered'
         ? [['early', '선발'], ['late', '후발'], ['yes', '참석'], ['no', '불참']]
           .map(([slot, label]) => [label, lists.answered.filter(member => event.votes[member.id] === slot)]).filter(([, people]) => people.length)
-          .map(([label, people]) => `<h3 class="name-group">${label} ${people.length}명</h3>${chips(people.map(member => chip(member, event.lunch[member.id] ? '점심' : '')))}`).join('')
+          .map(([label, people]) => nameBox(`${label} ${people.length}명`, `<ul class="name-chips">${people.map(member => chip(member, event.lunch[member.id] ? '점심' : '')).join('')}</ul>`)).join('')
         : kind === 'waiting' ? chips(lists.waiting.map(member => chip(member, `대기 ${lists.position(member)}번`)))
           : chips(lists.silent.map(member => chip(member)));
       return `<header class="dialog-head"><h2 id="dialog-title">${rosterLabels[kind]} ${lists[kind].length}명</h2><button class="icon-btn" type="button" data-action="close-dialog" aria-label="닫기">${icon('x')}</button></header>

@@ -2,7 +2,7 @@ import { shuttlecockMark } from './shuttlecock.mjs';
 import { loadingCenter, shellSkeleton } from './skeleton.mjs';
 import { awaitingVote, eventStage, finished, flowOrder, koreanNow, memberOrder } from './flow.mjs';
 import { calendarBlock, calendarButton, calendarDayPanel } from './calendar.mjs';
-import { eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine, nameNotes } from './member-label.mjs';
+import { eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine, nameNotes, nameBox } from './member-label.mjs';
 
 // Markup follows the demo (app.js, screens.js, share.js) so both share styles.css and share.css. See DESIGN.md.
 const escapeChars = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -1123,11 +1123,11 @@ export function rosterList(event, roster, kind, locked = false) {
     return `<li>${locked ? `<span class="name-chip">${body}</span>`
       : `<button type="button" class="name-chip" data-action="vote-override" data-id="${esc(person.id)}" aria-label="${esc(`${person.name}${note ? ` ${note}` : ''} 응답 변경`)}">${body}</button>`}</li>`;
   };
-  const chips = items => `<ul class="name-chips">${items.join('')}</ul>`;
+  const chips = items => nameBox('', `<ul class="name-chips">${items.join('')}</ul>`);
   const lists = rosterGroups(roster);
   const note = person => [person.lunch ? '점심' : '', person.active ? '' : '비활성'].filter(Boolean).join(' · ');
   const body = kind === 'answered'
-    ? lists.groups.map(([label, people]) => `<h3 class="name-group">${label} ${people.length}명</h3>${chips(people.map(person => chip(person, note(person))))}`).join('')
+    ? lists.groups.map(([label, people]) => nameBox(`${label} ${people.length}명`, `<ul class="name-chips">${people.map(person => chip(person, note(person))).join('')}</ul>`)).join('')
     : kind === 'waiting' ? chips(lists.waiting.map(person => chip(person, `대기 ${person.waitingPosition}번 · ${voteLabel(person.slot, event)}`)))
       : chips(lists.silent.map(person => chip(person)));
   return `<div class="roster-names">${body || '<p class="muted">해당하는 회원이 없어요.</p>'}</div>`;

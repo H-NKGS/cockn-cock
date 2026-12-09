@@ -44,9 +44,9 @@ test('the 마감 line is a text button; a closed vote says 투표 마감 and is 
 test('투표 현황 shows names only when the server sent them, and the exact deadline', () => {
   const escape = value => String(value);
   const counts = voteStatusBody({ groups: [{ slot: 'early', count: 10 }, { slot: 'late', count: 0 }, { slot: 'no', count: 2 }], silent: 4, deadline: '2026-11-28T15:30' }, escape);
-  assert.match(counts, /선발 10명<\/h3><h3 class="name-group">후발 0명/);
+  assert.match(counts, /<section class="name-box"><h3 class="name-group">선발 10명<\/h3><\/section><section class="name-box"><h3 class="name-group">후발 0명/);
   assert.doesNotMatch(counts, /name-chip/);
-  assert.match(counts, /아직 안 함 4명/);
+  assert.match(counts, /<section class="name-box"><h3 class="name-group">아직 안 함 4명<\/h3><\/section>\s*<p class="vote-status-deadline">/);
   assert.match(counts, /<p class="vote-status-deadline">마감 11월 28일 \(토\) 15:30<\/p>/);
   const named = voteStatusBody({ groups: [{ slot: 'early', count: 1, people: [{ name: '가상 회원', gender: 'male', lunch: true }] }], silent: 0, deadline: '2026-11-28T15:30' }, escape);
   assert.match(named, /<span class="name-chip"><strong class="member-label" data-gender="male">가상 회원<span class="sr-only">, 남성<\/span><\/strong><span class="name-notes"><small class="name-note">점심<\/small><\/span><\/span>/);

@@ -216,12 +216,22 @@ p { line-height: 1.58; }
 .roster-open { display: inline-flex; align-items: center; gap: var(--space-4); min-height: var(--touch-target); padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t3); font-weight: 600; cursor: pointer; }
 .roster-empty { display: flex; align-items: center; min-height: var(--touch-target); margin: 0; font-size: var(--t3); }
 @media (hover: hover) { .roster-open:hover { color: var(--ink); } }
-/* 명단 창 (응답 명단 미응답·대기·응답한, 회원의 투표 현황; 사용자 요청 2026-12-09): one name a line under each group's
-   title, never tags side by side. The name tag on the left, its notes (점심, 비활성, 대기 순번) grey on the right, about
-   44px a line, no lines between them; groups are told apart by space (24px). On the dialog's white face, no sheet of
-   their own (no card in a card). Where a name opens 응답 변경 the whole line is the button. The dialog's head stays and
-   only this body scrolls (.dialog[open] below). */
-.roster-names, .dialog-body.roster-names { gap: 0; }
+/* 명단 창 (응답 명단 미응답·대기·응답한, 회원의 투표 현황; 사용자 결정 2026-12-09): each group (선발 n명, 후발, 점심,
+   아직 안 함, or a dialog's one list) is a pale box of its own, --gray-100, no edge, 12px corners, 16px sides, 12px between
+   boxes; its title small and grey at the top, then one name a line, never tags side by side. The name tag on the left,
+   its notes (점심, 비활성, 대기 순번) as white pills on the right, about 44px a line, no lines between them. Where a name
+   opens 응답 변경 the whole line is the button, and its hover and press show as a darker grey face on the box. A note
+   under the boxes (the exact deadline) stays outside them. The dialog's head stays and only this body scrolls
+   (.dialog[open] below). */
+.roster-names, .dialog-body.roster-names { display: grid; align-content: start; gap: var(--space-12); }
+.name-box { padding: var(--space-4) var(--space-16); border-radius: 12px; background: var(--gray-100); }
+.name-box .name-note { background: var(--surface); }
+.name-box button.name-chip { width: calc(100% + var(--space-16)); margin-inline: calc(-1 * var(--space-8)); padding-inline: var(--space-8); border-radius: var(--control-radius); }
+@media (hover: hover) {
+  .name-box button.name-chip:hover { background: var(--gray-200); }
+  .name-box button.name-chip:hover .member-label { text-decoration: none; }
+}
+.name-box button.name-chip:active { background: var(--gray-300); }
 .roster-names .name-chips { display: grid; gap: 0; padding: 0; border-radius: 0; background: none; }
 .roster-names .name-chips > li { min-width: 0; }
 .roster-names .name-chip { display: flex; justify-content: space-between; gap: var(--space-12); width: 100%; min-height: var(--touch-target); }
@@ -230,8 +240,8 @@ p { line-height: 1.58; }
 /* A note beside a name in a 명단 (점심, 비활성, 대기 n번; 사용자 결정 2026-12-09): a pill, --gray-100 face, dark grey 16px
    words, no edge. */
 .name-note { padding: 0 var(--space-8); border-radius: 6px; background: var(--gray-100); color: var(--gray-700); font-size: var(--t3); font-weight: 400; line-height: 1.5; white-space: nowrap; }
-.roster-names .name-group { margin: var(--space-24) 0 var(--space-4); color: var(--muted); font-size: var(--t3); font-weight: 400; }
-.roster-names > .name-group:first-child, .roster-names > p:first-child { margin-top: 0; }
+.roster-names .name-group { margin: var(--space-8) 0 var(--space-4); color: var(--muted); font-size: var(--t3); font-weight: 400; }
+.name-box > .name-group:only-child { margin-bottom: var(--space-8); }
 /* 내 응답: one line that unfolds the members' own vote form (share.css .public-form). */
 .event-page .my-vote { margin-top: var(--space-12); }
 .my-vote summary { justify-content: space-between; color: var(--ink); }

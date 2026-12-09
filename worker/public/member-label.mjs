@@ -91,16 +91,21 @@ export function nameNotes(notes, escape) {
   return shown.length ? `<span class="name-notes">${shown.map(note => `<small class="name-note">${escape(note)}</small>`).join('')}</span>` : '';
 }
 
+// One group of a 명단 창 (선발 n명, 아직 안 함 n명, or the whole 미응답 list): a pale box of its own, the title at its top,
+// then the names (사용자 결정 2026-12-09, styles.css .name-box). A dialog with one list has no title in the box.
+export function nameBox(title, names = '') {
+  return `<section class="name-box">${title ? `<h3 class="name-group">${title}</h3>` : ''}${names}</section>`;
+}
+
 // 투표 현황 (사용자 결정 2026-12-09), the members' twin of the organisers' "응답한 n명" dialog: "선발 10명" and the name tags
-// under it (점심 beside a name), 후발, 불참 and 대기 the same, then "아직 안 함 n명" and the exact deadline in a pale box.
+// under it (점심 beside a name), 후발, 불참 and 대기 the same, then "아직 안 함 n명", each group in its box (nameBox), and the exact deadline below them.
 // The names are words, not buttons (no 응답 변경 here). people is absent for someone not signed in to this club
 // (worker/api.mjs voteResponses): then each group is its number alone. 아직 안 함 is always a number.
 const slotNames = { early: '선발', late: '후발', no: '불참', waiting: '대기' };
 export function voteStatusBody({ groups, silent, deadline }, escape) {
   const notes = person => [person.waitingPosition ? `대기 ${person.waitingPosition}번` : '', person.lunch ? '점심' : '', person.inactive ? '비활성' : ''];
   const chip = person => `<li><span class="name-chip">${memberNameTag(person, escape)}${nameNotes(notes(person), escape)}</span></li>`;
-  const block = group => `<h3 class="name-group">${slotNames[group.slot]} ${group.count}명</h3>${group.people?.length ? `<ul class="name-chips">${group.people.map(chip).join('')}</ul>` : ''}`;
-  return `<div class="roster-names vote-status-names">${groups.map(block).join('')}
-    <p class="name-group vote-status-silent">아직 안 함 ${silent}명</p>
+  const block = group => nameBox(`${slotNames[group.slot]} ${group.count}명`, group.people?.length ? `<ul class="name-chips">${group.people.map(chip).join('')}</ul>` : '');
+  return `<div class="roster-names vote-status-names">${groups.map(block).join('')}${nameBox(`아직 안 함 ${silent}명`)}
     <p class="vote-status-deadline">마감 ${escape(whenLabel(deadline.slice(0, 10), deadline.slice(11, 16)))}</p></div>`;
 }
