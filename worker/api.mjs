@@ -28,7 +28,7 @@ const eventKinds = ['regular', 'flash', 'match', 'social'];
 const pinLimit = 3;
 const guestStates = ['pending', 'confirmed', 'arrived', 'cancelled'];
 const bodyLimit = 24 * 1024;
-const eventFields = 'id, title, date, time, end_time, place, deadline, deadline_at, early_time, late_time, notes, open, published, kind, capacity';
+const eventFields = 'id, title, date, time, end_time, place, deadline, deadline_at, early_time, late_time, notes, open, published, kind, capacity, meal_vote';
 const noticeFields = 'id, title, body, date, published';
 // pinned_at and cancelled_at are set only by pinning and cancelling (setPinned, setCancelled), never by the event or
 // notice forms, so they stay out of the field lists above.
@@ -44,7 +44,7 @@ const countColumns = table => {
   const attending = `(${table}.capacity IS NULL OR ${voteRank('cv')} <= ${table}.capacity)`;
   const filters = [
     ['early', `cv.slot = 'early' AND ${attending}`], ['late', `cv.slot = 'late' AND ${attending}`],
-    ['no', "cv.slot = 'no'"], ['lunch', `cv.lunch = 1 AND (cv.slot = 'no' OR ${attending})`],
+    ['no', "cv.slot = 'no'"], ['lunch', `${table}.meal_vote = 1 AND cv.lunch = 1 AND (cv.slot = 'no' OR ${attending})`],
     ['waiting', `${table}.capacity IS NOT NULL AND cv.slot <> 'no' AND ${voteRank('cv')} > ${table}.capacity`]
   ];
   return filters.map(([name, where]) => `(SELECT COUNT(*) FROM roster cr
@@ -218,7 +218,9 @@ function serializeEvent(row) {
     notes: row.notes, open, published, canVote: open && published && row.deadline_at > currentSeconds(),
     kind: row.kind, pinnedAt: row.pinned_at ?? null, cancelled: Boolean(row.cancelled_at),
     ...(row.vote_closed_at != null && { voteClosed: true }),
-    ...(row.capacity != null && { capacity: row.capacity })
+    ...(row.capacity != null && { capacity: row.capacity }),
+    // 식사 옵션 (FLOW.md 16): whether the vote also asks 식사 함께해요.
+    mealVote: row.meal_vote !== 0
   };
 }
 
@@ -338,8 +340,8 @@ function serializeVote(row) {
 
 function validateVote(body, allowClear = false, allowed = slots) {
   if (!allowed.includes(body.slot) && !(allowClear && body.slot === null)) bad('참석 선택을 확인해 주세요.');
-  const lunch = boolean(body.lunch, '점심 선택');
-  if (body.slot === null && lunch) bad('응답을 지울 때는 점심 선택도 해제해 주세요.');
+  const lunch = boolean(body.lunch, '식사 선택');
+  if (body.slot === null && lunch) bad('응답을 지울 때는 식사 선택도 해제해 주세요.');
   return { slot: body.slot, lunch };
 }
 
@@ -359,7 +361,9 @@ function validateEvent(input, strict = true) {
     open: boolean(input.open ?? false, '투표 열림 상태'),
     published: boolean(input.published ?? false, '공개 상태'),
     kind: input.kind ?? 'regular',
-    capacity: input.capacity == null ? null : number(input.capacity, '정원', 10000)
+    capacity: input.capacity == null ? null : number(input.capacity, '정원', 10000),
+    // 식사 옵션 (FLOW.md 16): off for a new event unless asked; 일정 수정 sends the saved value back with the rest.
+    mealVote: boolean(input.mealVote ?? false, '식사 여부 묻기')
   };
   if (fields.capacity === 0) bad('정원은 1명 이상으로 설정해 주세요.');
   if (!eventKinds.includes(fields.kind)) bad('일정 종류를 확인해 주세요.');
@@ -377,7 +381,7 @@ function validateEvent(input, strict = true) {
 
 function eventParams(event) {
   return [event.title, event.date, event.time, event.endTime, event.place, event.deadline, toEpoch(event.deadline),
-    event.earlyTime, event.lateTime, event.notes, +event.open, +event.published, event.kind, event.capacity ?? null];
+    event.earlyTime, event.lateTime, event.notes, +event.open, +event.published, event.kind, event.capacity ?? null, +event.mealVote];
 }
 
 async function fetchEvent(db, club, id) {
@@ -413,7 +417,7 @@ async function voteResponses(db, club, id, viewer) {
     sql(db, `SELECT id, deadline, (SELECT COUNT(*) FROM guests g WHERE g.event_id = events.id AND g.status <> 'cancelled') AS guests
       FROM events WHERE id = ? AND club_id = ? AND published = 1`, id, club),
     sql(db, `
-      SELECT m.name, m.active, m.gender, v.slot, v.lunch, ${waitingPosition('v', 'e')} AS waiting_position
+      SELECT m.name, m.active, m.gender, v.slot, CASE WHEN e.meal_vote = 1 THEN v.lunch ELSE 0 END AS lunch, ${waitingPosition('v', 'e')} AS waiting_position
       FROM roster r JOIN members m ON r.member_id = m.id JOIN events e ON e.id = r.event_id
       LEFT JOIN votes v ON v.event_id = r.event_id AND v.member_id = r.member_id
       WHERE r.event_id = ? AND e.club_id = ? AND e.published = 1 AND m.club_id = e.club_id ORDER BY m.name, m.id
@@ -475,7 +479,7 @@ async function listPublic(db, club, memberId, month = null) {
   const time = now.slice(11, 16);
   const seconds = currentSeconds();
   const columns = `e.id, e.title, e.date, e.time, e.end_time, e.place, e.deadline, e.deadline_at, e.open, e.kind, e.pinned_at, e.cancelled_at, e.vote_closed_at,
-        e.early_time, e.late_time, e.capacity, ${waitingPosition('v', 'e')} AS my_waiting_position, r.member_id IS NOT NULL AS eligible, v.slot AS my_slot, ${countColumns('e')}`;
+        e.early_time, e.late_time, e.capacity, e.meal_vote, ${waitingPosition('v', 'e')} AS my_waiting_position, r.member_id IS NOT NULL AS eligible, v.slot AS my_slot, ${countColumns('e')}`;
   const published = `FROM events e
       LEFT JOIN roster r ON r.event_id = e.id AND r.member_id = ?
       LEFT JOIN votes v ON v.event_id = e.id AND v.member_id = ?
@@ -486,6 +490,7 @@ async function listPublic(db, club, memberId, month = null) {
     canVote: Boolean(row.open) && row.deadline_at > seconds, kind: row.kind, pinnedAt: row.pinned_at ?? null, cancelled: Boolean(row.cancelled_at),
     ...(row.vote_closed_at != null && { voteClosed: true }),
     open: Boolean(row.open), eligible: Boolean(row.eligible), mySlot: row.my_slot ?? null, counts: readCounts(row),
+    mealVote: row.meal_vote !== 0,
     ...(row.capacity != null && { capacity: row.capacity }),
     ...(row.my_waiting_position != null && { myWaitingPosition: row.my_waiting_position })
   });
@@ -612,7 +617,7 @@ async function memberVote(db, club, method, id, user, body = {}) {
   `, id, club, user.id).first();
   if (!roster) missing();
 
-  const readVote = sql(db, `SELECT v.slot, v.lunch, ${waitingPosition('v', 'e')} AS waiting_position
+  const readVote = sql(db, `SELECT v.slot, CASE WHEN e.meal_vote = 1 THEN v.lunch ELSE 0 END AS lunch, ${waitingPosition('v', 'e')} AS waiting_position
     FROM votes v JOIN events e ON e.id = v.event_id WHERE v.event_id = ? AND v.member_id = ?`, id, user.id);
   if (method === 'GET') {
     return { vote: serializeVote(await readVote.first()), guests: await ownGuests(db, id, user.id), guestFee: await readGuestFee(db, club) };
@@ -628,7 +633,7 @@ async function memberVote(db, club, method, id, user, body = {}) {
       id, user.id, id, user.id, club, user.version)
     : sql(db, `
     INSERT INTO votes (event_id, member_id, slot, lunch)
-    SELECT r.event_id, r.member_id, ?, ?
+    SELECT r.event_id, r.member_id, ?, ? * e.meal_vote
     ${canAnswer}
     ON CONFLICT (event_id, member_id) DO UPDATE SET slot = excluded.slot, lunch = excluded.lunch
   `, slot, +lunch, id, user.id, club, user.version);
@@ -861,7 +866,7 @@ async function addEvent(db, club, body) {
   await db.batch([
     sql(db, `
       INSERT INTO events (club_id, ${eventFields})
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, club, id, ...eventParams(data)),
     sql(db, 'INSERT INTO roster (event_id, member_id) SELECT ?, id FROM members WHERE club_id = ? AND active = 1', id, club)
   ]);
@@ -885,11 +890,11 @@ async function updateEvent(db, club, id, body) {
   const today = kstToday();
   const updates = await sql(db, `
     UPDATE events SET title=?, date=?, time=?, end_time=?, place=?, deadline=?, deadline_at=?,
-      early_time=?, late_time=?, notes=?, open=?, published=?, kind=?, capacity=?,
+      early_time=?, late_time=?, notes=?, open=?, published=?, kind=?, capacity=?, meal_vote=?,
       vote_closed_at=CASE WHEN ?=1 THEN NULL WHEN open=1 THEN unixepoch() ELSE vote_closed_at END
     WHERE id=? AND club_id=?
       AND title=? AND date=? AND time=? AND end_time=? AND place=? AND deadline=? AND deadline_at=?
-      AND early_time=? AND late_time=? AND notes=? AND open=? AND published=? AND kind=? AND capacity IS ?
+      AND early_time=? AND late_time=? AND notes=? AND open=? AND published=? AND kind=? AND capacity IS ? AND meal_vote=?
       AND (? IS NULL OR ? >= capacity OR ? >= (
         SELECT COUNT(*) FROM votes v JOIN members m ON m.id=v.member_id
         WHERE v.event_id=events.id AND v.slot<>'no' AND (m.active=1 OR ? < ? OR (events.capacity IS NOT NULL AND events.date>=?))
@@ -916,7 +921,7 @@ async function eventDetails(db, club, id) {
   const [event, roster, guests, settlement, previous] = await db.batch([
     sql(db, `SELECT ${eventFields}, pinned_at, cancelled_at, vote_closed_at FROM events WHERE id = ? AND club_id = ?`, id, club),
     sql(db, `
-      SELECT m.id, m.name, m.active, m.gender, v.slot, v.lunch, a.present, a.recognition, a.shuttles,
+      SELECT m.id, m.name, m.active, m.gender, v.slot, CASE WHEN e.meal_vote = 1 THEN v.lunch ELSE 0 END AS lunch, a.present, a.recognition, a.shuttles,
         ${waitingPosition('v', 'e')} AS waiting_position
       FROM roster r JOIN members m ON r.member_id = m.id JOIN events e ON e.id = r.event_id
       LEFT JOIN votes v ON v.event_id = r.event_id AND v.member_id = r.member_id
@@ -968,11 +973,12 @@ async function overrideVote(db, club, id, memberId, body) {
   const write = slot === null
     ? sql(db, `DELETE FROM votes WHERE event_id=? AND member_id=? AND EXISTS (${editable})`, id, memberId, ...editParams)
     : sql(db, `INSERT INTO votes (event_id, member_id, slot, lunch)
-      SELECT ?, ?, ?, ? WHERE EXISTS (${editable})
-      ON CONFLICT (event_id, member_id) DO UPDATE SET slot=excluded.slot, lunch=excluded.lunch`, id, memberId, slot, +lunch, ...editParams);
-  const [, allowed] = await db.batch([write, sql(db, editable, ...editParams)]);
+      SELECT ?, ?, ?, ? * (SELECT meal_vote FROM events WHERE id = ?) WHERE EXISTS (${editable})
+      ON CONFLICT (event_id, member_id) DO UPDATE SET slot=excluded.slot, lunch=excluded.lunch`, id, memberId, slot, +lunch, id, ...editParams);
+  const [, allowed, meal] = await db.batch([write, sql(db, editable, ...editParams), sql(db, 'SELECT meal_vote FROM events WHERE id = ?', id)]);
   if (!allowed.results.length) throw new ApiError(409, '일정이 취소·마무리됐거나 회원이 활동 중지 상태예요. 신청을 확인해 주세요.');
-  return { vote: slot === null ? null : { slot, lunch } };
+  // 식사 옵션 (FLOW.md 16): an event that does not ask keeps lunch at 0, whatever was sent.
+  return { vote: slot === null ? null : { slot, lunch: lunch && meal.results[0]?.meal_vote === 1 } };
 }
 
 function lockedSettlement() {
@@ -1311,6 +1317,7 @@ function eventChanges(body) {
   const words = [...new Set(Object.keys(body).map(key => eventWords[key]).filter(Boolean))];
   if (body.published !== undefined) words.push(body.published ? '공개' : '비공개');
   if (body.open !== undefined) words.push(body.open ? '투표 열기' : '투표 닫기');
+  if (body.mealVote !== undefined) words.push(body.mealVote ? '식사 묻기' : '식사 안 묻기');
   return words.join(', ');
 }
 
@@ -1474,7 +1481,7 @@ async function routeAdmin(db, env, url, method, body, user) {
   if (resource === 'votes' && memberId && method === 'PUT') {
     const result = await overrideVote(db, club, id, memberId, body);
     await record('vote.override', memberId, async () => `${await eventLabel(db, club, id)} · ${await memberLabel(db, club, memberId)} · ${
-      result.vote ? `${slotWords[result.vote.slot]}${result.vote.lunch ? ', 점심' : ''}` : '응답 지움'}`);
+      result.vote ? `${slotWords[result.vote.slot]}${result.vote.lunch ? ', 식사' : ''}` : '응답 지움'}`);
     return json(result);
   }
   if ((resource === 'guests' || resource === 'guest-records') && !memberId && method === 'POST') {

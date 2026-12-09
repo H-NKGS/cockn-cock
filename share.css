@@ -702,7 +702,7 @@
    deadline as a plain grey line outside the boxes, right-aligned "마감기한: …" (사용자 결정 2026-12-09). */
 .vote-status-deadline { margin: 0; padding: 0 var(--space-16); color: var(--muted); font-size: var(--t3); text-align: right; }
 .vote-cancel { justify-self: center; min-height: var(--touch-target); padding: 0 var(--space-12); border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t3); text-decoration: underline; cursor: pointer; }
-/* 게스트 신청 (사용자 결정 2026-12-09, DESIGN.md 5 게스트 구역): under 점심, once one's answer is 참석. The title 16px 600
+/* 게스트 신청 (사용자 결정 2026-12-09, DESIGN.md 5 게스트 구역): under 식사 함께해요 (or the answers), once one's answer is 참석. The title 16px 600
    with its number grey and a small 보조 버튼 "+ 게스트 추가" at the right; each guest a grey row (--gray-100, 44px) with the
    이름, the 급수 grey and × at the right (44px square); the add row is 입력칸 A안 (.public-field: white, --field-edge,
    44px, 16px) — 이름, 급수 and 추가 on one line; then the cost in a grey box, no edge. */
@@ -733,7 +733,7 @@
 .vote-staff a { display: inline-flex; align-items: center; min-height: var(--touch-target); color: var(--muted); font-size: var(--t3); text-decoration: underline; text-underline-offset: 3px; }
 /* Phones: the button follows the screen 8px above the tab bar (12px off the edge + 68px tall with the menu names,
    styles.css). The card clips, not hides: overflow: hidden makes it a scroll box, and the sticky bar then stuck to the
-   card's own bottom instead (88px above it, over 점심 함께해요, 2026-12-08). Without clip (Safari before 16) the card
+   card's own bottom instead (88px above it, over 식사 함께해요, 2026-12-08). Without clip (Safari before 16) the card
    clips nothing. From 701px the card keeps hidden and the button stays at the end of the choices, as before. */
 @media (max-width: 700px) {
   .vote-card { overflow: clip; }
@@ -853,7 +853,7 @@ html { scroll-padding-bottom: var(--bars-bottom); }
 .member-record-card .public-share-content { display: grid; gap: var(--space-12); }
 .member-record-card .public-share-content > * { margin: 0; }
 .member-record-card .public-form-note { word-break: keep-all; }
-/* 응답 현황 bars (views.mjs countsBlock): track --hint, 참석 the gauge fill, 점심 --field-line. */
+/* 응답 현황 bars (views.mjs countsBlock): track --hint, 참석 the gauge fill, 식사 --field-line. */
 .member-counts { display: grid; gap: var(--space-12); }
 .public-event-facts + .member-counts { margin-top: var(--space-16); }
 /* The 응답 현황 now follows the answer (DESIGN.md 6 UX 점검표 13): the same line and space as above the form. */

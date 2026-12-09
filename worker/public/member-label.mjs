@@ -98,7 +98,7 @@ export function refreshDeadlines(root, now = Date.now()) {
   }
 }
 
-// The notes beside a name in a 명단 (점심, 비활성, 대기 n번), one grey pill each (사용자 결정 2026-12-09, styles.css .name-note).
+// The notes beside a name in a 명단 (식사, 비활성, 대기 n번), one grey pill each (사용자 결정 2026-12-09, styles.css .name-note).
 export function nameNotes(notes, escape) {
   const shown = notes.filter(Boolean);
   return shown.length ? `<span class="name-notes">${shown.map(note => `<small class="name-note">${escape(note)}</small>`).join('')}</span>` : '';
@@ -111,12 +111,12 @@ export function nameBox(title, names = '') {
 }
 
 // 투표 현황 (사용자 결정 2026-12-09), the members' twin of the organisers' "응답한 n명" dialog: "선발 10명" and the name tags
-// under it (점심 beside a name), 후발, 불참 and 대기 the same, then "투표 미참여 n명", each group in its box (nameBox), and the exact deadline below them, right-aligned "마감기한: 11월 28일 (토) 15:30" whether or not it has passed.
+// under it (식사 beside a name, only on an event that asks it: the server sends no lunch otherwise), 후발, 불참 and 대기 the same, then "투표 미참여 n명", each group in its box (nameBox), and the exact deadline below them, right-aligned "마감기한: 11월 28일 (토) 15:30" whether or not it has passed.
 // The names are words, not buttons (no 응답 변경 here). people is absent for someone not signed in to this club
 // (worker/api.mjs voteResponses): then each group is its number alone. 투표 미참여 is always a number.
 const slotNames = { early: '선발', late: '후발', no: '불참', waiting: '대기' };
 export function voteStatusBody({ groups, silent, deadline, guests = 0 }, escape) {
-  const notes = person => [person.waitingPosition ? `대기 ${person.waitingPosition}번` : '', person.lunch ? '점심' : '', person.inactive ? '비활성' : ''];
+  const notes = person => [person.waitingPosition ? `대기 ${person.waitingPosition}번` : '', person.lunch ? '식사' : '', person.inactive ? '비활성' : ''];
   const chip = person => `<li><span class="name-chip">${memberNameTag(person, escape)}${nameNotes(notes(person), escape)}</span></li>`;
   const block = group => nameBox(`${slotNames[group.slot]} ${group.count}명`, group.people?.length ? `<ul class="name-chips">${group.people.map(chip).join('')}</ul>` : '');
   // 게스트 (FLOW.md 14): a number for everyone, never names; members' 정원 apart.
@@ -124,7 +124,7 @@ export function voteStatusBody({ groups, silent, deadline, guests = 0 }, escape)
     <p class="vote-status-deadline">마감기한: ${escape(whenLabel(deadline.slice(0, 10), deadline.slice(11, 16)))}</p></div>`;
 }
 
-// 게스트 신청 (사용자 결정 2026-12-09, FLOW.md 14): under 점심, once one's own answer is 참석 (선발·후발, 대기 included) and
+// 게스트 신청 (사용자 결정 2026-12-09, FLOW.md 14): under 식사 함께해요 (or 불참 when the event does not ask it), once one's own answer is 참석 (선발·후발, 대기 included) and
 // the vote takes answers. "함께 올 게스트 n명" and a small "+ 게스트 추가" (up to guestLimit), the guests one grey row each
 // (이름, 급수 grey; × takes back a 신청, a confirmed one says so instead), the add row (이름 + 급수, 입력칸 A안) folded until
 // asked for, then the cost in a grey box: "게스트 비용 1인 5,000원" (hidden while the club has none), how to pay, and that

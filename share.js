@@ -136,14 +136,14 @@
     // 선발, 후발, 불참 (the live choiceFields; 사용자 결정 2026-11-27).
     const slots = [['early', `${event.earlyTime} 선발`], ['late', `${event.lateTime} 후발`], ['no', '불참']];
     const ownVote = receiptMember ? event.votes[receiptMember.id] : null;
-    const ownLunch = Boolean(receiptMember && event.lunch[receiptMember.id]);
+    const ownLunch = Boolean(event.mealVote && receiptMember && event.lunch[receiptMember.id]);
     const waiting = receiptMember && window.clubModel.waitingPosition(event, receiptMember.id);
     const counts = window.clubModel.counts(event);
     const total = counts.early + counts.late + counts.no;
     // The checked row says one's own answer (2026-12-09: no "○○님의 … 응답입니다" line); only 대기 n번 or 참석 확정 under
     // a 정원 stays, as the live voteResponse.
     const said = waiting ? `대기 ${waiting}번` : event.capacity && ownVote && ownVote !== 'no' ? '참석 확정' : '';
-    // 게스트 신청 (the live voteResponse): under 점심 once the visitor's own answer is 참석.
+    // 게스트 신청 (the live voteResponse): under 식사 함께해요 (or the answers) once the visitor's own answer is 참석.
     const coming = Boolean(receiptMember && ownVote && ownVote !== 'no');
 
     // After the visitor's own answer the form shows the result, locked; 다시 투표하기 opens it (the live voteResponse).
@@ -171,7 +171,7 @@
               ${slots.map(([key, label]) => choiceRow('radio', 'vote', key, ownVote === key, label, counts[key], total, escape)).join('')}
             </div>
           </fieldset>
-          <div class="public-choice-list">${choiceRow('checkbox', 'lunch', '', ownLunch, '점심 함께해요', counts.lunch, total, escape)}</div>
+          ${event.mealVote ? `<div class="public-choice-list">${choiceRow('checkbox', 'lunch', '', ownLunch, '식사 함께해요', counts.lunch, total, escape)}</div>` : ''}
         </fieldset>
         ${coming ? window.clubMemberLabel.guestSection(event.id, ownGuests(event, receiptMember.id), state.guestFee, escape) : ''}
         <div class="vote-bar"><button class="share-button vote-submit" type="submit">투표하기</button>
@@ -198,7 +198,7 @@
     const counts = window.clubModel.counts(event);
     const coming = counts.early + counts.late;
     if (!coming && !counts.lunch && !counts.no && !counts.waiting) return '<div class="member-counts"><p class="member-counts-head"><strong>응답 현황</strong><span>아직 응답이 없어요</span></p></div>';
-    const rows = [[`${event.earlyTime} 선발`, counts.early, 'slot'], [`${event.lateTime} 후발`, counts.late, 'slot'], ['점심 함께', counts.lunch, 'lunch']];
+    const rows = [[`${event.earlyTime} 선발`, counts.early, 'slot'], [`${event.lateTime} 후발`, counts.late, 'slot'], ...(event.mealVote ? [['식사 함께', counts.lunch, 'lunch']] : [])];
     return `<div class="member-counts"><p class="member-counts-head"><strong>응답 현황</strong><span>참석 ${coming}명${counts.waiting ? ` · 대기 ${counts.waiting}명` : ''}${counts.no ? ` · 불참 ${counts.no}명` : ''}</span></p>
     <ul>${rows.map(([label, n, tone]) => `<li><span>${escape(label)}</span><strong>${n}명</strong><svg class="member-count-bar" viewBox="0 0 ${Math.max(coming, counts.lunch, 1)} 1" preserveAspectRatio="none" aria-hidden="true"><rect class="member-count-${tone}" width="${n}" height="1"/></svg></li>`).join('')}</ul></div>`;
   }

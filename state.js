@@ -78,6 +78,8 @@
         notes: '실내 운동화와 라켓을 챙겨 주세요.',
         pollOpen: false,
         finalized: false,
+        // 식사 옵션 (FLOW.md 16): 일요 정기 운동 asks 식사 함께해요; 번개·연습·송년 below do not.
+        mealVote: true,
         // 일정 흐름 (FLOW.md): 일정 종류, 상단 고정 시각, 취소 여부.
         kind: 'regular',
         pinnedAt: null,
@@ -132,6 +134,7 @@
     });
     const practice = regularEvent('e-nov23', '2026-11-23', roster);
     practice.title = '연습 모임 · 마무리 예시';
+    practice.mealVote = false;
     // Those checked in had said they come (선발 10, 후발 8), so 출석 체크's "출석 n / m명" reads as a real day (2026-12-09).
     practice.votes = Object.fromEntries(roster.slice(0, -2).map((id, index) => [id, index < 10 ? 'early' : 'late']));
     practice.attendance = Object.fromEntries(
@@ -146,11 +149,11 @@
     // 여러 일정이 한 주에 겹치는 흐름 (FLOW.md 7): 마감이 하루 안에 다가오는 평일 번개와, 아직 투표를 열지 않은 송년 모임.
     const flash = regularEvent('e-nov26-flash', '2026-11-26', roster);
     Object.assign(flash, {title: '목요 번개', kind: 'flash', time: '19:00', endTime: '21:00', earlyTime: '18:30', lateTime: '18:50',
-      deadline: '2026-11-25', deadlineTime: '10:00', notes: '평일 저녁 번개예요. 오실 수 있는 분만 응답해 주세요.', pollOpen: true});
+      deadline: '2026-11-25', deadlineTime: '10:00', notes: '평일 저녁 번개예요. 오실 수 있는 분만 응답해 주세요.', pollOpen: true, mealVote: false});
     flash.votes = Object.fromEntries(roster.slice(0, 6).map((id, index) => [id, index < 4 ? 'early' : 'late']));
     const yearEnd = regularEvent('e-dec20-social', '2026-12-20', roster);
     Object.assign(yearEnd, {title: '송년 모임', kind: 'social', time: '18:00', endTime: '21:00', earlyTime: '17:30', lateTime: '17:50',
-      place: '예시 식당', deadline: '2026-12-13', deadlineTime: '15:30', notes: '운동 없이 저녁만 함께해요.'});
+      place: '예시 식당', deadline: '2026-12-13', deadlineTime: '15:30', notes: '운동 없이 저녁만 함께해요.', mealVote: false});
 
     return {
       members,
@@ -162,7 +165,7 @@
         {
           id: 'n-schedule',
           title: '일요모임 이용 안내',
-          body: '일요 정기 운동과 참석 투표를 체험해 보세요. 선발·후발을 고르고 점심 여부를 따로 알려 주세요.',
+          body: '일요 정기 운동과 참석 투표를 체험해 보세요. 선발·후발을 고르고 식사 여부를 따로 알려 주세요.',
           date: '2026-11-20',
           pinnedAt: 1
         },
@@ -221,6 +224,10 @@
     state.events = state.events.map(event => ({
       ...slots, lunch:{}, recognized:{}, shuttles:{}, guests:[], settlement:{}, kind:'regular', pinnedAt:null, cancelled:false, ...event
     }));
+    // 식사 옵션 (FLOW.md 16): a saved demo from before it asks 식사 where the seed does (일요 정기 운동), as saved events
+    // keep their 점심 answers in the live 0021; the seeded 번개·연습·송년 and the visitor's own events do not.
+    const noMeal = new Set(['e-nov26-flash', 'e-nov23', 'e-dec20-social']);
+    for (const event of state.events) if (event.mealVote === undefined) event.mealVote = !noMeal.has(event.id) && event.title === state.repeat.title;
     // The weekday 번개 is on Thursday 11월 26일: a saved demo still named 수요 번개 takes the day's name (2026-12-08).
     for (const event of state.events) {
       if (event.id === 'e-nov26-flash' && event.date === '2026-11-26' && event.title === '수요 번개') event.title = '목요 번개';
@@ -316,7 +323,7 @@
       if (response === 'early' || response === 'late' || response === 'yes') report.yes++;
       else if (response === 'no') report.no++;
       else report.pending++;
-      if (event.lunch?.[id]) report.lunch++;
+      if (event.mealVote && event.lunch?.[id]) report.lunch++;
     }
     return report;
   }

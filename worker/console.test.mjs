@@ -403,7 +403,7 @@ test('changes are recorded per club with who and what, never birthdays or PINs, 
     title: '가상 기록 회차', date, time: '10:00', endTime: '13:00', place: '가상 체육관',
     deadline: date + 'T09:00', earlyTime: '09:30', lateTime: '09:50', published: false, open: false
   })).json();
-  assert.equal((await as(`/admin/events/${event.id}`, 'PATCH', { published: true, open: true, place: '가상 둘째 체육관' })).status, 200);
+  assert.equal((await as(`/admin/events/${event.id}`, 'PATCH', { published: true, open: true, mealVote: true, place: '가상 둘째 체육관' })).status, 200);
   assert.equal((await as(`/admin/events/${event.id}/votes/${member.id}`, 'PUT', { slot: 'early', lunch: true })).status, 200);
   assert.equal((await as(`/admin/events/${event.id}/attendance/${member.id}`, 'PUT', { present: true, recognition: 'direct' })).status, 200);
   assert.equal((await as(`/admin/events/${event.id}/guests`, 'POST', { name: '가상 기록 게스트', status: 'arrived', paid: true })).status, 201);
@@ -427,8 +427,8 @@ test('changes are recorded per club with who and what, never birthdays or PINs, 
     '가상 기록 운영진: 운영진 번호 변경', '총괄: 운영진 추가', '총괄: 모임 만들기',
   ]);
   const summary = what => rows.find(row => row[1] === what)[2];
-  assert.match(summary('회차 수정'), /가상 기록 회차 · 장소, 공개, 투표 열기$/);
-  assert.match(summary('대신 응답'), /가상 기록 회원 · 선발, 점심$/);
+  assert.match(summary('회차 수정'), /가상 기록 회차 · 장소, 공개, 투표 열기, 식사 묻기$/);
+  assert.match(summary('대신 응답'), /가상 기록 회원 · 선발, 식사$/);
   assert.match(summary('출석 기록'), /가상 기록 회원 · 출석 \(직접 인정\)$/);
   assert.match(summary('회원 수정'), /^가상 기록 회원 · 활동 중지$/);
   for (const secret of ['19900517', '900517', pin, '615293']) assert(!html.includes(secret), 'no birthday or PIN in the log');

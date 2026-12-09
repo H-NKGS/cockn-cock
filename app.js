@@ -444,7 +444,7 @@
     const vote = pollIsOpen(event) ? deadlineText(event) : closed ? '투표가 마감됐어요' : '투표가 닫혀 있어요';
     const [kicker, fact, numbers, actions] = {
       1:() => ['다음 일정', `${escape(event.place)} · ${escape(vote)}`,
-        nowStats([['선발', early], ['후발', late], ['점심', lunch], ['불참', no], ...(event.capacity ? [['대기', waiting]] : []), ['미응답', pending]], yes + no + waiting, total, `응답 ${yes + no + waiting}/${total}명`),
+        nowStats([['선발', early], ['후발', late], ...(event.mealVote ? [['식사', lunch]] : []), ['불참', no], ...(event.capacity ? [['대기', waiting]] : []), ['미응답', pending]], yes + no + waiting, total, `응답 ${yes + no + waiting}/${total}명`),
         open(pending > 0 ? `미응답 ${pending}명 보기` : '응답 명단 보기', 'poll', pending > 0 ? 'silent' : '')
           + `<button class="btn btn-secondary" type="button" data-action="${closed ? 'copy-vote-closed' : 'copy-link'}" data-kind="vote" data-id="${id}">${closed ? '마감 안내 복사' : '투표 링크 복사'}</button>`],
       2:() => ['오늘 일정', escape(event.place), attendance(), open('출석 체크', 'attendance')],
@@ -505,7 +505,7 @@
     const draft = {
       title:`${readPeriod(event.date)} ${event.title} 안내`,
       body:[`${fullDate(event.date)} ${event.time}–${event.endTime}`, event.place, event.notes,
-        `선발 ${event.earlyTime} · 후발 ${event.lateTime} · 점심 별도 선택`,
+        `선발 ${event.earlyTime} · 후발 ${event.lateTime}${event.mealVote ? ' · 식사 여부도 선택' : ''}`,
         event.deadline ? `${readPeriod(event.deadline)} ${event.deadlineTime}까지 웹에서 응답해 주세요.` : ''].filter(Boolean).join('\n')
     };
     modal.innerHTML = window.clubScreens.renderDialog({type:'notice',draft}, state, helpers);
@@ -526,10 +526,12 @@
     const afterLatest = latest ? addDays(latest,1) : today;
     const start = afterLatest > firstWithLeadTime ? afterLatest : firstWithLeadTime;
     const date = addDays(start,(repeat.weekday - weekdayOf(start) + 7) % 7);
+    // 식사 옵션 (FLOW.md 16): the next one asks 식사 as the series' last one did.
+    const previous = state.events.filter(event => event.title === repeat.title && event.place === repeat.place).sort((a, b) => a.date.localeCompare(b.date)).at(-1);
     const event = {
       id:idFor('event'), title:repeat.title, date, time:repeat.time, endTime:repeat.endTime, place:repeat.place,
       earlyTime:repeat.earlyTime, lateTime:repeat.lateTime, deadline:addDays(date,-repeat.deadlineDays),
-      deadlineTime:repeat.deadlineTime, notes:'', pollOpen:true, finalized:false, kind:'regular', pinnedAt:null, cancelled:false,
+      deadlineTime:repeat.deadlineTime, notes:'', pollOpen:true, finalized:false, kind:'regular', pinnedAt:null, cancelled:false, mealVote:Boolean(previous?.mealVote),
       roster:state.members.filter(member => member.status === 'active').map(member => member.id),
       votes:{}, lunch:{}, attendance:{}, recognized:{}, guests:[], settlement:{}
     };
@@ -978,6 +980,7 @@
       }
       event.capacity = capacity;
       event.kind = kindLabels[value('kind')] ? value('kind') : 'regular';
+      event.mealVote = formData.has('mealVote');
       const open = formData.has('pollOpen') && !event.finalized && !event.cancelled;
       if (open || event.pollOpen) event.voteClosed = !open;
       event.pollOpen = open;
@@ -1096,8 +1099,9 @@
       const lunch = formData.has('lunch');
       saveResponse(event, member, vote);
       if (vote === 'no') releaseGuests(event, member);
-      event.lunch[member] = lunch;
-      if (type === 'public-vote') ui.publicReceipts[id] = {member,vote,lunch};
+      // 식사 옵션 (the live memberVote): an event that does not ask keeps it off.
+      event.lunch[member] = lunch && Boolean(event.mealVote);
+      if (type === 'public-vote') ui.publicReceipts[id] = {member,vote,lunch:event.lunch[member]};
       // Answered on the 홈's first card: the card stays with its result until the page changes (the live homeVote).
       if (type === 'public-vote' && ['member', 'home'].includes(currentRoute.page)) ui.homeCard = id;
       const waiting = waitingPosition(event, member);
