@@ -96,6 +96,8 @@ const state = {
   event: null,
   notice: null,
   vote: null,
+  // 게스트 신청 (FLOW.md 14): the guests this member asked for on the event in view, and the club's 게스트 비용.
+  ownGuests: { guests: [], guestFee: null },
   eligible: false,
   period: { year: Number(date.slice(0, 4)), half: Number(date.slice(5, 7)) < 7 ? 1 : 2 },
   progress: [],
@@ -282,9 +284,12 @@ async function loadProgress(period = state.period) {
 async function loadOwnVote(eventId) {
   state.vote = null;
   state.eligible = false;
+  state.ownGuests = { guests: [], guestFee: null };
   if (!state.user) return;
   try {
-    ({ vote: state.vote } = await request(`/api/votes/${id(eventId)}`));
+    const own = await request(`/api/votes/${id(eventId)}`);
+    state.ownGuests = { guests: own.guests ?? [], guestFee: own.guestFee ?? null };
+    state.vote = ownAnswer(own.vote);
     state.eligible = true;
   } catch (error) {
     if (error.status !== 403 && error.status !== 404) throw error;
@@ -436,7 +441,7 @@ function sectionScreen(voteSaved) {
   if (section === 'members') return membersScreen(state.admin.members, state.admin.organizers, state.user.id, state.memberFilter);
   if (section === 'notices') return noticesScreen(state.admin.notices);
   if (section === 'progress') return progressScreen(state.period.year, state.period.half, state.progress, state.progressRules ?? state.admin.rules, state.progressGender);
-  if (section === 'rules') return rulesScreen(state.admin.rules);
+  if (section === 'rules') return rulesScreen(state.admin.rules, state.admin.guestFee);
   return eventScreen(state.admin.events, state.detail, {
     tab: state.eventTab, own: { vote: state.vote, eligible: state.eligible, saved: voteSaved },
     onlyUnmarked: state.onlyUnmarked, myVoteOpen: state.myVoteOpen,
@@ -1149,7 +1154,10 @@ async function doAction(action, itemId, tab, roster = '') {
       break;
     }
     case 'cancel-vote': {
-      const { vote, counts } = await request(votePath(), 'PUT', { slot: null, lunch: false });
+      const { vote: saved, counts } = await request(votePath(), 'PUT', { slot: null, lunch: false });
+      // Taking the answer back takes back one's guests still at 신청 (worker/api.mjs memberVote).
+      state.ownGuests.guests = state.ownGuests.guests.filter(guest => guest.status !== 'pending');
+      const vote = ownAnswer(saved);
       state.vote = vote;
       if (state.section === 'home' && state.homeVote) Object.assign(state.homeVote, { vote, event: { ...state.homeVote.event, counts } });
       else if (operating(state.user) && state.section !== 'vote') await loadEvent();
@@ -1157,6 +1165,26 @@ async function doAction(action, itemId, tab, roster = '') {
       render();
       main.querySelector('[data-form="vote"] input[name="slot"]')?.focus({ preventScroll: true });
       showMessage('응답을 취소했어요.');
+      break;
+    }
+    // 게스트 신청 (member-label.mjs guestSection): + 게스트 추가 unfolds the add row (no request); × takes one back.
+    case 'add-guest': {
+      const opener = main.querySelector('.vote-guest-open');
+      const row = opener && main.querySelector(`#${CSS.escape(opener.getAttribute('aria-controls'))}`);
+      if (!row) break;
+      row.hidden = false;
+      opener.setAttribute('aria-expanded', 'true');
+      opener.hidden = true;
+      row.querySelector('input[name="name"]')?.focus({ preventScroll: false });
+      break;
+    }
+    case 'remove-guest': {
+      const eventId = state.section === 'home' && state.homeVote ? state.homeVote.event.id : state.selectedEvent;
+      const result = await request(`/api/votes/${id(eventId)}/guests/${id(itemId)}/cancel`, 'POST', {});
+      await guestsChanged(eventId, result.guests, -1);
+      (main.querySelector('.vote-guest-open') ?? main.querySelector('.vote-guest-remove') ?? main.querySelector('.vote-guests h3'))
+        ?.focus({ preventScroll: true });
+      showMessage(`${result.guest.name} 님을 게스트에서 뺐어요.`);
       break;
     }
     case 'clear-vote':
@@ -1369,7 +1397,10 @@ async function doSubmit(kind, itemId, data, form) {
       break;
     }
     case 'vote': {
-      const { vote, counts } = await request(votePath(), 'PUT', { slot: read(data, 'slot'), lunch: data.has('lunch') });
+      const { vote: saved, counts } = await request(votePath(), 'PUT', { slot: read(data, 'slot'), lunch: data.has('lunch') });
+      // 불참 takes back one's guests still at 신청 (worker/api.mjs memberVote).
+      if (saved?.slot === 'no') state.ownGuests.guests = state.ownGuests.guests.filter(guest => guest.status !== 'pending');
+      const vote = ownAnswer(saved);
       state.vote = vote;
       // The organisers' 일정 상세 shows the counts with names, so it reloads; members (and the 카톡 vote link, #vote) see counts only.
       if (state.section === 'home' && state.homeVote) Object.assign(state.homeVote, { vote, event: { ...state.homeVote.event, counts } });
@@ -1526,7 +1557,43 @@ async function doSubmit(kind, itemId, data, form) {
         eventKinds: data.getAll('eventKinds'),
       }, '모임 규칙을 저장했어요. 반기 집계와 회원 내 기록에 바로 반영돼요.');
       break;
+    case 'guest-fee': {
+      const won = read(data, 'won');
+      await update('/api/admin/guest-fee', 'PUT', { won: won === '' ? null : Number(won), how: read(data, 'how') },
+        '게스트 비용 안내를 저장했어요. 회원 투표 화면에 바로 보여요.');
+      break;
+    }
+    // 게스트 신청 (FLOW.md 14): the member's own guest, from the add row under 점심 (member-label.mjs guestSection).
+    case 'vote-guest': {
+      const result = await request(`/api/votes/${id(itemId)}/guests`, 'POST', { name: read(data, 'name'), level: read(data, 'level') });
+      await guestsChanged(itemId, result.guests, 1);
+      (main.querySelector('.vote-guest-open') ?? main.querySelector('.vote-guest-remove:last-of-type') ?? main.querySelector('.vote-guests h3'))
+        ?.focus({ preventScroll: true });
+      showMessage(`${result.guest.name} 님을 게스트로 신청했어요.`);
+      break;
+    }
   }
+}
+
+// 게스트 신청 (FLOW.md 14): one's own guests and the club's 게스트 비용 ride on the own answer, so the vote screen, the 홈's
+// first card and the organisers' 내 응답 all draw them with the answer (views.mjs voteResponse).
+function ownAnswer(vote) {
+  return vote && { ...vote, guests: state.ownGuests.guests, guestFee: state.ownGuests.guestFee };
+}
+
+// After adding or taking back a guest: the list as the server keeps it, the card's 게스트 count, and for organisers the
+// 게스트 list of the 일정 상세 too.
+async function guestsChanged(eventId, guests, change) {
+  state.ownGuests.guests = guests;
+  state.vote = ownAnswer(state.vote);
+  const bump = event => event && event.id === eventId && event.counts
+    && (event.counts = { ...event.counts, guests: Math.max((event.counts.guests ?? 0) + change, 0) });
+  if (state.section === 'home' && state.homeVote) {
+    state.homeVote.vote = state.vote;
+    bump(state.homeVote.event);
+  } else if (operating(state.user) && state.section !== 'vote') await loadEvent();
+  else bump(state.event);
+  render();
 }
 
 async function run(work, control) {
@@ -1537,7 +1604,9 @@ async function run(work, control) {
   const saved = control.disabled;
   control.disabled = true;
   const form = control.matches('button[type="submit"]') ? control.form : null;
-  const inline = form?.querySelector('.inline-error') ?? (dialog.open ? dialog.querySelector('.inline-error') : null);
+  // A form whose fields sit elsewhere (the 게스트 add row, form="…") says what went wrong in the line named for it.
+  const inline = form?.querySelector('.inline-error') ?? (form?.id ? main.querySelector(`.inline-error[data-for="${CSS.escape(form.id)}"]`) : null)
+    ?? (dialog.open ? dialog.querySelector('.inline-error') : null);
   const field = form?.querySelector('#login-value');
   const code = form?.querySelector('[data-login-code]');
   const pendingStatus = form?.querySelector('.login-pending');
@@ -1582,7 +1651,7 @@ async function run(work, control) {
     finishPending();
     if (error.name === 'AbortError') return;
     if (error.status === 401 && state.user) return loginExpired();
-    if (inline?.isConnected && (form?.contains(inline) || dialog.open)) {
+    if (inline?.isConnected && (form?.contains(inline) || (form?.id && inline.dataset.for === form.id) || dialog.open)) {
       inline.textContent = error.message;
       inline.hidden = false;
       if (code && (error.status === 0 || error.status >= 500)) {

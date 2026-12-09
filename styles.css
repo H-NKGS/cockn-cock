@@ -630,6 +630,11 @@ textarea { min-height: 100px; resize: vertical; }
 .rule-choices { display: grid; gap: var(--space-2); margin: 0; padding: 0; border: 0; min-width: 0; }
 .rule-choices legend { margin-bottom: var(--space-4); padding: 0; font-size: var(--t3); font-weight: 600; }
 .rule-choices .form-check, .rules-form .form-note { word-break: keep-all; }
+/* 게스트 비용 안내 (FLOW.md 14): its own form under the 모임 규칙, titled like a form group; under the 게스트 list of the
+   일정's 참석 투표 one grey line of it. */
+.rules-guest-fee { display: grid; gap: var(--space-16); margin-top: var(--space-32); }
+.rules-guest-fee h2 { margin: 0; font-size: var(--t2); font-weight: 600; }
+.guest-fee-line { margin: var(--space-8) 0 0; color: var(--muted); font-size: var(--t3); }
 .form-note { font-size: var(--t3); color: var(--muted); }
 /* 비밀번호 재설정 in 회원 수정 (worker/public/views.mjs memberAccess, screens.js memberDialog): under its own line and
    heading, apart from 회원 저장: one line, three numbered steps and a ※ note, then a secondary button that still asks once more. */

@@ -150,7 +150,8 @@
       if (lists.waiting.length) groups.push(group('waiting', lists.waiting));
       const silent = lists.silent.filter(member => member.status === 'active').length;
       return `<header class="dialog-head"><h2 id="dialog-title">투표 현황</h2><button class="icon-btn" type="button" data-action="close-dialog" aria-label="닫기">${icon('x')}</button></header>
-        <div class="dialog-body">${window.clubMemberLabel.voteStatusBody({groups, silent, deadline: `${event.deadline}T${event.deadlineTime}`}, e)}</div>`;
+        <div class="dialog-body">${window.clubMemberLabel.voteStatusBody({groups, silent, deadline: `${event.deadline}T${event.deadlineTime}`,
+          guests: event.guests.filter(guest => guest.status !== 'cancelled').length}, e)}</div>`;
     }
 
     function eventDetail(route, state) {
@@ -221,7 +222,7 @@
         // (출석 + 미출석); the guests apart in the details.
         const arrived = event.guests.filter(guest => guest.arrived).length;
         const summary = `<section class="vote-box" id="att-summary" aria-label="출석 현황"><p class="vote-total">출석 ${here} / ${going.length}명</p>
-            <p class="muted">미출석 ${missing} · 게스트 도착 ${arrived} / ${event.guests.length}</p>
+            <p class="muted">미출석 ${missing} · 게스트 도착 ${arrived} / ${event.guests.filter(guest => guest.status !== 'cancelled').length}</p>
             <svg class="now-meter" viewBox="0 0 ${Math.max(going.length, here, 1)} 1" preserveAspectRatio="none" role="img" aria-label="출석 ${here}/${going.length}명"><rect width="${here}" height="1"/></svg></section>`;
         return `<section id="attendance" class="att" aria-label="출석 체크"${helpers.onlyUnmarked() ? ' data-only="unmarked"' : ''}>
             ${summary}
@@ -237,15 +238,18 @@
       }
 
       // 게스트 (the live guestsPanel): rows on the page; the whole row opens 게스트 수정, + 게스트 추가 opens the same window.
+      // A member's own request (게스트 신청, FLOW.md 14) reads "신청 · 표은솔 초대 · B급"; the club's 게스트 비용 is under the list.
       function guests() {
-        const facts = guest => [guest.arrived ? '도착' : event.date > today ? '신청' : '미도착', guest.paid ? '비용 확인' : '비용 미확인',
+        const inviter = guest => state.members.find(member => member.id === guest.invitedMember)?.name;
+        const facts = guest => [guest.status === 'cancelled' ? '취소' : guest.arrived ? '도착' : guest.status === 'pending' || event.date > today ? '신청' : '미도착',
+          inviter(guest) ? `${inviter(guest)} 초대` : '', guest.level ? `${guest.level}급` : '', guest.paid ? '비용 확인' : '비용 미확인',
           guest.transferWon ? `이체 ${guest.transferWon.toLocaleString('ko-KR')}원` : '', guest.receivedShuttles ? `콕 ${guest.receivedShuttles}개` : ''].filter(Boolean).join(' · ');
         const rows = event.guests.map(guest => `<li><button class="event-link" type="button" data-action="open-guest" data-id="${e(event.id)}" data-kind="${e(guest.id)}" aria-label="${e(guest.name)} 게스트 수정"${event.finalized ? ' disabled' : ''}>
           <span><strong>${e(guest.name)}</strong><small>${e(facts(guest))}</small></span>${event.finalized ? '' : icon('chevron-right', 18)}</button></li>`);
         const arrived = event.guests.filter(guest => guest.arrived).length;
         return `<section id="guests" class="home-list guest-list" aria-labelledby="guests-title"><header class="list-tools"><h2 id="guests-title" class="stage-title">게스트 ${event.guests.length}명${event.guests.length ? `<span class="stage-title-meta"> · 도착 ${arrived}명</span>` : ''}</h2>
             <button class="btn btn-secondary btn-small" type="button" data-action="open-guest" data-id="${e(event.id)}"${event.finalized ? ' disabled' : ''}>${icon('plus', 16)} 게스트 추가</button></header>
-          ${rows.length ? `<ul class="event-list">${rows.join('')}</ul>` : ''}</section>`;
+          ${rows.length ? `<ul class="event-list">${rows.join('')}</ul>` : ''}${window.clubMemberLabel.guestFeeLine(state.guestFee, e)}</section>`;
       }
 
       function finish() {
@@ -576,6 +580,7 @@
       return form(dialog, guest.id ? '게스트 수정' : '게스트 등록',
         (guest.id ? `<input type="hidden" name="guest" value="${e(guest.id)}">` : '')
         + field('이름', input('guestName', guest.name ?? '', 'required maxlength="40" placeholder="게스트 이름"'), true)
+        + (guest.status === 'pending' ? check('confirm', '신청을 확정해요', false) : '')
         + (event.date <= today ? check('arrived', '도착을 확인했어요', guest.arrived) : '')
         + check('paid', '게스트 비용 확인', guest.paid)
         + `<details class="event-past form-field-full"${payment ? ' open' : ''}><summary>이체·콕 기록 (선택)</summary><div class="form-grid">

@@ -143,6 +143,8 @@
     // The checked row says one's own answer (2026-12-09: no "○○님의 … 응답입니다" line); only 대기 n번 or 참석 확정 under
     // a 정원 stays, as the live voteResponse.
     const said = waiting ? `대기 ${waiting}번` : event.capacity && ownVote && ownVote !== 'no' ? '참석 확정' : '';
+    // 게스트 신청 (the live voteResponse): under 점심 once the visitor's own answer is 참석.
+    const coming = Boolean(receiptMember && ownVote && ownVote !== 'no');
 
     // After the visitor's own answer the form shows the result, locked; 다시 투표하기 opens it (the live voteResponse).
     return `
@@ -171,10 +173,24 @@
           </fieldset>
           <div class="public-choice-list">${choiceRow('checkbox', 'lunch', '', ownLunch, '점심 함께해요', counts.lunch, total, escape)}</div>
         </fieldset>
+        ${coming ? window.clubMemberLabel.guestSection(event.id, ownGuests(event, receiptMember.id), state.guestFee, escape) : ''}
         <div class="vote-bar"><button class="share-button vote-submit" type="submit">투표하기</button>
         ${receiptMember ? '<button class="share-button vote-again" type="button" data-action="revote">다시 투표하기</button>' : ''}${status}</div>
         ${receiptMember ? `<button class="vote-cancel" type="button" data-action="cancel-public-vote" data-id="${escape(event.id)}">응답 취소</button>` : ''}
-      </form>`;
+      </form>
+      ${coming ? `<form id="vote-guest-form-${escape(event.id)}" data-form="vote-guest" data-id="${escape(event.id)}" hidden></form>` : ''}`;
+  }
+
+  // 게스트 신청 (FLOW.md 14), as the live vote screen: the guests this member asked for, not taken back. A guest the
+  // organisers added in the 체험 has no state of its own: 도착 once arrived, else 확정.
+  function ownGuests(event, memberId) {
+    return (event.guests ?? []).filter(guest => guest.invitedMember === memberId && guest.status !== 'cancelled')
+      .map(guest => ({id: guest.id, name: guest.name, level: guest.level ?? '', status: guest.status ?? (guest.arrived ? 'arrived' : 'confirmed')}));
+  }
+
+  // How many guests come (every state but 취소), for the vote card's 마감 한 줄 and 투표 현황.
+  function guestCount(event) {
+    return (event.guests ?? []).filter(guest => guest.status !== 'cancelled').length;
   }
 
   // 응답 현황, as the live countsBlock (worker/public/views.mjs) draws it: counts on the event's roster, never names.
@@ -269,7 +285,7 @@
     const voteHead = `<p class="vote-when">${escape(helpers.dateLabel(item.date))} <span class="nowrap">${escape(item.time)}–${escape(item.endTime)}</span></p>
             <p class="vote-when">${escape(item.place)}</p>`;
     const status = window.clubMemberLabel.voteStatusLine(item.id, voteCounts.early + voteCounts.late + voteCounts.no + (voteCounts.waiting ?? 0),
-      `${item.deadline}T${item.deadlineTime}`, open, Date.parse(`${helpers.flowNow.minute}:00+09:00`), helpers.icon('chevron-right', 16), escape, 'open-status');
+      `${item.deadline}T${item.deadlineTime}`, open, Date.parse(`${helpers.flowNow.minute}:00+09:00`), helpers.icon('chevron-right', 16), escape, 'open-status', guestCount(item));
     const description = `${item.notes ? `<p class="public-share-body">${escape(item.notes)}</p>` : ''}
         ${item.capacity ? (() => { const c = window.clubModel.counts(item); return `<p class="public-form-note">정원 ${item.capacity}명 · 확정 ${c.early + c.late}명${c.waiting ? ` · 대기 ${c.waiting}명` : ''}</p>`; })() : ''}
         ${voteForm(item, state, helpers, status)}

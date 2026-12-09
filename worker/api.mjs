@@ -2,12 +2,14 @@ import {
   ApiError, changePin, clientUser, currentSeconds, login, logout, makeMemberCredential,
   matchingCredentials, membersNamed, readSession, rosterOpenEvents, sameName, spaceless, sql
 } from './auth.mjs';
-import { audit, organizerActor } from './audit.mjs';
+import { audit, memberActor, organizerActor } from './audit.mjs';
 import { grantOrganizer, issueOrganizer, listOrganizers, organizerName, reissueOrganizer, retireOrganizer } from './organizers.mjs';
 
 const identifier = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const publicPath = new RegExp(`^/api/public/(vote|notice)/(${identifier})$`);
 const votePath = new RegExp(`^/api/votes/(${identifier})$`);
+// 게스트 신청 (FLOW.md 14): a member's own guests for one event; /<guest>/cancel takes one back.
+const voteGuestPath = new RegExp(`^/api/votes/(${identifier})/guests(?:/(${identifier})/cancel)?$`);
 const rosterPath = new RegExp(`^/api/roster/(${identifier})$`);
 const responsesPath = new RegExp(`^/api/public/vote/(${identifier})/responses$`);
 const memberPath = new RegExp(`^/api/admin/members/(${identifier})(/reset|/delete)?$`);
@@ -47,10 +49,12 @@ const countColumns = table => {
   ];
   return filters.map(([name, where]) => `(SELECT COUNT(*) FROM roster cr
     JOIN votes cv ON cv.event_id = cr.event_id AND cv.member_id = cr.member_id
-    WHERE cr.event_id = ${table}.id AND ${where}) AS ${name}_count`).join(', ');
+    WHERE cr.event_id = ${table}.id AND ${where}) AS ${name}_count`).join(', ')
+    // 게스트 (FLOW.md 14): how many come apart from the members' 정원, every state but 취소; a number, never who.
+    + `, (SELECT COUNT(*) FROM guests cg WHERE cg.event_id = ${table}.id AND cg.status <> 'cancelled') AS guest_count`;
 };
 const readCounts = row => ({ early: row.early_count, late: row.late_count, no: row.no_count, lunch: row.lunch_count,
-  ...(row.capacity != null && { waiting: row.waiting_count }) });
+  ...(row.capacity != null && { waiting: row.waiting_count }), ...(row.guest_count && { guests: row.guest_count }) });
 
 function json(body, status = 200, cookie) {
   const headers = new Headers({
@@ -283,9 +287,27 @@ function birthYearOf(digits) {
   return Number(kstToday().slice(0, 4)) - (2000 + yy) >= 10 ? 2000 + yy : 1900 + yy;
 }
 
+// invitedMember: the member who asked for this guest themselves (게스트 신청, migrations/0020), by their current name; the
+// organisers' free-text invitedBy stays as typed. Read with guestRows so the name comes along.
 function serializeGuest(row) {
   return { id: row.id, name: row.name, level: row.level, invitedBy: row.invited_by, status: row.status, paid: Boolean(row.paid),
-    transferWon: row.transfer_won, receivedShuttles: row.received_shuttles };
+    transferWon: row.transfer_won, receivedShuttles: row.received_shuttles,
+    ...(row.invited_member_id && { invitedMember: { id: row.invited_member_id, name: row.invited_member_name ?? '' } }) };
+}
+const guestRows = `SELECT g.*, im.name AS invited_member_name FROM guests g LEFT JOIN members im ON im.id = g.invited_member_id`;
+
+// 게스트 비용 안내 (migrations/0020, 모임 규칙): won per guest (null: none set, and the members' line is hidden) and how
+// to pay, one short line. Never an account number (PRODUCT.md): the screen says so where it is typed.
+async function readGuestFee(db, club) {
+  const row = await sql(db, 'SELECT guest_fee_won, guest_fee_how FROM clubs WHERE id = ?', club).first();
+  return { won: row?.guest_fee_won ?? null, how: row?.guest_fee_how ?? '' };
+}
+
+async function saveGuestFee(db, club, body) {
+  const won = body.won === null || body.won === '' ? null : number(body.won, '게스트 비용', 1000000);
+  const how = text(body.how ?? '', '내는 방법', 40, true);
+  await sql(db, 'UPDATE clubs SET guest_fee_won = ?, guest_fee_how = ? WHERE id = ?', won, how, club).run();
+  return { guestFee: { won, how } };
 }
 
 function stockBreakdown(row) {
@@ -381,7 +403,8 @@ async function fetchPublic(db, club, kind, id, signedIn) {
 // inactive member's answer counted as it is there, 대기 apart, guests not on it, and 투표 미참여 the active without one.
 async function voteResponses(db, club, id, viewer) {
   const [event, roster] = await db.batch([
-    sql(db, 'SELECT id, deadline FROM events WHERE id = ? AND club_id = ? AND published = 1', id, club),
+    sql(db, `SELECT id, deadline, (SELECT COUNT(*) FROM guests g WHERE g.event_id = events.id AND g.status <> 'cancelled') AS guests
+      FROM events WHERE id = ? AND club_id = ? AND published = 1`, id, club),
     sql(db, `
       SELECT m.name, m.active, m.gender, v.slot, v.lunch, ${waitingPosition('v', 'e')} AS waiting_position
       FROM roster r JOIN members m ON r.member_id = m.id JOIN events e ON e.id = r.event_id
@@ -402,7 +425,9 @@ async function voteResponses(db, club, id, viewer) {
     names: named,
     groups: [...['early', 'late', 'no'].map(slot => group(slot, answered.filter(row => row.slot === slot))),
       ...(waiting.length ? [group('waiting', waiting)] : [])],
-    silent: rows.filter(row => row.active && !row.slot).length
+    silent: rows.filter(row => row.active && !row.slot).length,
+    // 게스트: a number for everyone, names never (사용자 결정 2026-12-09).
+    ...(event.results[0].guests && { guests: event.results[0].guests })
   };
 }
 
@@ -582,7 +607,9 @@ async function memberVote(db, club, method, id, user, body = {}) {
 
   const readVote = sql(db, `SELECT v.slot, v.lunch, ${waitingPosition('v', 'e')} AS waiting_position
     FROM votes v JOIN events e ON e.id = v.event_id WHERE v.event_id = ? AND v.member_id = ?`, id, user.id);
-  if (method === 'GET') return { vote: serializeVote(await readVote.first()) };
+  if (method === 'GET') {
+    return { vote: serializeVote(await readVote.first()), guests: await ownGuests(db, id, user.id), guestFee: await readGuestFee(db, club) };
+  }
   if (method !== 'PUT') methodNotAllowed();
   // slot null is 응답 취소: the answer is removed under the same conditions that let it be saved.
   const { slot, lunch } = validateVote(body, true);
@@ -598,13 +625,76 @@ async function memberVote(db, club, method, id, user, body = {}) {
     ${canAnswer}
     ON CONFLICT (event_id, member_id) DO UPDATE SET slot = excluded.slot, lunch = excluded.lunch
   `, slot, +lunch, id, user.id, club, user.version);
-  const [result, vote, counts] = await db.batch([write, readVote,
-    sql(db, `SELECT capacity, ${countColumns('events')} FROM events WHERE id = ? AND club_id = ?`, id, club)
+  // 게스트 신청 (FLOW.md 14): no longer coming (불참, or the answer taken back) takes back the guests this member asked
+  // for and the organisers have not confirmed yet, in the same write and under the same conditions.
+  const release = slot === 'early' || slot === 'late' ? [] : [sql(db, `
+    UPDATE guests SET status = 'cancelled' WHERE event_id = ? AND invited_member_id = ? AND status = 'pending'
+      AND NOT EXISTS (SELECT 1 FROM votes WHERE event_id = ? AND member_id = ? AND slot <> 'no') AND EXISTS (SELECT 1 ${canAnswer})
+    RETURNING name`, id, user.id, id, user.id, id, user.id, club, user.version)];
+  const [result, vote, counts, released] = await db.batch([write, readVote,
+    sql(db, `SELECT capacity, ${countColumns('events')} FROM events WHERE id = ? AND club_id = ?`, id, club), ...release
   ]);
   // Nothing removed is fine when there was no answer; a remaining answer in this snapshot means voting was closed.
   const blocked = slot === null ? vote.results.length > 0 : !result.meta.changes;
   if (blocked) throw new ApiError(409, '투표가 마감되었거나 회원 정보가 바뀌었어요. 새로고침해 주세요.');
-  return { vote: serializeVote(vote.results[0]), counts: readCounts(counts.results[0]) };
+  return { vote: serializeVote(vote.results[0]), counts: readCounts(counts.results[0]),
+    ...(released?.results.length && { releasedGuests: released.results.map(row => row.name) }) };
+}
+
+// 게스트 신청 (사용자 결정 2026-12-09, FLOW.md 14). A member brings guests to an event they answered 참석 to (선발 or 후발,
+// 대기 included): up to two at a time, each 신청 until the organisers confirm it. Only while the vote takes answers — the
+// same conditions as saving an answer (memberVote canAnswer), and not a cancelled event. They take back only their own
+// guests still at 신청. Organisers keep the 운영 화면's 게스트 (setGuest) at any time.
+const guestLimit = 2;
+const canInvite = `FROM roster r JOIN events e ON r.event_id = e.id JOIN members m ON m.id = r.member_id
+    WHERE r.event_id = ? AND r.member_id = ? AND m.active = 1 AND e.club_id = ? AND m.club_id = e.club_id
+      AND m.credential_version = ? AND e.published = 1 AND e.open = 1 AND e.cancelled_at IS NULL AND e.deadline_at > unixepoch()
+      AND NOT EXISTS (SELECT 1 FROM settlements s WHERE s.event_id = e.id AND s.confirmed = 1)`;
+
+async function ownGuests(db, eventId, memberId) {
+  const { results } = await sql(db, `${guestRows} WHERE g.event_id = ? AND g.invited_member_id = ? AND g.status <> 'cancelled' ORDER BY g.rowid`,
+    eventId, memberId).all();
+  return results.map(row => ({ id: row.id, name: row.name, level: row.level, status: row.status }));
+}
+
+function guestClosed() {
+  throw new ApiError(409, '투표가 마감됐거나 일정이 바뀌어서 게스트를 바꿀 수 없어요. 새로고침해 주세요.');
+}
+
+async function memberGuest(db, club, eventId, guestId, user, body) {
+  // Someone not on this event's roster (another club's event, one not published) finds nothing here.
+  if (!await sql(db, `SELECT 1 FROM events e JOIN roster r ON r.event_id = e.id
+    WHERE e.id = ? AND e.club_id = ? AND e.published = 1 AND r.member_id = ?`, eventId, club, user.id).first()) missing();
+  const params = [eventId, user.id, club, user.version];
+  if (!guestId) {
+    const name = text(typeof body.name === 'string' ? body.name.normalize('NFC') : body.name, '게스트 이름', 20);
+    const level = memberGrade(body.level ?? '');
+    const id = crypto.randomUUID();
+    const added = await sql(db, `
+      INSERT INTO guests (id, event_id, name, level, invited_by, status, paid, invited_member_id)
+      SELECT ?, r.event_id, ?, ?, '', 'pending', 0, r.member_id ${canInvite}
+        AND EXISTS (SELECT 1 FROM votes v WHERE v.event_id = r.event_id AND v.member_id = r.member_id AND v.slot <> 'no')
+        AND (SELECT COUNT(*) FROM guests g WHERE g.event_id = r.event_id AND g.invited_member_id = r.member_id AND g.status <> 'cancelled') < ?
+    `, id, name, level, ...params, guestLimit).run();
+    if (!added.meta.changes) {
+      const open = await sql(db, `SELECT 1 ${canInvite}`, ...params).first();
+      if (!open) guestClosed();
+      const vote = await sql(db, 'SELECT slot FROM votes WHERE event_id = ? AND member_id = ?', eventId, user.id).first();
+      if (!vote || vote.slot === 'no') throw new ApiError(409, '참석으로 투표한 뒤에 게스트를 추가할 수 있어요.');
+      throw new ApiError(409, `게스트는 한 사람당 ${guestLimit}명까지 추가할 수 있어요.`);
+    }
+    return { guest: { id, name, level, status: 'pending' }, guests: await ownGuests(db, eventId, user.id) };
+  }
+  const guest = await sql(db, 'SELECT name, status, invited_member_id FROM guests WHERE id = ? AND event_id = ?', guestId, eventId).first();
+  if (!guest) missing();
+  if (guest.invited_member_id !== user.id) throw new ApiError(403, '내가 추가한 게스트만 뺄 수 있어요.');
+  if (guest.status === 'cancelled') return { guest: { id: guestId, name: guest.name, status: 'cancelled' }, guests: await ownGuests(db, eventId, user.id) };
+  if (guest.status !== 'pending') throw new ApiError(409, '운영진이 확정한 게스트예요. 빼려면 운영진에게 말해 주세요.');
+  const removed = await sql(db, `UPDATE guests SET status = 'cancelled'
+    WHERE id = ? AND event_id = ? AND invited_member_id = ? AND status = 'pending' AND EXISTS (SELECT 1 ${canInvite})`,
+  guestId, eventId, user.id, ...params).run();
+  if (!removed.meta.changes) guestClosed();
+  return { guest: { id: guestId, name: guest.name, status: 'cancelled' }, guests: await ownGuests(db, eventId, user.id) };
 }
 
 async function listAdmin(db, club) {
@@ -626,7 +716,8 @@ async function listAdmin(db, club) {
     members: members.results.map(row => ({ ...serializeMember(row), gender: row.gender, grade: row.grade, birthYear: row.birth_year, affiliation: row.affiliation })),
     events: events.results.map(row => ({ ...serializeEvent(row), settled: Boolean(row.settled), waiting: row.waiting })),
     notices: notices.results.map(serializeNotice),
-    rules: await readRules(db, club)
+    rules: await readRules(db, club),
+    guestFee: await readGuestFee(db, club)
   };
 }
 
@@ -824,7 +915,7 @@ async function eventDetails(db, club, id) {
       LEFT JOIN attendance a ON a.event_id = r.event_id AND a.member_id = r.member_id
       WHERE r.event_id = ? AND e.club_id = ? AND m.club_id = e.club_id ORDER BY m.name, m.id
     `, id, club),
-    sql(db, 'SELECT * FROM guests WHERE event_id = ? ORDER BY rowid', id),
+    sql(db, `${guestRows} WHERE g.event_id = ? ORDER BY g.rowid`, id),
     sql(db, 'SELECT * FROM settlements WHERE event_id = ?', id),
     sql(db, `
       SELECT s.*, earlier.date, earlier.time FROM events current
@@ -846,6 +937,7 @@ async function eventDetails(db, club, id) {
       ...(row.waiting_position != null && { waitingPosition: row.waiting_position })
     })),
     guests: guests.results.map(serializeGuest),
+    guestFee: await readGuestFee(db, club),
     settlement: serializeSettlement(settlement.results[0])
   };
 }
@@ -934,7 +1026,7 @@ async function setGuest(db, club, eventId, body) {
       WHERE NOT EXISTS (SELECT 1 FROM settlements WHERE event_id=? AND confirmed=1)
     `, id, eventId, ...params, eventId);
   if (!(await statement.run()).meta.changes) lockedSettlement();
-  return { guest: serializeGuest(await sql(db, 'SELECT * FROM guests WHERE id = ?', id).first()) };
+  return { guest: serializeGuest(await sql(db, `${guestRows} WHERE g.id = ?`, id).first()) };
 }
 
 async function setSettlement(db, club, id, body) {
@@ -1295,6 +1387,16 @@ async function routeAdmin(db, env, url, method, body, user) {
     }
     methodNotAllowed();
   }
+  if (path === '/api/admin/guest-fee') {
+    if (method === 'GET') return json({ guestFee: await readGuestFee(db, club) });
+    if (method === 'PUT') {
+      const result = await saveGuestFee(db, club, body);
+      const { won, how } = result.guestFee;
+      await record('guest-fee.update', club, () => `${won == null ? '게스트 비용 없음' : `게스트 비용 1인 ${won.toLocaleString('ko-KR')}원`}${how ? ` · ${how}` : ''}`);
+      return json(result);
+    }
+    methodNotAllowed();
+  }
   if (path === '/api/admin/progress') {
     if (method === 'GET') {
       const { year, half } = parsePeriod(url.searchParams.get('year'), url.searchParams.get('half'));
@@ -1444,7 +1546,28 @@ async function route(request, env) {
     return routeAdmin(env.DB, env, url, method, body, user);
   }
   const vote = votePath.exec(path);
-  if (vote) return json(await memberVote(env.DB, env.CLUB_SCOPE, method, vote[1], requireUser(user), body));
+  if (vote) {
+    const voter = requireUser(user);
+    const result = await memberVote(env.DB, env.CLUB_SCOPE, method, vote[1], voter, body);
+    if (result.releasedGuests) {
+      await audit(env.DB, env.CLUB_SCOPE, memberActor(voter), 'guest.withdraw', vote[1], async () => `${await eventLabel(env.DB, env.CLUB_SCOPE, vote[1])} · ${
+        result.releasedGuests.join(', ')} · ${voter.name}님이 ${body.slot === 'no' ? '불참으로 바꿔' : '응답을 취소해'} 함께 취소`);
+    }
+    const { releasedGuests: _released, ...answer } = result;
+    return json(answer);
+  }
+  // 게스트 신청 (FLOW.md 14): the member's own guests, written to the 변경 기록 under their name.
+  const guestRequest = voteGuestPath.exec(path);
+  if (guestRequest) {
+    if (method !== 'POST') methodNotAllowed();
+    const voter = requireUser(user);
+    const [, eventId, guestId] = guestRequest;
+    const result = await memberGuest(env.DB, env.CLUB_SCOPE, eventId, guestId ?? null, voter, body);
+    await audit(env.DB, env.CLUB_SCOPE, memberActor(voter), guestId ? 'guest.withdraw' : 'guest.request', result.guest.id,
+      async () => `${await eventLabel(env.DB, env.CLUB_SCOPE, eventId)} · ${result.guest.name}${result.guest.level ? ` (${result.guest.level}급)` : ''} · ${
+        voter.name}님이 ${guestId ? '뺌' : '신청'}`);
+    return json(result, guestId ? 200 : 201);
+  }
   // 회원 명단 and one person's 출석 현황: signed-in members of this club (organisers too), read only.
   const person = rosterPath.exec(path);
   if (path === '/api/roster' || person) {

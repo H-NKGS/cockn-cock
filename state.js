@@ -27,6 +27,10 @@
   const demoGenders = ['female', 'male', 'other', '', 'female', 'male', 'female', 'female', 'female', 'male', 'female', 'male', 'female',
     'male', 'male', 'male', 'female', 'male', 'female', 'male', 'female', 'male', 'male', '', 'female'];
   const demoGuests = ['나도겸', '오세린'];
+  // 게스트 신청 (FLOW.md 14): 표은솔 (나, m5) brings one guest to the open 일요 정기 운동, waiting for the organisers (신청).
+  const invitedGuest = {id: 'g-invite', name: '편수아', level: 'B', invitedMember: 'm5', status: 'pending', arrived: false, paid: false};
+  // 게스트 비용 안내 (모임 규칙 in the live club): made-up, as a club would set it.
+  const guestFee = {won: 5000, how: '당일 현장에서 운영진에게'};
 
   function seed() {
     // Fictional people and events for the design preview.
@@ -95,6 +99,7 @@
       roster.slice(0, 20).map((id, index) => [id, index < 10 ? 'early' : index < 16 ? 'late' : 'no'])
     );
     featured.lunch = Object.fromEntries(roster.slice(3, 8).map(id => [id, true]));
+    featured.guests = [{...invitedGuest}];
 
     const pastMeetings = [
       ['e-nov21', '2026-11-22', 17, 7],
@@ -151,6 +156,8 @@
       members,
       events: [featured, flash, yearEnd, practice, ...pastEvents],
       flowDemo: true,
+      guestDemo: true,
+      guestFee: {...guestFee},
       notices: [
         {
           id: 'n-schedule',
@@ -234,6 +241,13 @@
         const number = /^예시 게스트 (\d\d)$/.exec(guest.name)?.[1];
         if (number && demoGuests[number - 1]) guest.name = demoGuests[number - 1];
       }
+    }
+    // 게스트 신청 (FLOW.md 14): a saved demo gets the 게스트 비용 and 표은솔's guest once; what the visitor changed stays.
+    state.guestFee ??= {...guestFee};
+    if (!state.guestDemo) {
+      const open = state.events.find(event => event.id === 'e-nov28');
+      if (open && !open.guests.some(guest => guest.id === invitedGuest.id)) open.guests.push({...invitedGuest});
+      state.guestDemo = true;
     }
     // 상단 고정 by time (FLOW.md): a notice pinned with the old check box keeps its place.
     state.notices = state.notices.map(({pinned, ...notice}) => ({pinnedAt: pinned ? 1 : null, ...notice}));

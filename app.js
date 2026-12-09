@@ -383,6 +383,10 @@
   function onlyUnmarked() { return Boolean(ui.onlyUnmarked); }
   function othersOpen() { return Boolean(ui.othersOpen); }
   function justChecked() { return ui.justChecked; }
+  // 불참 or 응답 취소 takes back the guests this member asked for that are still 신청 (the live memberVote).
+  function releaseGuests(event, member) {
+    for (const guest of event.guests ?? []) if (guest.invitedMember === member && guest.status === 'pending') guest.status = 'cancelled';
+  }
   function pollIsOpen(event) {
     return event.pollOpen && !event.finalized && !event.cancelled && !deadlinePassed(event);
   }
@@ -609,6 +613,27 @@
     const event = state.events.find(item => item.id === id);
     const openTypes = ['event','notice','repeat','vote','attendance','guest','share','actions','roster','status'];
     if (action === 'open-member') return routeTo(`members/${id || 'new'}`);
+    // 게스트 신청 (the live add-guest, remove-guest): + 게스트 추가 unfolds the add row; × takes back one's own 신청.
+    if (action === 'add-guest') {
+      const row = app.querySelector(`#${CSS.escape(control.getAttribute('aria-controls'))}`);
+      if (!row) return;
+      row.hidden = false;
+      control.setAttribute('aria-expanded', 'true');
+      control.hidden = true;
+      return row.querySelector('input[name="name"]')?.focus();
+    }
+    if (action === 'remove-guest') {
+      const owner = state.events.find(item => item.guests.some(guest => guest.id === id));
+      const guest = owner?.guests.find(item => item.id === id);
+      const own = owner && ui.publicReceipts[owner.id];
+      if (!guest || !own || guest.invitedMember !== own.member) return showToast('내가 추가한 게스트만 뺄 수 있어요.');
+      if (!pollIsOpen(owner)) return showToast('투표가 마감됐거나 일정이 바뀌어서 게스트를 바꿀 수 없어요.');
+      if (guest.status !== 'pending') return showToast('운영진이 확정한 게스트예요. 빼려면 운영진에게 말해 주세요.');
+      guest.status = 'cancelled';
+      persist(`${guest.name} 님을 게스트에서 뺐어요.`);
+      renderPage();
+      return (app.querySelector('.vote-guest-open') ?? app.querySelector('.vote-guest-remove') ?? app.querySelector('.vote-guests h3'))?.focus({preventScroll:true});
+    }
     if (action === 'edit-member-form') {
       ui.memberEditFrom = id;
       return routeTo(`members/${id}/edit`);
@@ -835,6 +860,7 @@
       // 응답 취소 on the member vote screen, as the live one (worker/public/app.mjs cancel-vote).
       const {member: own} = ui.publicReceipts[id];
       saveResponse(event, own, null);
+      releaseGuests(event, own);
       delete event.lunch[own];
       delete ui.publicReceipts[id];
       persist('응답을 취소했어요.');
@@ -1018,6 +1044,8 @@
         const guest = saved ?? {id:idFor('guest')};
         Object.assign(guest, {name:value('guestName'), arrived:event.date <= today && formData.has('arrived'), paid:formData.has('paid'),
           transferWon:amount('transferWon'), receivedShuttles:amount('receivedShuttles')});
+        // A member's 신청 (게스트 신청) stays one until the organisers confirm it or it arrives.
+        if (guest.status === 'pending' && (formData.has('confirm') || guest.arrived)) guest.status = 'confirmed';
         if (!saved) event.guests.push(guest);
         message = saved ? '게스트를 저장했어요.' : '게스트를 추가했어요.';
       } else {
@@ -1048,6 +1076,22 @@
       if (recognition) event.recognized[member] = recognition;
       else delete event.recognized[member];
       message = '출석 기록을 저장했어요.';
+    } else if (type === 'vote-guest') {
+      // 게스트 신청 (the live memberGuest): the visitor's own answer is 참석 and the vote is open; two at a time.
+      const event = state.events.find(item => item.id === id);
+      const own = ui.publicReceipts[id];
+      if (!event || !pollIsOpen(event) || !own) return showToast('투표가 마감됐거나 일정이 바뀌어서 게스트를 바꿀 수 없어요.');
+      if (!event.votes[own.member] || event.votes[own.member] === 'no') return showToast('참석으로 투표한 뒤에 게스트를 추가할 수 있어요.');
+      const name = value('name');
+      if (!name || name.length > 20) return fieldError(form, 'name', '게스트 이름을 1~20자로 입력해 주세요.');
+      if (!['', 'S', 'A', 'B', 'C', 'D', 'E', 'F'].includes(value('level'))) return fieldError(form, 'level', '급수를 확인해 주세요.');
+      const mine = event.guests.filter(guest => guest.invitedMember === own.member && guest.status !== 'cancelled');
+      if (mine.length >= window.clubMemberLabel.guestLimit) return showToast(`게스트는 한 사람당 ${window.clubMemberLabel.guestLimit}명까지 추가할 수 있어요.`);
+      event.guests.push({id:idFor('guest'), name, level:value('level'), invitedMember:own.member, status:'pending', arrived:false, paid:false});
+      persist(`${name} 님을 게스트로 신청했어요.`);
+      renderPage();
+      (app.querySelector('.vote-guest-open') ?? app.querySelector('.vote-guest-remove'))?.focus({preventScroll:true});
+      return;
     } else if (type === 'vote' || type === 'public-vote') {
       const event = state.events.find(item => item.id === id);
       const member = value('member');
@@ -1062,6 +1106,7 @@
       }
       const lunch = formData.has('lunch');
       saveResponse(event, member, vote);
+      if (vote === 'no') releaseGuests(event, member);
       event.lunch[member] = lunch;
       if (type === 'public-vote') ui.publicReceipts[id] = {member,vote,lunch};
       // Answered on the 홈's first card: the card stays with its result until the page changes (the live homeVote).

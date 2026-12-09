@@ -702,6 +702,30 @@
    deadline as a plain grey line outside the boxes, right-aligned "마감기한: …" (사용자 결정 2026-12-09). */
 .vote-status-deadline { margin: 0; padding: 0 var(--space-16); color: var(--muted); font-size: var(--t3); text-align: right; }
 .vote-cancel { justify-self: center; min-height: var(--touch-target); padding: 0 var(--space-12); border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t3); text-decoration: underline; cursor: pointer; }
+/* 게스트 신청 (사용자 결정 2026-12-09, DESIGN.md 5 게스트 구역): under 점심, once one's answer is 참석. The title 16px 600
+   with its number grey and a small 보조 버튼 "+ 게스트 추가" at the right; each guest a grey row (--gray-100, 44px) with the
+   이름, the 급수 grey and × at the right (44px square); the add row is 입력칸 A안 (.public-field: white, --field-edge,
+   44px, 16px) — 이름, 급수 and 추가 on one line; then the cost in a grey box, no edge. */
+.vote-guests { display: grid; gap: var(--space-12); min-width: 0; }
+.vote-guests-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: var(--touch-target); }
+.vote-guests-head h3 { margin: 0; color: var(--ink); font-size: var(--t3); font-weight: 600; line-height: 1.5; }
+.vote-guests-count { color: var(--muted); }
+.vote-guest-open { flex: none; min-height: var(--touch-target); padding: 0 var(--space-12); font-size: var(--t3); }
+.vote-guest-list { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
+.vote-guest { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: var(--touch-target); padding-left: var(--space-12); border-radius: var(--control-radius); background: var(--gray-100); }
+.vote-guest-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-8); min-width: 0; overflow-wrap: anywhere; }
+.vote-guest-name b { font-weight: 400; }
+.vote-guest-name small, .vote-guest-state { color: var(--muted); font-size: var(--t3); }
+.vote-guest-state { padding-right: var(--space-12); }
+.vote-guest-remove { display: grid; place-items: center; flex: none; width: var(--touch-target); height: var(--touch-target); padding: 0; border: 0; border-radius: var(--control-radius); background: none; color: var(--muted); font: inherit; font-size: var(--t1); cursor: pointer; }
+@media (hover: hover) { .vote-guest-remove:hover { background: var(--gray-200); color: var(--ink); } }
+.vote-guest-remove:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.vote-guest-add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 6.5rem) auto; align-items: end; gap: var(--space-8); }
+.vote-guest-add[hidden], .vote-guest-open[hidden] { display: none; }
+.vote-guest-submit { min-height: var(--touch-target); padding: 0 var(--space-12); font-size: var(--t3); }
+.vote-guest-fee { display: grid; gap: var(--space-2); padding: var(--space-12); border-radius: var(--control-radius); background: var(--gray-100); color: var(--muted); font-size: var(--t3); line-height: 1.5; }
+.vote-guest-fee p { margin: 0; }
+.vote-guest-fee strong { color: var(--ink); font-weight: 600; }
 /* An organiser who came by the 카톡 vote link (views.mjs memberVoteScreen staff): one quiet link under the card. */
 .vote-staff { margin: var(--space-16) 0 0; text-align: center; }
 .vote-staff a { display: inline-flex; align-items: center; min-height: var(--touch-target); color: var(--muted); font-size: var(--t3); text-decoration: underline; text-underline-offset: 3px; }
