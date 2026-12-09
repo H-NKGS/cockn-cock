@@ -303,7 +303,7 @@ button.name-chip { cursor: pointer; }
    runs the full width. */
 .settle-box > .vote-box { margin-top: 0; }
 #attendance > #att-summary { margin: 0 0 var(--space-8); }
-.event-detail .stage-title { color: var(--ink); font-size: var(--t3); font-weight: 600; }
+.event-detail :is(.stage-title, .att-others > summary) { color: var(--ink); font-size: var(--t3); font-weight: 600; }
 .event-detail .stage-title-meta { color: var(--muted); font-weight: 400; }
 .event-detail :is(.btn-primary, .att-actions .btn) { min-height: 48px; }
 .settle-box :is(.form-actions, .form-field-full) > .btn-primary { width: 100%; }

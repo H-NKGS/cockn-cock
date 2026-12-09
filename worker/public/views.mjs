@@ -956,15 +956,15 @@ function stageMeter(part, whole, label) {
   return `<svg class="now-meter" viewBox="0 0 ${Math.max(whole, part, 1)} 1" preserveAspectRatio="none" role="img" aria-label="${esc(label)}"><rect width="${part}" height="1"/></svg>`;
 }
 
-// 출석 체크's numbers at the top, the 참석 투표 box's shape: who is here of those expected (members who said they come,
-// guests not cancelled), then 미확인 and the guests come, and the bar. Redrawn after each tap (app.mjs refreshAttendanceRow).
+// 출석 체크's numbers at the top, the 참석 투표 box's shape, counted as the bar at the bottom (attendanceCount): members
+// here of the members to check (출석 + 미확인), then 미확인 and the guests apart, and the bar. Redrawn after each tap
+// (app.mjs refreshAttendanceRow).
 export function attendanceSummary(roster, guests, counts = countEvent(roster, guests)) {
-  const coming = roster.filter(row => !row.waitingPosition && (row.slot === 'early' || row.slot === 'late')).length;
   const invited = guests.filter(guest => guest.status !== 'cancelled').length;
-  const present = counts.members + counts.guests;
-  return `<p class="vote-total">출석 ${present} / ${coming + invited}명</p>
+  const toCheck = counts.members + counts.unmarked;
+  return `<p class="vote-total">출석 ${counts.members} / ${toCheck}명</p>
     <p class="muted">미확인 ${counts.unmarked} · 게스트 도착 ${counts.guests} / ${invited}</p>
-    ${stageMeter(present, coming + invited, `출석 ${present}/${coming + invited}명`)}`;
+    ${stageMeter(counts.members, toCheck, `출석 ${counts.members}/${toCheck}명`)}`;
 }
 
 export function countEvent(roster, guests) {

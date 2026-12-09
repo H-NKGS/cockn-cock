@@ -208,10 +208,11 @@
           : actionAllowed
             ? (report.pending ? action('미확인 모두 결석', 'mark-pending-absent', event.id) : '') + action('출석·게스트 확정', 'finalize', event.id, {tone: 'primary', extra: report.pending ? 'disabled' : ''})
             : '';
-        // 일정 단계 화면 공통 뼈대 (the live attendanceSummary): who is here of those expected at the top, as 참석 투표.
-        const expected = going.length + event.guests.length;
+        // 일정 단계 화면 공통 뼈대 (the live attendanceSummary): members here of the members to check, as the bar at the
+        // bottom (출석 + 미확인); the guests apart in the details.
+        const expected = report.present + report.pending;
         const arrived = event.guests.filter(guest => guest.arrived).length;
-        const here = report.present + arrived;
+        const here = report.present;
         const summary = `<section class="vote-box" id="att-summary" aria-label="출석 현황"><p class="vote-total">출석 ${here} / ${expected}명</p>
             <p class="muted">미확인 ${report.pending} · 게스트 도착 ${arrived} / ${event.guests.length}</p>
             <svg class="now-meter" viewBox="0 0 ${Math.max(expected, here, 1)} 1" preserveAspectRatio="none" role="img" aria-label="출석 ${here}/${expected}명"><rect width="${here}" height="1"/></svg></section>`;
@@ -295,7 +296,7 @@
       // 시안: the same words as its row in the list (a past event says 마무리 전 · n일 지남, not 공개 중 · 투표 마감), black
       // when it is due.
       // 공개 안내 is what members read with the vote: last on 참석 투표 only, not above every tab.
-      const notes = event.notes ? `<section class="event-notes-box"><header class="list-tools"><h2>공개 안내</h2></header><p class="event-notes">${e(event.notes)}</p></section>` : '';
+      const notes = event.notes ? `<section class="event-notes-box"><header class="list-tools"><h2 class="stage-title">공개 안내</h2></header><p class="event-notes">${e(event.notes)}</p></section>` : '';
       return `<header class="event-head"><h1>${pinMark(event)}${e(event.title)}</h1>${tools}
           <div class="event-facts"><p>${e(kindPrefix(event))}${e(dateLabel(event.date))} ${eventTime(event)} · ${e(event.place)}</p><p>${stageLine(event)}</p></div></header>${cancelled}`
         + nav
