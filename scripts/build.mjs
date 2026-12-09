@@ -37,7 +37,7 @@ const entries = [
     kind: 'vote',
     item: event,
     category: '참석 투표',
-    publicFields: ['id', 'title', 'date', 'time', 'endTime', 'place', 'deadline', 'deadlineTime', 'earlyTime', 'lateTime', 'notes', 'pollOpen', 'finalized'],
+    publicFields: ['id', 'title', 'date', 'time', 'endTime', 'place', 'deadline', 'deadlineTime', 'voteEnabled', 'voteOptions', 'notes', 'pollOpen', 'finalized'],
     description: `${dateLabel(event.date)} ${event.time}–${event.endTime} · ${event.place}`,
     body: event.notes,
     cta: '투표 화면 체험하기',
