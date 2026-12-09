@@ -610,7 +610,11 @@ textarea { min-height: 100px; resize: vertical; }
 /* 확인 창 (사용자 결정 2026-12-09: the 로그인 창 B안 shape): × alone at the top right, the title for readers only; centred,
    the big question (.dialog-hero-title), its grey 16px explanation, a 보조 글 note, then the one full-width button. The
    login window has the same head. */
-.dialog:is(.club-login-dialog, :has(.confirm)) .dialog-head { justify-content: flex-end; }
+/* 로그인 창·확인 창 (#171 승인 시안, 환씨 승인 2026-12-09): × only in a tight head, the body right under it. */
+.dialog:is(.club-login-dialog, :has(.confirm)) .dialog-head { justify-content: flex-end; padding: var(--space-8) var(--space-8) 0; }
+.dialog:is(.club-login-dialog, :has(.confirm)) .dialog-body { padding-top: 0; }
+/* Centred paragraphs keep a lone word off the last line. */
+.confirm > p, .club-login-dialog .dialog-body :is(p, .dialog-hero-title, .login-lead) { text-wrap: balance; }
 .dialog:is(.club-login-dialog, :has(.confirm)) .dialog-head h2 { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; position: absolute; white-space: nowrap; }
 .confirm { display: grid; gap: var(--space-8); text-align: center; }
 .confirm-text { color: var(--muted); font-size: var(--t3); word-break: keep-all; }

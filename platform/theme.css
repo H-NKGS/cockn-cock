@@ -56,8 +56,9 @@
   --surface: var(--white);
   --ink: var(--black);
   --muted: var(--gray-600);
-  /* 보조 글 (--t4) only: 4.7:1 on white. An underlined 보조 글자 버튼 has a --gray-300 1px line 4px below. */
-  --subtle: var(--gray-500);
+  /* 보조 글 (--t4) only (환씨 승인 2026-12-09, 적대적 검증): #666, 5.74:1 on white, 5.27:1 on --paper and --gray-100.
+     An underlined 보조 글자 버튼 has a --gray-300 1px line 4px below. */
+  --subtle: var(--muted-soft);
   --court: var(--black);
   --court-deep: var(--gray-800);
   --action: var(--black);

@@ -58,7 +58,8 @@ test('every font weight is 400 or 600', async () => {
   assert.deepEqual(stray, [], `off the two weights:\n${stray.join('\n')}`);
 });
 
-// 보조 글 (사용자 결정 2026-12-09): a rule that sets --t4 is 400 in --subtle if it says either.
+// 보조 글 (사용자 결정 2026-12-09): a rule that sets --t4 writes color: var(--subtle) itself (never inherited, 환씨 승인
+// 2026-12-09) and, if it states a weight, 400.
 test('--t4 is only 보조 글: 400 and --subtle', async () => {
   const stray = [];
   for (const file of files) {
@@ -68,7 +69,7 @@ test('--t4 is only 보조 글: 400 and --subtle', async () => {
       const selector = rule[1].trim().replace(/\s+/g, ' ');
       const weight = /(?<![-\w])font-weight\s*:\s*([^;}]+)/.exec(rule[2])?.[1].trim();
       const color = /(?<![-\w])color\s*:\s*([^;}]+)/.exec(rule[2])?.[1].trim();
-      if ((weight && weight !== '400') || (color && color !== 'var(--subtle)')) stray.push(`${file}: ${selector.slice(-60)} (${weight ?? ''} ${color ?? ''})`);
+      if ((weight && weight !== '400') || color !== 'var(--subtle)') stray.push(`${file}: ${selector.slice(-60)} (${weight ?? ''} ${color ?? ''})`);
     }
   }
   assert.deepEqual(stray, [], `--t4 outside 보조 글:\n${stray.join('\n')}`);

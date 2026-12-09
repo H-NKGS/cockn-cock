@@ -1105,7 +1105,7 @@ async function doAction(action, itemId, tab, roster = '') {
       }
       const pinned = list.filter(entry => entry.pinnedAt && !entry.settled).sort((a, b) => a.pinnedAt - b.pinnedAt);
       if (pinned.length >= 3) {
-        openDialog('상단 고정', confirmBody('바꿔서 고정할까요?', `상단 고정은 ${notice ? '공지' : '일정'} 3개까지예요. 가장 오래 고정한 "${esc(pinned[0].title)}"의 고정을 풀고 이 ${notice ? '공지를' : '일정을'} 고정해요.`, '',
+        openDialog('상단 고정', confirmBody('바꿔서 고정할까요?', `"${esc(pinned[0].title)}"의 고정이 풀려요. 상단 고정은 3개까지예요.`, '',
           button('바꿔서 고정하기', notice ? 'confirm-pin-notice' : 'confirm-pin-event', { id: itemId, css: 'primary' })));
         break;
       }
@@ -1116,8 +1116,8 @@ async function doAction(action, itemId, tab, roster = '') {
     case 'cancel-event': {
       const event = state.detail?.event;
       if (!event || event.id !== itemId) return showSaved('일정이 바뀌어 새로 불러왔어요.');
-      openDialog('일정 취소', confirmBody(`"${esc(event.title)}" 일정을 취소할까요?`,
-        `투표가 닫혀요. ${event.published ? '회원은 기존 링크에서 취소 상태를 볼 수 있어요. ' : ''}받은 응답은 지우지 않고, 취소 풀기로 되돌릴 수 있어요.`,
+      openDialog('일정 취소', confirmBody('일정을 취소할까요?',
+        `"${esc(event.title)}" 투표가 닫혀요. 받은 응답은 남고, 취소 풀기로 되돌릴 수 있어요.`,
         '취소 사유는 일정 수정의 공개 안내에 적으면 회원에게 보여요.', button('일정 취소하기', 'confirm-cancel-event', { id: itemId, css: 'primary' })));
       break;
     }
@@ -1270,8 +1270,8 @@ async function doAction(action, itemId, tab, roster = '') {
     case 'delete-member': {
       const member = state.memberDetail;
       if (!member || member.id !== itemId) return showSaved('회원 명단이 바뀌어 새로 불러왔어요.');
-      openDialog('회원 삭제', confirmBody(`${esc(member.name)}님을 삭제할까요?`, '투표·출석·줄서기 인정 기록이 모두 지워지고 되돌릴 수 없어요.',
-        '기록을 남기려면 활동 중지로 두세요.', button('삭제', 'confirm-delete-member', { id: itemId, css: 'primary' })));
+      openDialog('회원 삭제', confirmBody(`${esc(member.name)}님을 삭제할까요?`, '투표·출석·줄서기 인정 기록이 모두 지워지고 되돌릴 수 없어요. 기록을 남기려면 활동 중지로 두세요.',
+        '', button('삭제', 'confirm-delete-member', { id: itemId, css: 'primary' })));
       break;
     }
     case 'confirm-delete-member': {
