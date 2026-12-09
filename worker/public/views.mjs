@@ -1593,7 +1593,7 @@ export function rulesScreen(rules, guestFee = { won: null, how: '' }) {
     <fieldset class="rule-choices"><legend>세는 일정 종류</legend>${eventKinds.join('')}</fieldset>
     <fieldset class="rule-choices"><legend>콕 수령</legend>${rewards.join('')}</fieldset>
 `;
-  const fee = `<div class="form-grid">${field('게스트 비용 (원, 선택)', 'won', guestFee.won ?? '', { wide: true, attrs: 'inputmode="numeric" pattern="[0-9]*" maxlength="7" min="0" max="1000000" autocomplete="off"', help: '비우면 회원 화면에 비용 줄이 보이지 않아요.' })}
+  const fee = `<div class="form-grid">${field('게스트 비용 (원, 선택)', 'won', guestFee.won ?? '', { wide: true, attrs: 'inputmode="numeric" pattern="[0-9]*" maxlength="7" min="0" max="1000000" step="100" data-unit="원" autocomplete="off"', help: '비우면 회원 화면에 비용 줄이 보이지 않아요.' })}
       ${field('내는 방법 (선택)', 'how', guestFee.how ?? '', { wide: true, attrs: 'maxlength="40" autocomplete="off" placeholder="당일 현장에서 운영진에게"', rule: '계좌번호는 적지 마세요.' })}</div>`;
   return `<div class="plain-page">${pageHead('모임 규칙')}
     ${form('rules', body, '규칙 저장', '', 'rules-form')}

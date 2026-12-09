@@ -332,3 +332,13 @@ html:has(.club-login-dialog[data-morph="pill"]) .locked-pill { visibility: hidde
 }
 @keyframes sheet-words-out { to { opacity: 0; } }
 @keyframes sheet-words-in { from { opacity: 0; } }
+
+/* 뒤로 leaving (app.mjs leaveBack, 환씨 실기기 점검 2026-12-09): 일정 상세 → 목록, the header's 뒤로 fades as the content
+   arrives instead of vanishing at once; it keeps its place (the static position in .topbar-sub) and takes no press. */
+.topbar-sub { position: relative; }
+.member-back.is-leaving { position: absolute; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .member-back.is-leaving { animation: back-leave var(--dur-arrive) var(--ease-settle) forwards; }
+}
+@media (prefers-reduced-motion: reduce) { .member-back.is-leaving { display: none; } }
+@keyframes back-leave { to { opacity: 0; } }

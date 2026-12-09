@@ -457,7 +457,9 @@ function render({ voteSaved = false, motion = '', arrive = '' } = {}) {
   const search = main.querySelector('input[data-filter]');
   renderAccount();
   main.classList.remove('narrow');
+  const back = main.querySelector('.topbar-sub > .member-back');
   main.innerHTML = adminShell(state.section, sectionScreen(voteSaved), club, state.user, Boolean(state.selectedEvent));
+  leaveBack(back);
   if (arrive) main.querySelector('.admin-content').dataset.arrive = arrive;
   const bar = main.querySelector('.tab-bar');
   if (bar?.dataset.current && lastTab && lastTab !== bar.dataset.current) {
@@ -475,6 +477,21 @@ function render({ voteSaved = false, motion = '', arrive = '' } = {}) {
   const sameFilter = newSearch && search?.dataset.filter === newSearch.dataset.filter;
   if (sameFilter) newSearch.value = search.value;
   if (sameFilter || newSearch?.dataset.filter === 'progress') applyFilter(newSearch);
+}
+
+// 뒤로 leaving (환씨 실기기 점검 2026-12-09): 일정 상세 → 목록 redraws the header line, so the old 뒤로 comes back for
+// one fade as the content arrives (--dur-arrive, live.css .is-leaving), unclickable and unread. With reduced motion, or
+// when the new screen has its own 뒤로, it is simply gone.
+function leaveBack(back) {
+  const line = main.querySelector('.topbar-sub');
+  if (!back || !line || line.querySelector(':scope > .member-back') || reducedMotion.matches) return;
+  back.classList.add('is-leaving');
+  back.setAttribute('aria-hidden', 'true');
+  back.inert = true;
+  line.prepend(back);
+  const gone = () => back.remove();
+  back.addEventListener('animationend', gone, { once: true });
+  setTimeout(gone, 600);
 }
 
 function clearProtectedView() {

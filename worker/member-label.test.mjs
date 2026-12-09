@@ -64,9 +64,12 @@ test('a number field keeps only digits', async () => {
   assert.equal(numberRangeProblem('', '0', '10'), '');
   assert.equal(numberRangeProblem('11', '0', '10'), '0부터 10까지 입력해 주세요.');
   assert.equal(numberRangeProblem('0', '1', null), '1 이상으로 입력해 주세요.');
+  // 게스트 비용: 100원 단위.
+  assert.equal(numberRangeProblem('5050', '0', '1000000', '100', '원'), '100원 단위로 입력해 주세요.');
+  assert.equal(numberRangeProblem('5000', '0', '1000000', '100', '원'), '');
   // The field itself, as app.mjs and app.js run it on input.
   const field = (inputMode, type = 'text') => ({ inputMode, type, value: 'ㄱ가a1-2.3e', selectionStart: 10, min: '0', max: '10000000', validity: '',
-    hasAttribute(name) { return name === 'min' || name === 'max'; }, getAttribute(name) { return this[name]; },
+    hasAttribute(name) { return name === 'min' || name === 'max'; }, dataset: {}, getAttribute(name) { return this[name]; },
     setSelectionRange(start) { this.selectionStart = start; }, setCustomValidity(text) { this.validity = text; } });
   const settle = field('numeric');
   assert.equal(cleanNumberField(settle), true);
