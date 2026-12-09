@@ -210,6 +210,16 @@ p { line-height: 1.58; }
 .vote-total { font-size: var(--t2); font-weight: 600; font-variant-numeric: tabular-nums; }
 .vote-box .muted { font-size: var(--t3); }
 .vote-roster { margin-top: var(--space-16); }
+/* 응답 명단 (사용자 결정 2026-12-09): one quiet line of text buttons ("미응답 n명 ›", "대기 n명 ›", "응답한 n명 ›") in the
+   look of a fold's summary; each opens its names in a dialog, so the same-looking buttons all do the same thing. */
+.vote-roster { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-16); }
+.roster-open { display: inline-flex; align-items: center; gap: var(--space-4); min-height: var(--touch-target); padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t3); font-weight: 600; cursor: pointer; }
+.roster-empty { display: flex; align-items: center; min-height: var(--touch-target); margin: 0; font-size: var(--t3); }
+@media (hover: hover) { .roster-open:hover { color: var(--ink); } }
+/* In the dialog the names wrap on its white face: no sheet of their own (no card in a card). */
+.roster-names .name-chips { padding: 0; border-radius: 0; background: none; }
+.roster-names .name-group { margin: var(--space-8) 0 0; color: var(--muted); font-size: var(--t3); font-weight: 400; }
+.roster-names .name-group:first-child { margin-top: 0; }
 /* 내 응답: one line that unfolds the members' own vote form (share.css .public-form). */
 .event-page .my-vote { margin-top: var(--space-12); }
 .my-vote summary { justify-content: space-between; color: var(--ink); }
@@ -250,9 +260,8 @@ button.name-chip { cursor: pointer; }
 .att-mark { display: flex; align-items: center; justify-content: center; gap: var(--space-8); min-width: 0; min-height: 48px; padding: var(--space-8); border: 0; border-radius: var(--control-radius); background: var(--gray-100); color: var(--ink); font-size: var(--t3); font-weight: 600; white-space: nowrap; transition: background-color var(--dur-quick); }
 .att-mark[aria-pressed="true"] { background: color-mix(in srgb, var(--lime) 40%, var(--white)); }
 .att-mark:disabled { cursor: default; }
-.att-check { position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 28px; border: 1px solid var(--field-line); border-radius: 50%; background: var(--surface); overflow: hidden; transition: border-color var(--dur-quick) linear; }
+.att-check { position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--white); overflow: hidden; }
 .att-mark .att-check { width: 24px; height: 24px; }
-.att-mark[aria-pressed="true"] .att-check { border-color: var(--lime); }
 .att-foot { position: sticky; z-index: 2; bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: 52px; margin-top: var(--space-12); padding: var(--space-4) var(--space-8) var(--space-4) var(--space-16); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-variant-numeric: tabular-nums; }
 .att-foot .btn[aria-pressed="true"] { background: var(--accent-soft); }
 @media (hover: hover) { .att-mark:not(:disabled, [aria-pressed="true"]):hover { background: var(--gray-200); } }
@@ -527,11 +536,12 @@ input[type=checkbox]:checked::before, [aria-pressed="true"] > .att-check::before
 input[type=checkbox]:checked::after, [aria-pressed="true"] > .att-check::after { opacity: 1; clip-path: inset(0); transition: opacity 0s, clip-path var(--dur-quick) ease-out calc(var(--dur-quick) * .75); }
 .att-check::after { width: 15px; height: 15px; }
 /* 테두리 줄이기 (사용자 결정 2026-12-09): off is one thin grey line; on fills lime from the bottom with a dark grey check
-   (no black edge, no black fill). The 출석 체크 buttons' .att-check is the same since 2026-12-09 (3단계). */
-input[type=checkbox] { border-width: 1px; }
+   (no black edge, no black fill). The 출석 체크 buttons' .att-check is the same since 2026-12-09 (3단계).
+   안 고른 동그라미 (사용자 결정 2026-12-09): no ring either — a pale grey disc on white; the 출석 and vote rows' marks, on a
+   grey face, are white discs. Same size; the focus outline (:focus-visible) stays. */
+input[type=checkbox] { border: 0; background: var(--gray-200); }
 input[type=checkbox]::before, .att-check::before { background: var(--lime); }
 input[type=checkbox]::after, .att-check::after { background: var(--gray-700); }
-input[type=checkbox]:checked { border-color: var(--lime); }
 input[type=checkbox]:disabled { opacity: .45; cursor: default; }
 textarea { min-height: 100px; resize: vertical; }
 .dialog { width: min(536px, calc(100% - 2 * var(--space-16))); max-width: none; max-height: calc(100dvh - 2 * var(--space-16)); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 18px 85px var(--dialog-shadow); padding: 0; background: var(--surface); }

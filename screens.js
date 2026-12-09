@@ -95,6 +95,46 @@
       return calendar(state.events) + window.clubCalendar.calendarDayPanel(selected, day.map(eventRow), {action:add, done:day.every(eventDone)});
     }
 
+    // 응답 명단 (the live voteRoster, 사용자 결정 2026-12-09): no names on the page, one quiet line of "미응답 n명 ›",
+    // "대기 n명 ›" and "응답한 n명 ›" that each open the names in a dialog (rosterDialog). A name there opens 응답 조정 for
+    // that member in the same dialog. A finished event shows the names only.
+    const rosterLabels = {silent: '미응답', waiting: '대기', answered: '응답한'};
+    function rosterLists(event, state) {
+      const members = event.roster.map(id => state.members.find(member => member.id === id)).filter(Boolean);
+      const order = {early: 0, late: 1, yes: 1, no: 2};
+      const position = member => window.clubModel.waitingPosition(event, member.id);
+      return {members, position,
+        silent: members.filter(member => !event.votes[member.id]),
+        waiting: members.filter(position).sort((a, b) => position(a) - position(b)),
+        answered: members.filter(member => event.votes[member.id] && !position(member)).sort((a, b) => order[event.votes[a.id]] - order[event.votes[b.id]])};
+    }
+    function rosterLine(event, state) {
+      const lists = rosterLists(event, state);
+      const open = kind => lists[kind].length ? `<button class="roster-open" type="button" data-action="open-roster" data-id="${e(event.id)}" data-kind="${kind}" aria-haspopup="dialog">${rosterLabels[kind]} ${lists[kind].length}명${icon('chevron-right', 16)}</button>` : '';
+      const none = `<p class="muted roster-empty">${lists.members.length ? '모두 응답했어요.' : '이 일정에 등록된 멤버가 없어요.'}</p>`;
+      return `<section class="vote-roster" aria-label="응답 명단">${lists.silent.length ? open('silent') : none}${open('waiting')}${open('answered')}</section>`;
+    }
+    function rosterDialog(dialog, state) {
+      const event = state.events.find(item => item.id === dialog.id);
+      const kind = rosterLabels[dialog.kind] ? dialog.kind : 'silent';
+      if (!event) return '';
+      const lists = rosterLists(event, state);
+      const chip = (member, note = '') => {
+        const body = `${memberNameTag(member, e)}${note ? `<small>${e(note)}</small>` : ''}`;
+        return `<li>${event.finalized ? `<span class="name-chip">${body}</span>`
+          : `<button class="name-chip" type="button" data-action="open-vote" data-id="${e(event.id)}" data-kind="${e(member.id)}" aria-label="${e(member.name)}${note ? ` ${e(note)}` : ''} 응답 변경">${body}</button>`}</li>`;
+      };
+      const chips = items => `<ul class="name-chips">${items.join('')}</ul>`;
+      const body = kind === 'answered'
+        ? [['early', '선발'], ['late', '후발'], ['yes', '참석'], ['no', '불참']]
+          .map(([slot, label]) => [label, lists.answered.filter(member => event.votes[member.id] === slot)]).filter(([, people]) => people.length)
+          .map(([label, people]) => `<h3 class="name-group">${label} ${people.length}명</h3>${chips(people.map(member => chip(member, event.lunch[member.id] ? '점심' : '')))}`).join('')
+        : kind === 'waiting' ? chips(lists.waiting.map(member => chip(member, `${lists.position(member)}번`)))
+          : chips(lists.silent.map(member => chip(member)));
+      return `<header class="dialog-head"><h2 id="dialog-title">${rosterLabels[kind]} ${lists[kind].length}명</h2><button class="icon-btn" type="button" data-action="close-dialog" aria-label="닫기">${icon('x')}</button></header>
+        <div class="dialog-body roster-names">${body || '<p class="muted">해당하는 회원이 없어요.</p>'}</div>`;
+    }
+
     function eventDetail(route, state) {
       const event = state.events.find(item => item.id === route.id);
       if (!event) return heading('일정', '일정을 찾을 수 없어요.', routeLink('일정 목록', 'events', 'secondary btn-small'));
@@ -107,37 +147,19 @@
       const members = event.roster.map(id => state.members.find(member => member.id === id)).filter(Boolean);
       const slotLabel = vote => vote === 'early' ? `${event.earlyTime} 선발` : vote === 'late' ? `${event.lateTime} 후발` : voteLabels[vote] || '미응답';
 
-      // 참석 투표 (the live vote box and voteRoster): the numbers and the link to share, then who has not answered, then
-      // everyone who has, folded. 응답 변경 opens 응답 조정 with that member picked.
+      // 참석 투표 (the live vote box and voteRoster): the numbers and the link to share, then one line that opens who has
+      // not answered, who waits and who has answered in a dialog (rosterLine, 2026-12-09).
       function poll() {
         const report = counts(event);
         const responded = report.yes + report.no + report.waiting;
-        // 시안: names as tags that wrap, one tap on a name opens 응답 변경 for that member (it was one 52px row and one
-        // 응답 변경 button per name). A finished event shows the names only.
-        const chip = (member, note = '') => {
-          const body = `${memberNameTag(member, e)}${note ? `<small>${e(note)}</small>` : ''}`;
-          return `<li>${event.finalized ? `<span class="name-chip">${body}</span>`
-            : `<button class="name-chip" type="button" data-action="open-vote" data-id="${e(event.id)}" data-kind="${e(member.id)}" aria-label="${e(member.name)}${note ? ` ${e(note)}` : ''} 응답 변경">${body}</button>`}</li>`;
-        };
-        const chips = items => `<ul class="name-chips">${items.join('')}</ul>`;
-        const silent = members.filter(member => !event.votes[member.id]);
         const closed = !event.cancelled && !pollAvailable && (event.voteClosed || deadlinePassed(event) || Object.values(event.votes).some(Boolean));
-        const order = {early: 0, late: 1, yes: 1, no: 2};
-        const position = member => window.clubModel.waitingPosition(event, member.id);
-        const waiting = members.filter(position).sort((a, b) => position(a) - position(b));
-        const answered = members.filter(member => event.votes[member.id] && !position(member)).sort((a, b) => order[event.votes[a.id]] - order[event.votes[b.id]]);
         return `<section class="vote-box" aria-label="참석 투표 현황"><div id="vote-counts"><p class="vote-total">응답 ${responded} / ${report.total}명</p>
             ${event.capacity ? `<p class="muted">정원 ${event.capacity}명 · 확정 ${report.yes}명${report.waiting ? ` · 대기 ${report.waiting}명` : ''}</p>` : ''}
             <p class="muted">선발 ${report.early} · 후발 ${report.late} · 불참 ${report.no} · 점심 ${report.lunch}</p>
             <svg class="now-meter" viewBox="0 0 ${Math.max(report.total, 1)} 1" preserveAspectRatio="none" role="img" aria-label="응답 ${responded}/${report.total}명"><rect width="${responded}" height="1"/></svg></div>
             <div class="now-actions">${action(closed ? '마감 안내 복사' : '투표 링크 복사', closed ? 'copy-vote-closed' : 'copy-link', event.id, {tone: pollAvailable || closed ? 'primary' : 'secondary', extra: 'data-kind="vote"'})}</div>
 </section>
-          <section class="vote-roster" aria-label="응답 명단"><header class="list-tools"><h2>미응답 ${silent.length}명</h2></header>
-            ${silent.length ? chips(silent.map(member => chip(member))) : `<p class="muted home-empty">${members.length ? '모두 응답했어요.' : '이 일정에 등록된 멤버가 없어요.'}</p>`}
-            ${waiting.length ? `<header class="list-tools"><h2>대기 ${waiting.length}명</h2></header>${chips(waiting.map(member => chip(member, `${position(member)}번`)))}` : ''}
-            ${answered.length ? `<details class="event-past"><summary>응답한 ${answered.length}명${icon('chevron-right', 16)}</summary>${[['early', '선발'], ['late', '후발'], ['yes', '참석'], ['no', '불참']]
-              .map(([slot, label]) => [label, answered.filter(member => event.votes[member.id] === slot)]).filter(([, people]) => people.length)
-              .map(([label, people]) => `<h3 class="name-group">${label} ${people.length}명</h3>${chips(people.map(member => chip(member, event.lunch[member.id] ? '점심' : '')))}`).join('')}</details>` : ''}</section>`;
+          ${rosterLine(event, state)}`;
       }
 
       // 당일 출석 (the live attendancePanel): the name, then 출석 · 콕 2개 · 줄서기 of one tap each, 결석 and 대타·별도 인정
@@ -611,7 +633,7 @@
     }
 
     return {eventList, calendarBody, eventDetail, notices, members, memberDetail, memberPage, deleteDialog, statistics, repeat, eventDialog, noticeDialog, repeatDialog, voteDialog, attendanceDialog, guestDialog, pinDialog, cancelDialog,
-      resetDialog, actionsDialog};
+      resetDialog, actionsDialog, rosterDialog};
   }
 
   window.clubScreens = {
@@ -650,7 +672,8 @@
         cancel: view.cancelDialog,
         reset: view.resetDialog,
         'delete-member': view.deleteDialog,
-        actions: view.actionsDialog
+        actions: view.actionsDialog,
+        roster: view.rosterDialog
       }[dialog.type];
       return render ? render(dialog, state) : '';
     }

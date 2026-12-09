@@ -606,7 +606,6 @@
   flex: none;
   width: 26px;
   height: 26px;
-  border: 1px solid var(--field-line);
   border-radius: 50%;
   background: var(--white);
 }
@@ -614,8 +613,8 @@
 .choice-mark::after {
   content: '';
   position: absolute;
-  left: 8px;
-  top: 4px;
+  left: 9px;
+  top: 5px;
   width: 6px;
   height: 11px;
   border: solid var(--gray-700);
@@ -641,7 +640,6 @@
 }
 
 .public-choice input:checked + span .choice-mark {
-  border-color: var(--lime);
   background: var(--lime);
 }
 

@@ -5,7 +5,7 @@ import {
   icon, loader, loadingPage, menuIcon, messagePage,
   guestForm, homeScreen, loginForm, loginTitle, memberEventsScreen, memberFilterMenu, memberNoticesScreen, memberRowMenu, memberDetailScreen, memberScreen, emptyMemberFilter, resetBirthdayForm, memberRecordScreen, membersScreen, peopleScreen, personScreen,
   memberVoteScreen, noticeForm, noticeScreen, noticesScreen, operating, overrideForm, pinForm, progressScreen, reportText,
-  rulesScreen, sharePreview, today, voteRoster, voteShareAction, voteSummary,
+  rosterList, rosterTitle, rulesScreen, sharePreview, today, voteRoster, voteShareAction, voteSummary,
 } from './views.mjs';
 import { shuttlecockMark, spinShuttlecocks } from './shuttlecock.mjs';
 import { loadingKind } from './skeleton.mjs';
@@ -567,6 +567,11 @@ function showDialog(markup, className, focusTarget) {
   dialog.querySelector(focusTarget).focus({ preventScroll: true });
 }
 
+function openRoster(kind) {
+  const { event, roster, settlement } = state.detail;
+  openDialog(rosterTitle(roster, kind), rosterList(event, roster, kind, Boolean(event.capacity && (event.cancelled || settlement?.confirmed))), 'roster-dialog');
+}
+
 function openDialog(title, body, className = '', focusTarget = '#dialog-title') {
   showDialog(`<header class="dialog-head"><h2 id="dialog-title" tabindex="-1">${title}</h2>
     <button type="button" class="icon-button dialog-close" data-action="close" aria-label="닫기">${icon('x')}</button></header>
@@ -649,6 +654,8 @@ function matchingControl(control) {
     return main.querySelector('#profile-toggle, .sidebar-user[data-action="sign-in"]');
   }
   if (!control?.dataset.action) return null;
+  // A roster button gone after a save (미응답 down to 0): the first roster button left on the line.
+  if (control.dataset.action === 'roster' && !main.querySelector(`.vote-roster [data-id="${control.dataset.id}"]`)) return main.querySelector('.vote-roster button');
   return [...document.querySelectorAll('button[data-action]')].find(candidate =>
     candidate.dataset.action === control.dataset.action && candidate.dataset.id === control.dataset.id
     && !candidate.disabled && candidate.getClientRects().length);
@@ -741,8 +748,7 @@ async function refreshVoteCounts() {
           share.innerHTML = actions;
           if (focused) share.querySelector('button')?.focus({ preventScroll: true });
         }
-        replaceKeepingFocus('.vote-roster', voteRoster(detail.event, detail.roster, main.querySelector('.vote-roster details')?.open ?? false,
-          Boolean(detail.event.capacity && (detail.event.cancelled || detail.settlement?.confirmed))));
+        replaceKeepingFocus('.vote-roster', voteRoster(detail.event, detail.roster));
       }
     }
   } catch (error) {
@@ -887,7 +893,7 @@ async function showCalendar(month, selected) {
   if (shown && month !== shown) dialog.querySelector('.calendar-days').dataset.slide = month > shown ? 'next' : 'back';
 }
 
-async function doAction(action, itemId, tab) {
+async function doAction(action, itemId, tab, roster = '') {
   switch (action) {
     case 'reload':
       await initialize();
@@ -950,6 +956,12 @@ async function doAction(action, itemId, tab) {
       closeDialog({ instant: !same });
       if (same) break;
       await goTo(section, { eventId, tab: tab ?? null, list: section === 'event' && !eventId });
+      // 운영 홈 "미응답 n명 보기" (사용자 결정 2026-12-09): the 참석 투표 tab with the 미응답 dialog already open.
+      const rosterOpener = roster && main.querySelector(`.vote-roster [data-action="roster"][data-id="${roster}"]`);
+      if (rosterOpener) {
+        dialogOpener = rosterOpener;
+        openRoster(roster);
+      }
       break;
     }
     case 'event-list':
@@ -1108,6 +1120,11 @@ async function doAction(action, itemId, tab) {
     }
     case 'attendance':
       openDialog('출석 상세 기록', attendanceForm(findRoster(itemId), state.admin.rules.kinds));
+      break;
+    // 응답 명단 (사용자 결정 2026-12-09): 미응답 · 대기 · 응답한 open their names in a dialog; a name in it opens 회원 응답 변경
+    // in the same dialog, and the roster button stays the opener, so focus goes back there.
+    case 'roster':
+      openRoster(itemId);
       break;
     case 'vote-override':
       openDialog('회원 응답 변경', overrideForm(state.detail.event, findRoster(itemId)));
@@ -1700,7 +1717,7 @@ document.addEventListener('click', event => {
   }
   void run(() => {
     if (!dialog.open) dialogOpener = fromProfile ? profile.querySelector('summary') : control;
-    return doAction(action, itemId, tab);
+    return doAction(action, itemId, tab, control.dataset.roster);
   }, control);
 });
 

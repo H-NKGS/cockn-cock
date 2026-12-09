@@ -440,7 +440,7 @@
     const {yes, no, pending, total, early, late, lunch, waiting} = counts(event);
     const present = attendanceCounts(event).present;
     const arrived = event.guests.filter(guest => guest.arrived).length;
-    const open = (label, tab) => `<a class="btn btn-primary" href="#event/${id}/${tab}" data-route="event/${id}/${tab}">${label}</a>`;
+    const open = (label, tab, roster = '') => `<a class="btn btn-primary" href="#event/${id}/${tab}" data-route="event/${id}/${tab}"${roster ? ` data-roster="${roster}"` : ''}>${label}</a>`;
     const attendance = () => nowStats(stage === 2 ? [['참석 예정', yes], ['출석', present], ['게스트', arrived]]
       : [['출석', present], ['게스트', arrived], ['참석 예정', yes]], present, yes, `출석 ${present}/${yes}명`);
     const closed = !pollIsOpen(event) && (event.voteClosed || deadlinePassed(event) || Object.values(event.votes).some(Boolean));
@@ -448,7 +448,7 @@
     const [kicker, fact, numbers, actions] = {
       1:() => ['다음 일정', `${escape(event.place)} · ${escape(vote)}`,
         nowStats([['선발', early], ['후발', late], ['점심', lunch], ['불참', no], ...(event.capacity ? [['대기', waiting]] : []), ['미응답', pending]], yes + no + waiting, total, `응답 ${yes + no + waiting}/${total}명`),
-        open(pending > 0 ? `미응답 ${pending}명 보기` : '응답 명단 보기', 'poll')
+        open(pending > 0 ? `미응답 ${pending}명 보기` : '응답 명단 보기', 'poll', pending > 0 ? 'silent' : '')
           + `<button class="btn btn-secondary" type="button" data-action="${closed ? 'copy-vote-closed' : 'copy-link'}" data-kind="vote" data-id="${id}">${closed ? '마감 안내 복사' : '투표 링크 복사'}</button>`],
       2:() => ['오늘 일정', escape(event.place), attendance(), open('출석 체크', 'attendance')],
       3:() => ['마무리할 일정', '운동이 끝났어요. 마무리만 남았어요.', attendance(), open('마무리하기', 'settlement')],
@@ -605,13 +605,15 @@
     if (control.dataset.route) {
       if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
       ev.preventDefault();
+      // 운영 홈 "미응답 n명 보기" (사용자 결정 2026-12-09): the 참석 투표 tab opens with the 미응답 dialog (hashchange below).
+      ui.openRoster = control.dataset.roster || null;
       routeTo(control.dataset.route);
       return;
     }
     const {action,id,kind,member,value} = control.dataset;
     const controlLabel = control.getAttribute('aria-label');
     const event = state.events.find(item => item.id === id);
-    const openTypes = ['event','notice','repeat','vote','attendance','guest','share','actions'];
+    const openTypes = ['event','notice','repeat','vote','attendance','guest','share','actions','roster'];
     if (action === 'open-member') return routeTo(`members/${id || 'new'}`);
     if (action === 'edit-member-form') {
       ui.memberEditFrom = id;
@@ -647,7 +649,8 @@
     }
     // 더보기 (DESIGN.md 6 UX 점검표 15): a dialog opened from the menu takes its place and gives focus back to 더보기 when
     // it closes; a button that saves closes the menu first (the live app does the same in app.mjs).
-    const inMenu = Boolean(control.closest('.action-menu'));
+    // A name in the 응답 명단 dialog (2026-12-09) opens 응답 조정 in its place, so the roster button stays the opener too.
+    const inMenu = Boolean(control.closest('.action-menu, .roster-names'));
     const trigger = inMenu ? dialogTrigger : control;
     const opensDialog = openTypes.includes(action.replace(/^open-/, '')) || ['cancel-event', 'open-event-notice', 'close-dialog'].includes(action);
     if (inMenu && !opensDialog) modal.close();
@@ -1107,7 +1110,9 @@
     const {action, id, kind} = dialogTrigger?.dataset ?? {};
     const twin = !dialogTrigger?.isConnected && action && id
       ? app.querySelector(`[data-action="${CSS.escape(action)}"][data-id="${CSS.escape(id)}"]${kind ? `[data-kind="${CSS.escape(kind)}"]` : ':not([data-kind])'}`) : null;
-    (dialogTrigger?.isConnected ? dialogTrigger : twin)?.focus({preventScroll:true});
+    // A roster button gone after a save (미응답 down to 0): the first roster button left on the line.
+    const fallback = !twin && action === 'open-roster' ? app.querySelector('.vote-roster button') : null;
+    (dialogTrigger?.isConnected ? dialogTrigger : twin ?? fallback)?.focus({preventScroll:true});
   });
   // A member row's menu on a right click, the menu key, or a long press (500ms, kept still); the tap that ends a long
   // press does not also open the page (the live app.mjs openMemberMenu).
@@ -1154,6 +1159,11 @@
     if (ui.focusMember) {
       app.querySelector(`[data-action="open-member"][data-id="${CSS.escape(ui.focusMember)}"]`)?.focus({preventScroll:true});
       ui.focusMember = null;
+    }
+    if (ui.openRoster) {
+      const opener = app.querySelector(`.vote-roster [data-action="open-roster"][data-kind="${CSS.escape(ui.openRoster)}"]`);
+      ui.openRoster = null;
+      if (opener) openDialog('roster', opener.dataset.id, opener, opener.dataset.kind);
     }
   });
   window.addEventListener('storage', ev => {

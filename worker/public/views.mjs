@@ -114,11 +114,11 @@ export const menuIcon = '<svg class="menu-icon" viewBox="0 0 24 24" width="24" h
 
 // tab opens a session on that tab (poll, attendance, settlement) with open-event.
 // An icon-only button (css 'btn-icon') takes its name from label, shown on hover as the title too.
-export function button(text, action, { id = '', css = '', disabled = false, label = '', tab = '' } = {}) {
+export function button(text, action, { id = '', css = '', disabled = false, label = '', tab = '', roster = '' } = {}) {
   const words = css.split(/\s+/).filter(Boolean);
   const tone = words.find(word => tones[word]) ?? 'primary';
   const extra = words.filter(word => !tones[word]).map(word => word === 'compact' || word === 'small' ? 'btn-small' : word);
-  return `<button type="button" class="${['btn', tones[tone], ...extra].join(' ')}" data-action="${action}"${id ? ` data-id="${esc(id)}"` : ''}${tab ? ` data-tab="${tab}"` : ''}${label ? ` aria-label="${esc(label)}"` : ''}${label && words.includes('btn-icon') ? ` title="${esc(label)}"` : ''}${disabled ? ' disabled' : ''}>${text}</button>`;
+  return `<button type="button" class="${['btn', tones[tone], ...extra].join(' ')}" data-action="${action}"${id ? ` data-id="${esc(id)}"` : ''}${tab ? ` data-tab="${tab}"` : ''}${roster ? ` data-roster="${roster}"` : ''}${label ? ` aria-label="${esc(label)}"` : ''}${label && words.includes('btn-icon') ? ` title="${esc(label)}"` : ''}${disabled ? ' disabled' : ''}>${text}</button>`;
 }
 
 // 박스 오른쪽 위 아이콘 (DESIGN.md 5 박스 동작): no border or fill at rest, a filled square on hover (.icon-button), the
@@ -799,7 +799,7 @@ export function homeNow(detail, listing = null, fresh = false) {
   const waiting = active.length - responded;
   const present = detail.roster.filter(row => row.present === true).length;
   const arrived = (detail.guests ?? []).filter(guest => guest.status === 'arrived').length;
-  const open = (label, tab) => button(label, 'open-event', { id: event.id, tab });
+  const open = (label, tab, roster = '') => button(label, 'open-event', { id: event.id, tab, roster });
   const attendance = () => nowStats(stage === 2 ? [['참석 예정', going], ['출석', present], ['게스트', arrived]]
     : [['출석', present], ['게스트', arrived], ['참석 예정', going]], present, going, `출석 ${present}/${going}명`);
   const vote = event.canVote ? deadlineWords(event.deadline) : event.voteClosed || event.open || deadlinePassed(event) ? '투표가 마감됐어요' : '투표가 닫혀 있어요';
@@ -811,7 +811,7 @@ export function homeNow(detail, listing = null, fresh = false) {
         : '<p class="now-note">투표 대상 회원이 없어요. 회원 관리에서 활동 회원을 확인해 주세요.</p>',
       voteClosedForSharing(event, active)
         ? button('마감 안내 복사', 'copy-vote-closed', { id: event.id }) + open('응답 명단 보기', 'poll')
-        : open(waiting > 0 ? `미응답 ${waiting}명 보기` : '응답 명단 보기', 'poll') + button('투표 링크 복사', 'copy-vote-link', { id: event.id, css: 'secondary' })],
+        : open(waiting > 0 ? `미응답 ${waiting}명 보기` : '응답 명단 보기', 'poll', waiting > 0 ? 'silent' : '') + button('투표 링크 복사', 'copy-vote-link', { id: event.id, css: 'secondary' })],
     () => ['오늘 일정', esc(event.place), attendance(), open('출석 체크', 'attendance')],
     () => ['마무리할 일정', '운동이 끝났어요. 마무리만 남았어요.', attendance(), open('마무리하기', 'settlement')],
     () => ['마무리한 일정', '마무리를 확정했어요.', attendance(), open('마무리 보기', 'settlement')],
@@ -1056,7 +1056,7 @@ export function eventScreen(events, detail, { tab = null, own = null, onlyUnmark
   // 카톡 공유 is copying the vote link (DESIGN.md 5 카톡 공유); the KakaoTalk preview waits in 더보기.
   const vote = `<section class="vote-box" aria-label="참석 투표 현황"><div id="vote-counts">${voteSummary(roster, event)}</div>${late}
     <div class="now-actions" id="vote-share">${voteShareAction(event, roster)}</div></section>`;
-  const poll = vote + mine + voteRoster(event, roster, false, Boolean(event.capacity && (event.cancelled || settlement?.confirmed)));
+  const poll = vote + mine + voteRoster(event, roster);
   // 공개 안내 is what members read with the vote: last on 참석 투표 (일정 섹션 정보 순서), not above the numbers.
   const notes = event.notes ? `<section class="event-notes-box" aria-labelledby="event-notes-title"><header class="list-tools"><h2 id="event-notes-title">공개 안내</h2></header>
     <p class="event-notes">${esc(event.notes)}</p></section>` : '';
@@ -1077,30 +1077,49 @@ export function voteSummary(roster, event = {}) {
     <svg class="now-meter" viewBox="0 0 ${Math.max(active.length, 1)} 1" preserveAspectRatio="none" role="img" aria-label="응답 ${responded}/${active.length}명"><rect width="${responded}" height="1"/></svg>`;
 }
 
-// 응답 명단: who has not answered first (the active members the organiser will chase), then everyone who answered,
-// folded. 응답 변경 on each name opens the organisers' 회원 응답 변경. foldOpen keeps the fold as it was on a redraw.
-// 일정 섹션 정보 순서 (사용자 승인 2026-11-30): the names wrap as tags on one white sheet (.name-chips); one tap on a name
-// opens 회원 응답 변경 for that member (it was one 52px row and one 응답 변경 button per name). The answered are folded,
-// in 선발 · 후발 · 불참 groups. A locked roster shows the names only.
-export function voteRoster(event, roster, foldOpen = false, locked = false) {
+// 응답 명단 (사용자 결정 2026-12-09): the names are not spread on the page. One quiet line of text buttons —
+// "미응답 n명 ›", "대기 n명 ›", "응답한 n명 ›" — each opens the names in a dialog (rosterList); a button with no one behind it
+// is not there, and with no one left to answer the line says "모두 응답했어요." instead. In the dialog the names wrap as
+// tags (.name-chips) and one tap on a name opens 회원 응답 변경 for that member in the same dialog (never two layers);
+// the answered come in 선발 · 후발 · 불참 groups. A locked roster shows the names only.
+const rosterLabels = { silent: '미응답', waiting: '대기', answered: '응답한' };
+function rosterGroups(roster) {
   const byName = (a, b) => a.name.localeCompare(b.name, 'ko');
+  const answered = roster.filter(person => person.slot && !person.waitingPosition);
+  return {
+    silent: roster.filter(person => person.active && !person.slot).sort(byName),
+    waiting: roster.filter(person => person.waitingPosition).sort((a, b) => a.waitingPosition - b.waitingPosition),
+    answered,
+    groups: [['early', '선발'], ['late', '후발'], ['no', '불참']]
+      .map(([slot, label]) => [label, answered.filter(person => person.slot === slot).sort(byName)]).filter(([, people]) => people.length),
+  };
+}
+
+export function voteRoster(event, roster) {
+  const lists = rosterGroups(roster);
+  const open = kind => lists[kind].length ? `<button type="button" class="roster-open" data-action="roster" data-id="${kind}" aria-haspopup="dialog">${rosterLabels[kind]} ${lists[kind].length}명${icon('chevron-right', 16)}</button>` : '';
+  const none = `<p class="muted roster-empty">${roster.some(person => person.active) ? '모두 응답했어요.' : '이 일정에 등록된 회원이 없습니다.'}</p>`;
+  return `<section class="vote-roster" aria-label="응답 명단">${lists.silent.length ? open('silent') : none}${open('waiting')}${open('answered')}</section>`;
+}
+
+// The roster dialog's title ("미응답 4명") and names, for app.mjs openRoster.
+export function rosterTitle(roster, kind) {
+  return `${rosterLabels[kind]} ${rosterGroups(roster)[kind]?.length ?? 0}명`;
+}
+export function rosterList(event, roster, kind, locked = false) {
   const chip = (person, note = '') => {
     const body = `${memberNameTag(person, esc)}${note ? `<small>${esc(note)}</small>` : ''}`;
     return `<li>${locked ? `<span class="name-chip">${body}</span>`
       : `<button type="button" class="name-chip" data-action="vote-override" data-id="${esc(person.id)}" aria-label="${esc(`${person.name}${note ? ` ${note}` : ''} 응답 변경`)}">${body}</button>`}</li>`;
   };
   const chips = items => `<ul class="name-chips">${items.join('')}</ul>`;
-  const silent = roster.filter(person => person.active && !person.slot).sort(byName);
-  const waiting = roster.filter(person => person.waitingPosition).sort((a, b) => a.waitingPosition - b.waitingPosition);
-  const answered = roster.filter(person => person.slot && !person.waitingPosition);
-  const groups = [['early', '선발'], ['late', '후발'], ['no', '불참']]
-    .map(([slot, label]) => [label, answered.filter(person => person.slot === slot).sort(byName)]).filter(([, people]) => people.length);
+  const lists = rosterGroups(roster);
   const note = person => [person.lunch ? '점심' : '', person.active ? '' : '비활성'].filter(Boolean).join(' · ');
-  return `<section class="vote-roster" aria-label="응답 명단"><header class="list-tools"><h2>미응답 ${silent.length}명</h2></header>
-    ${silent.length ? chips(silent.map(person => chip(person))) : `<p class="muted home-empty">${roster.some(person => person.active) ? '모두 응답했어요.' : '이 일정에 등록된 회원이 없습니다.'}</p>`}
-    ${waiting.length ? `<header class="list-tools"><h2>대기 ${waiting.length}명</h2></header>${chips(waiting.map(person => chip(person, `${person.waitingPosition}번 · ${voteLabel(person.slot, event)}`)))}` : ''}
-    ${answered.length ? `<details class="event-past"${foldOpen ? ' open' : ''}><summary>응답한 ${answered.length}명${icon('chevron-right', 16)}</summary>${groups.map(([label, people]) =>
-      `<h3 class="name-group">${label} ${people.length}명</h3>${chips(people.map(person => chip(person, note(person))))}`).join('')}</details>` : ''}</section>`;
+  const body = kind === 'answered'
+    ? lists.groups.map(([label, people]) => `<h3 class="name-group">${label} ${people.length}명</h3>${chips(people.map(person => chip(person, note(person))))}`).join('')
+    : kind === 'waiting' ? chips(lists.waiting.map(person => chip(person, `${person.waitingPosition}번 · ${voteLabel(person.slot, event)}`)))
+      : chips(lists.silent.map(person => chip(person)));
+  return `<div class="roster-names">${body || '<p class="muted">해당하는 회원이 없어요.</p>'}</div>`;
 }
 
 // 회차 메뉴 (eventScreen 더보기): the session's rarely used actions, the same ones and rules as before they moved here.
