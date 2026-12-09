@@ -39,7 +39,7 @@
   function linkFor(kind, item) {
     const example = window.clubPublishedShares?.[kind];
     if (!item.cancelled && !item.capacity && example?.href.startsWith('https://') &&
-        Object.entries(example.fields).every(([field, value]) => item[field] === value)) {
+        Object.entries(example.fields).every(([field, value]) => JSON.stringify(item[field]) === JSON.stringify(value))) {
       return { href: example.href, published: true };
     }
 

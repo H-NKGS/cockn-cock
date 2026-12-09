@@ -218,10 +218,12 @@ for (const [kind, id, title] of [
   assert.equal(stockLink.published, published);
   assert.doesNotMatch(runtime.get('published-shares.js'), /김서윤|roster|votes|attendance/);
   const publicFields = kind === 'vote'
-    ? ['title', 'date', 'time', 'endTime', 'place', 'deadline', 'deadlineTime', 'earlyTime', 'lateTime', 'notes', 'pollOpen', 'finalized']
+    ? ['title', 'date', 'time', 'endTime', 'place', 'deadline', 'deadlineTime', 'voteEnabled', 'voteOptions', 'notes', 'pollOpen', 'finalized']
     : ['title', 'date', 'body'];
   for (const field of publicFields) {
-    const modified = { ...item, [field]: typeof item[field] === 'boolean' ? !item[field] : item[field] + '!' };
+    const changed = Array.isArray(item[field]) ? item[field].map((option, index) => index ? option : { ...option, label: option.label + '!' })
+      : typeof item[field] === 'boolean' ? !item[field] : item[field] + '!';
+    const modified = { ...item, [field]: changed };
     const link = linkFor(kind, modified);
     assert.equal(link.href, localHref, `${kind} modified ${field} uses local preview`);
     assert.equal(link.published, false);
