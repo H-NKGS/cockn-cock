@@ -81,7 +81,6 @@ const paths = {
   'chevron-left': '<path d="m15 6-6 6 6 6"/>',
   more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
-  'arrow-left': '<path d="m12 19-7-7 7-7m-7 7h15"/>',
   edit: '<path d="m14 5 5 5M4 20l4.5-1 12-12-3.5-3.5-12 12z"/>',
   megaphone: '<path d="m3 11 15-6v14L3 15v-4Zm3 5 2.5 5h3l-2-4m11-6 1-1m-1 5 1 1"/>',
   // 카톡 미리보기: a chat bubble, the same in the demo (app.js icons).
@@ -634,6 +633,10 @@ export function personScreen({ member, record }, user) {
   { back: ['people', '회원'] });
 }
 
+// 로그인 창 B안 (환씨 결정 2026-12-09): no ? help and no ← row. The head is only × (the dialog title stays for readers);
+// the body is centred: a big title and one grey line, then the field, then the one action. 1단계 is 로그인 · 성함을 입력해
+// 주세요 · the name field · 다음; 2단계 is "○○님, 반가워요" · 생년월일 6자리 또는 내 PIN · the six cells · the two-line hint
+// · 로그인 중 / the error · 이름 다시 입력 (login-back). The field names are for readers only (the grey line says them).
 export function loginForm(name, numberStep) {
   // 생년월일 6자리 (50대 사용자 점검 2026-12-09): the old words with 뒤 read as the back of a 주민번호, so it is never said.
   const label = numberStep ? '생년월일 6자리 또는 내 PIN' : '성함';
@@ -645,26 +648,26 @@ export function loginForm(name, numberStep) {
         maxlength="6" pattern="[0-9]{6}" data-login-code aria-describedby="login-hint" required>
       <span class="login-code-cells" aria-hidden="true">${'<span></span>'.repeat(6)}</span>
     </span>
-    <p class="login-hint" id="login-hint">처음이면 생년월일 6자리예요 (예: 1965년 3월 5일생 → 650305)</p>`;
+    <p class="login-hint" id="login-hint"><span>처음이면 생년월일 6자리예요</span> <span>예: 1965년 3월 5일생 → 650305</span></p>`;
+  const heading = numberStep
+    ? `<p class="login-heading" id="login-greeting">${esc(name)}님, 반가워요</p>`
+    : '<p class="login-heading" aria-hidden="true">로그인</p>';
   return `<form class="form login-form" aria-label="로그인" data-form="${numberStep ? 'login' : 'login-name'}">
-      ${numberStep ? `<div class="login-greeting"><button type="button" class="icon-button login-back" data-action="login-back" aria-label="성함 입력으로 돌아가기">${icon('arrow-left')}</button>
-        <p id="login-greeting">안녕하세요. ${esc(name)}님!</p></div>` : ''}
+      <div class="login-intro">${heading}<p class="login-lead"${numberStep ? ' aria-hidden="true"' : ''}>${numberStep ? '생년월일 6자리 또는 내 PIN' : '성함을 입력해 주세요'}</p></div>
       <div class="login-field">
-        <label for="login-value">${label}</label>
+        <label for="login-value" class="sr-only">${label}</label>
         ${input}
         ${numberStep ? `<p class="login-pending" role="status" hidden>${shuttlecockMark('shuttle-spin shuttle-inline')}로그인 중…</p>` : ''}
         <p id="login-error" class="inline-error" role="alert" hidden></p>
       </div>
       <button type="submit" class="btn btn-primary login-submit"${numberStep ? ' hidden' : ''}>${numberStep ? '로그인' : '다음'}</button>
-    </form>
-    <div class="login-guide" id="login-guide" hidden>
-      <p><strong>회원</strong> 생년월일 6자리, 내 PIN 또는 임시 번호</p><p><strong>운영진</strong> 운영 번호 6자리</p>
-    </div>`;
+      ${numberStep ? '<button type="button" class="login-retry" data-action="login-back">이름 다시 입력</button>' : ''}
+    </form>`;
 }
 
-// The login dialog's title with its one help button (사용자 결정 2026-11-29): ? beside 로그인 shows which six digits,
-// in place of a 로그인 도움말 fold; closing is ×, Esc or the backdrop, with no 로그인 없이 보기 button.
-export const loginTitle = `로그인<button type="button" class="icon-button login-help-toggle" data-action="login-help" aria-expanded="false" aria-controls="login-guide" aria-label="로그인 도움말"><span aria-hidden="true">?</span></button>`;
+// The login dialog's title is for readers only (로그인 창 B안, 환씨 결정 2026-12-09: it replaces the ? beside 로그인 of
+// 2026-11-29); the eye reads the big title in the body. Closing is ×, Esc or the backdrop.
+export const loginTitle = '로그인';
 
 export function messagePage(title, body, actions = '') {
   return `<main id="main-content" class="public-share-page" tabindex="-1"><div class="public-share-card"><h1>${title}</h1>

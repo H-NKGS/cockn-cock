@@ -150,22 +150,13 @@ button[data-pending]:not([hidden])::after { content: ''; position: absolute; ins
 /* Club sign-in uses the dialog over the current schedule, notice or home. */
 .club-login-dialog { width: min(400px, calc(100% - 2 * var(--space-16))); --focus: var(--neutral-ink); }
 .club-login-dialog .dialog-close { width: var(--touch-target); height: var(--touch-target); }
-.club-login-dialog :is(.dialog-close, .login-back, .login-help-toggle) { color: var(--neutral-muted); }
-.club-login-dialog :is(.dialog-close, .login-back, .login-help-toggle):hover { background: var(--neutral-soft); }
-/* ? beside the title: a 24px ring in a 44px target; it shows the guide under the form. */
-.club-login-dialog #dialog-title { display: flex; align-items: center; gap: var(--space-4); }
-.login-help-toggle { width: var(--touch-target); height: var(--touch-target); }
-.login-help-toggle span { display: grid; place-items: center; width: 24px; height: 24px; border: 1.5px solid currentColor; border-radius: 50%; font-size: var(--t3); font-weight: 600; line-height: 1; }
-.login-help-toggle[aria-expanded="true"] { color: var(--neutral-ink); }
+.club-login-dialog .dialog-close { color: var(--neutral-muted); }
+.club-login-dialog .dialog-close:hover { background: var(--neutral-soft); }
 .login-form { gap: var(--space-12); }
 .club-login-dialog .login-form { margin-top: 0; }
 .login-field > label { display: block; margin-bottom: var(--space-8); color: var(--neutral-muted); font-size: var(--t3); font-weight: 600; }
 .login-label-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .login-label-row label { color: var(--muted); font-size: var(--t3); font-weight: 600; }
-.login-guide { display: grid; gap: var(--space-8); padding: var(--space-8) var(--space-12); border-radius: 8px; background: var(--neutral-soft); font-size: var(--t3); word-break: keep-all; }
-.login-greeting { display: flex; align-items: center; gap: var(--space-8); padding-top: var(--space-4); }
-.login-greeting p { font-weight: 600; overflow-wrap: anywhere; }
-.login-back { flex: 0 0 var(--touch-target); width: var(--touch-target); height: var(--touch-target); }
 .login-form input[name="name"] { width: 100%; min-height: 46px; }
 .login-form input[name], .login-code-cells > span { border: 1px solid var(--field-line); border-radius: var(--control-radius); background: var(--surface); }
 .login-submit { width: 100%; min-height: 46px; }
@@ -298,10 +289,34 @@ button[data-pending]:not([hidden])::after { content: ''; position: absolute; ins
 .club-login-dialog .login-form input[name="name"]:focus { border-color: var(--field-edge-focus); box-shadow: inset 0 0 0 1px var(--field-edge-focus); outline: none; }
 .club-login-dialog .login-code-cells > span { border-color: var(--field-edge); background: var(--field-face); }
 .club-login-dialog .login-code:focus-within .login-code-cells > [data-position] { border-color: var(--field-edge-focus); box-shadow: inset 0 0 0 1px var(--field-edge-focus); background: var(--field-face); }
-/* 처음이면 생년월일 6자리 (늘 보이는 회색 한 줄): under the cells, so the first sign-in needs no ? to find out which six. */
+/* 처음이면 생년월일 6자리 (늘 보이는 회색 줄): under the cells, so the first sign-in knows which six. */
 .login-hint { margin-top: var(--space-8); color: var(--muted); font-size: var(--t3); word-break: keep-all; }
-.club-login-dialog .login-guide { padding: 0; background: none; color: var(--muted); }
 .club-login-dialog .login-submit { min-height: var(--touch-target); }
+
+/* 로그인 창 B안 (환씨 결정 2026-12-09, DESIGN.md 3): the head is × alone at the top right (44px), no title row and no
+   line under it; the title stays for readers (aria-labelledby). The body is centred, 24px at the sides and the foot.
+   A big title (21px 700, --ink) and one grey line (15px) over the field; the field and the cells are white with 1px
+   --field-edge; the one being typed in has a 1px --field-edge-focus edge and a 3px --gray-100 ring (not black). The
+   name field is 48px with its text centred, 다음 is the full-width 48px black button; the six cells fill the width, 52px
+   high and 8px apart. Under them the hint is two grey 15px lines, then 로그인 중 or the error, then 이름 다시 입력. */
+.club-login-dialog .dialog-head { justify-content: flex-end; padding: var(--space-8) var(--space-8) 0; border-bottom: 0; }
+.club-login-dialog .dialog-head h2 { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; position: absolute; white-space: nowrap; }
+.club-login-dialog .dialog-body { padding: 0 var(--space-24) var(--space-24); text-align: center; }
+.club-login-dialog .login-form { gap: var(--space-16); }
+.login-intro { display: grid; gap: var(--space-4); }
+.login-heading { color: var(--ink); font-size: 1.3125rem; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; word-break: keep-all; }
+.login-lead { color: var(--muted); font-size: .9375rem; line-height: 1.5; word-break: keep-all; }
+.club-login-dialog .login-form input[name="name"] { min-height: 48px; text-align: center; font-size: var(--t3); }
+.club-login-dialog .login-form input[name="name"]:focus,
+.club-login-dialog .login-code:focus-within .login-code-cells > [data-position] { border-color: var(--field-edge-focus); box-shadow: 0 0 0 3px var(--gray-100); outline: none; }
+.club-login-dialog .login-code { max-width: none; }
+.club-login-dialog .login-code-cells > span { min-height: 52px; aspect-ratio: auto; }
+.club-login-dialog .login-hint { display: grid; color: var(--muted); font-size: .9375rem; line-height: 1.5; }
+.club-login-dialog .login-field :is(.inline-error, .login-pending) { justify-content: center; text-align: center; }
+.club-login-dialog .login-submit { min-height: 48px; }
+.login-retry { justify-self: center; min-height: var(--touch-target); padding: 0 var(--space-8); border: 0; background: none; color: var(--muted);
+  font-size: var(--t3); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.login-retry:hover { color: var(--ink); }
 .club-login-dialog[data-morph="pill"] { view-transition-name: login-sheet; }
 /* The pill became the sheet, so it is not also left behind under the dim. */
 html:has(.club-login-dialog[data-morph="pill"]) .locked-pill { visibility: hidden; }

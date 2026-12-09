@@ -952,13 +952,6 @@ async function doAction(action, itemId, tab, roster = '') {
     case 'admin-menu':
       openAdminMenu();
       break;
-    case 'login-help': {
-      const guide = dialog.querySelector('#login-guide');
-      if (!guide) break;
-      guide.hidden = !guide.hidden;
-      dialog.querySelector('.login-help-toggle')?.setAttribute('aria-expanded', String(!guide.hidden));
-      break;
-    }
     // 운영 홈 "내 응답은 아직이에요 · 지금 하기": the event's 참석 투표 with 내 응답 unfolded.
     case 'my-vote':
       await doAction('open-event', itemId, 'poll');
