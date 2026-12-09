@@ -643,7 +643,7 @@ export function loginForm(name, numberStep) {
         maxlength="6" pattern="[0-9]{6}" data-login-code aria-describedby="login-hint" required>
       <span class="login-code-cells" aria-hidden="true">${'<span></span>'.repeat(6)}</span>
     </span>
-    <p class="login-hint" id="login-hint">처음이면 생년월일 6자리예요 (예: 660129)</p>`;
+    <p class="login-hint" id="login-hint">처음이면 생년월일 6자리예요 (예: 1965년 3월 5일생 → 650305)</p>`;
   return `<form class="form login-form" aria-label="로그인" data-form="${numberStep ? 'login' : 'login-name'}">
       ${numberStep ? `<div class="login-greeting"><button type="button" class="icon-button login-back" data-action="login-back" aria-label="성함 입력으로 돌아가기">${icon('arrow-left')}</button>
         <p id="login-greeting">안녕하세요. ${esc(name)}님!</p></div>` : ''}
