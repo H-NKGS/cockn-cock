@@ -366,6 +366,7 @@
   background: var(--hint);
   color: var(--muted);
   font: inherit;
+  font-size: var(--t-field);
   font-weight: 600;
 }
 

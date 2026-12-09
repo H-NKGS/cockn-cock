@@ -1124,6 +1124,8 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 .form-field { gap: var(--space-8); }
 .form-field > span:first-child { color: var(--ink); font-weight: 600; }
 .field-aside { color: var(--subtle); font-size: var(--t4); font-weight: 400; }
+/* 라벨 끝 단위 "(낱개)"·"(타)"·"(원)": 라벨의 일부라 라벨 크기 그대로, 회색 400만 (DESIGN.md 2장). */
+.field-unit { color: var(--muted); font-size: var(--t3); font-weight: 400; }
 .form-field > .form-note { font-weight: 400; }
 /* 게스트 수정's 초대한 회원 for a guest a member asked for (2026-12-09): read-only words where the box would be, same height. */
 .guest-inviter > p { display: flex; align-items: center; min-height: var(--touch-target); margin: 0; color: var(--ink); font-weight: 400; }
