@@ -894,9 +894,17 @@
       : window.clubScreens.renderScreen(currentRoute,state,ui,helpers);
     app.querySelector('.member-rows').replaceWith(view.content.querySelector('.member-rows'));
   }
+  document.addEventListener('compositionend', ev => {
+    if (ev.target instanceof HTMLInputElement && window.clubMemberLabel.cleanNumberField(ev.target)) {
+      ev.target.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }, true);
   document.addEventListener('input', ev => {
     const input = ev.target;
     if (input.form && input.setCustomValidity) input.setCustomValidity('');
+    // 숫자 칸 (member-label.mjs cleanNumberField, as the live app.mjs): digits only (전화번호 also "-"), not while 한글 is
+    // being composed; compositionend below cleans what it left.
+    if (!ev.isComposing && input instanceof HTMLInputElement) window.clubMemberLabel.cleanNumberField(input);
     if (!ev.isComposing) filterMembers(input);
     const target = input.form?.querySelector('[data-stock-total]');
     if (target) {

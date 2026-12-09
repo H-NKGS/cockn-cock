@@ -52,3 +52,31 @@ test('투표 현황 shows names only when the server sent them, and the exact de
   assert.match(named, /<span class="name-chip"><strong class="member-label" data-gender="male">가상 회원<span class="sr-only">, 남성<\/span><\/strong><span class="name-notes"><small class="name-note">식사<\/small><\/span><\/span>/);
   assert.doesNotMatch(named, /<button/);
 });
+
+// 숫자 칸 (환씨 실기기 아이폰 점검 2026-12-09): 한글, letters, signs, a dot and an exponent go; the digits stay in order.
+test('a number field keeps only digits', async () => {
+  const { keepDigits, numberRangeProblem, cleanNumberField } = await import('./public/member-label.mjs');
+  assert.deepEqual(keepDigits('ㄱ가a1-2.3e'), { value: '123', caret: 3 });
+  // The cursor stays after what was typed before it (here between 1 and 2), not at the end.
+  assert.deepEqual(keepDigits('1가2', 2), { value: '12', caret: 1 });
+  // 전화번호 keeps "-".
+  assert.equal(keepDigits('010-12가34', undefined, /[0-9-]/).value, '010-1234');
+  assert.equal(numberRangeProblem('', '0', '10'), '');
+  assert.equal(numberRangeProblem('11', '0', '10'), '0부터 10까지 입력해 주세요.');
+  assert.equal(numberRangeProblem('0', '1', null), '1 이상으로 입력해 주세요.');
+  // The field itself, as app.mjs and app.js run it on input.
+  const field = (inputMode, type = 'text') => ({ inputMode, type, value: 'ㄱ가a1-2.3e', selectionStart: 10, min: '0', max: '10000000', validity: '',
+    hasAttribute(name) { return name === 'min' || name === 'max'; }, getAttribute(name) { return this[name]; },
+    setSelectionRange(start) { this.selectionStart = start; }, setCustomValidity(text) { this.validity = text; } });
+  const settle = field('numeric');
+  assert.equal(cleanNumberField(settle), true);
+  assert.equal(settle.value, '123');
+  assert.equal(settle.selectionStart, 3);
+  assert.equal(settle.validity, '');
+  const phone = field('tel', 'tel');
+  cleanNumberField(phone);
+  assert.equal(phone.value, '1-23');
+  const name = field('text');
+  assert.equal(cleanNumberField(name), false);
+  assert.equal(name.value, 'ㄱ가a1-2.3e');
+});

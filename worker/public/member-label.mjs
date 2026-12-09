@@ -160,3 +160,45 @@ export function guestFeeLine(fee, escape) {
   const words = [fee?.won != null ? `게스트 비용 1인 ${Number(fee.won).toLocaleString('ko-KR')}원` : '', fee?.how ?? ''].filter(Boolean);
   return words.length ? `<p class="guest-fee-line">${escape(words.join(' · '))}</p>` : '';
 }
+
+// 숫자 칸 (환씨 실기기 아이폰 점검 2026-12-09: 마무리 칸에 한글이 들어갔다): a field with inputmode="numeric" keeps only
+// digits, a 전화번호 (type="tel") digits and "-". Called on input (not while 한글 is being composed) and at compositionend, in
+// app.mjs and the demo's app.js; caret is where the cursor stays, counted in what is kept, so it does not jump to the end.
+export function keepDigits(value, caret = value.length, allowed = /[0-9]/) {
+  let kept = '';
+  let at = 0;
+  for (const [index, char] of [...value].entries()) {
+    if (!allowed.test(char)) continue;
+    kept += char;
+    if (index < caret) at++;
+  }
+  return { value: kept, caret: at };
+}
+
+// The range a number field had as type="number" (min, max), said at 저장 under the field (platform/form-pickers.js shows a
+// custom validity there); '' when it fits or is empty (an empty required field is the browser's own check).
+export function numberRangeProblem(value, min, max) {
+  if (value === '') return '';
+  const number = Number(value);
+  const low = min === null || min === '' ? null : Number(min);
+  const high = max === null || max === '' ? null : Number(max);
+  if ((low === null || number >= low) && (high === null || number <= high)) return '';
+  if (low !== null && high !== null) return `${low}부터 ${high}까지 입력해 주세요.`;
+  return low !== null ? `${low} 이상으로 입력해 주세요.` : `${high} 이하로 입력해 주세요.`;
+}
+
+// The two together for one field: what app.mjs and app.js run on each input. Returns true when the value changed.
+export function cleanNumberField(input) {
+  const allowed = input.inputMode === 'numeric' ? /[0-9]/ : input.type === 'tel' ? /[0-9-]/ : null;
+  if (!allowed) return false;
+  const before = input.value;
+  const { value, caret } = keepDigits(before, input.selectionStart ?? before.length, allowed);
+  if (value !== before) {
+    input.value = value;
+    try { input.setSelectionRange(caret, caret); } catch { /* not every type takes a selection */ }
+  }
+  if (input.inputMode === 'numeric' && (input.hasAttribute('min') || input.hasAttribute('max'))) {
+    input.setCustomValidity(numberRangeProblem(input.value, input.getAttribute('min'), input.getAttribute('max')));
+  }
+  return value !== before;
+}
