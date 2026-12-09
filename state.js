@@ -127,6 +127,8 @@
     });
     const practice = regularEvent('e-nov23', '2026-11-23', roster);
     practice.title = '연습 모임 · 마무리 예시';
+    // Those checked in had said they come (선발 10, 후발 8), so 출석 체크's "출석 n / m명" reads as a real day (2026-12-09).
+    practice.votes = Object.fromEntries(roster.slice(0, -2).map((id, index) => [id, index < 10 ? 'early' : 'late']));
     practice.attendance = Object.fromEntries(
       roster.slice(0, -2).map((id, index) => [id, index < 16 ? 'present' : 'absent'])
     );

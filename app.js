@@ -71,7 +71,7 @@
   const pinLimit = 3;
   const kindLabels = {regular:'정기', flash:'번개', match:'대회', social:'모임'};
   const helpers = {escape, icon, dateLabel, addDays, today, counts, attendanceCounts, stats, avatar, deadlinePassed, settlement, qualification, brandAsset,
-    flowEvents, flowFacts, stageLine, finishedEvents, pinMark, kindPrefix, kindLabels, defaultTab, pinLimit, flowNow, calendar, selectedCalendarDate, eventDone, onlyUnmarked, justChecked};
+    flowEvents, flowFacts, stageLine, finishedEvents, pinMark, kindPrefix, kindLabels, defaultTab, pinLimit, flowNow, calendar, selectedCalendarDate, eventDone, onlyUnmarked, othersOpen, justChecked};
   let currentRoute = {page:'home'};
   let dialogTrigger;
   let toastTimer;
@@ -127,21 +127,11 @@
   function persist(message) {
     showToast(model.save(state) ? message : message + ' · 브라우저 저장 공간을 사용할 수 없어요.');
   }
-  // undo: a function for 되돌리기 in the toast (미확인 모두 결석, 사용자 결정 2026-12-09); the toast then stays 7s, not 3.7s.
-  function showToast(message, undo) {
+  function showToast(message) {
     clearTimeout(toastTimer);
     toast.textContent = message;
-    if (undo) {
-      const back = Object.assign(document.createElement('button'), {type:'button', className:'toast-action', textContent:'되돌리기'});
-      back.addEventListener('click', () => {
-        clearTimeout(toastTimer);
-        toast.classList.remove('visible');
-        undo();
-      }, {once:true});
-      toast.append(back);
-    }
     toast.classList.add('visible');
-    toastTimer = setTimeout(() => toast.classList.remove('visible'), undo ? 7000 : 3700);
+    toastTimer = setTimeout(() => toast.classList.remove('visible'), 3700);
   }
   function readPeriod(date) {
     const [, month, day] = date.split('-').map(Number);
@@ -283,6 +273,7 @@
     const content = app.querySelector('#main-content');
     if (arrive) content.dataset.arrive = arrive;
     else delete content.dataset.arrive;
+    ui.othersOpen = Boolean(content.querySelector('#attendance .att-others[open]'));
     content.innerHTML = member ? window.clubShare.renderMember(currentRoute, state, {...helpers, publicReceipts:ui.publicReceipts, ui})
       : currentRoute.page === 'home' ? renderHome()
       : window.clubScreens.renderScreen(currentRoute, state, ui, helpers);
@@ -387,8 +378,10 @@
     dialogTrigger = trigger;
     showModal();
   }
-  // 당일 출석 (screens.js attendance): 미확인만 보기, and the member just checked, whose check is drawn once.
+  // 당일 출석 (screens.js attendance): 미출석만 보기, the fold of 참석 예정이 아닌 회원 kept open through a redraw, and the
+  // member just checked, whose check is drawn once.
   function onlyUnmarked() { return Boolean(ui.onlyUnmarked); }
+  function othersOpen() { return Boolean(ui.othersOpen); }
   function justChecked() { return ui.justChecked; }
   function pollIsOpen(event) {
     return event.pollOpen && !event.finalized && !event.cancelled && !deadlinePassed(event);
@@ -482,7 +475,8 @@
     if (!event) return '';
     const present = attendanceCounts(event).present;
     const arrived = event.guests.filter(guest => guest.arrived).length;
-    const skipped = event.roster.filter(id => ['early','late'].includes(event.votes[id]) && event.attendance[id] === 'absent').length;
+    // 출석 안 누름 = 불참 (사용자 결정 2026-12-09).
+    const skipped = event.roster.filter(id => ['early','late'].includes(event.votes[id]) && event.attendance[id] !== 'present').length;
     return homeList('지난 일정', 'home-last-title', [homeRow(`event/${event.id}/settlement`, escape(event.title),
       escape(`${dateLabel(event.date)} · 출석 ${present}명 · 게스트 ${arrived}명 · 응답 후 불참 ${skipped}명`))], '');
   }
@@ -671,7 +665,7 @@
       modal.querySelector(`.calendar [data-action="calendar-month"][data-id="${id}"]`)?.focus({preventScroll:true});
       return;
     }
-    // 미확인만 보기 (the live att-filter): hides the checked rows in place, no redraw.
+    // 미출석만 보기 (the live att-filter): hides the checked rows in place, no redraw.
     if (action === 'att-filter') {
       ui.onlyUnmarked = !ui.onlyUnmarked;
       app.querySelector('#attendance')?.toggleAttribute('data-only', ui.onlyUnmarked);
@@ -812,7 +806,8 @@
       event.voteClosed = !event.pollOpen;
       persist(pollIsOpen(event) ? '참석 투표를 열었어요.' : '참석 투표를 닫았어요.');
     } else if (action === 'mark-attendance' && event.date <= today && !event.finalized && event.roster.includes(member)) {
-      if (value === 'present' || value === 'absent') event.attendance[member] = value;
+      // 출석 or not (사용자 결정 2026-12-09: no 결석); a 현장 참석 is the same 출석.
+      if (value === 'present') event.attendance[member] = value;
       else delete event.attendance[member];
       if (value !== 'present' && event.recognized[member] !== 'approved') delete event.recognized[member];
       if (value !== 'present') delete event.shuttles?.[member];
@@ -829,21 +824,7 @@
       }
       ui.justChecked = marks[member] ? `${member}:${action}` : null;
       if (!model.save(state)) showToast('브라우저 저장 공간을 사용할 수 없어요.');
-    } else if (action === 'mark-pending-absent' && event.date <= today && !event.finalized) {
-      // 되돌리기 (사용자 결정 2026-12-09: pressed by mistake once, aiming at a row): only the members this press marked go
-      // back to 미확인, and only while they still read 결석 and the event is not finalized.
-      const marked = event.roster.filter(id => !event.attendance[id]);
-      for (const id of marked) event.attendance[id] = 'absent';
-      const saved = model.save(state);
-      showToast(`미확인 ${marked.length}명을 결석으로 기록했어요.${saved ? '' : ' · 브라우저 저장 공간을 사용할 수 없어요.'}`, () => {
-        const current = state.events.find(item => item.id === event.id);
-        if (!current || current.finalized) return showToast('출석을 확정한 뒤라 되돌릴 수 없어요.');
-        for (const id of marked) if (current.attendance[id] === 'absent') delete current.attendance[id];
-        persist(`${marked.length}명을 다시 미확인으로 돌렸어요.`);
-        renderPage();
-      });
     } else if (action === 'finalize' && event.date <= today && !event.finalized && !event.cancelled) {
-      if (attendanceCounts(event).pending) return showToast('아직 출석을 기록하지 않은 회원이 있어요.');
       event.finalized = true;
       event.pollOpen = false;
       persist('출석을 마감했어요. 통계에 반영됩니다.');
@@ -862,7 +843,9 @@
     if (action === 'cancel-public-vote') return app.querySelector('[data-form="public-vote"] select[name="member"]')?.focus({preventScroll:true});
     Array.from(app.querySelectorAll('[data-action]')).find(button => button.dataset.action === action
       && button.dataset.id === id && button.dataset.member === member
-      && button.getAttribute('aria-label') === controlLabel)?.focus({preventScroll:true});
+      && button.getAttribute('aria-label') === controlLabel)?.focus({preventScroll:true})
+      // 현장 참석 moved the row up (or 출석 off moved it down): focus that member's first button.
+      ?? (action === 'mark-attendance' ? app.querySelector(`#attendance .att-mark[data-member="${CSS.escape(member)}"]`)?.focus({preventScroll:true}) : undefined);
   }
 
   function fieldError(form, key, message) {
@@ -1059,12 +1042,10 @@
       const event = state.events.find(item => item.id === id);
       const member = value('member');
       if (!event || event.date > today || event.finalized || !event.roster.includes(member)) return showToast('지금은 출석을 고칠 수 없어요.');
-      const status = value('status');
+      // 줄서기 인정 only (사용자 결정 2026-12-09): 직접·대타 check the member in; 별도 승인 needs no 출석.
       const recognition = value('recognition');
-      if (status === 'present' || status === 'absent') event.attendance[member] = status;
-      else delete event.attendance[member];
-      if (status !== 'present') delete event.shuttles?.[member];
-      if (recognition === 'approved' || (['direct','substitute'].includes(recognition) && status === 'present')) event.recognized[member] = recognition;
+      if (['direct','substitute'].includes(recognition)) event.attendance[member] = 'present';
+      if (recognition) event.recognized[member] = recognition;
       else delete event.recognized[member];
       message = '출석 기록을 저장했어요.';
     } else if (type === 'vote' || type === 'public-vote') {
