@@ -191,3 +191,41 @@ test('0012 leaves existing schedules unlimited and preserves their responses and
     db.close();
   }
 });
+
+test('0020 adds the guest inviter and the club guest fee without rewriting saved guests or clubs', () => {
+  const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: true });
+  try {
+    db.exec(sources[files[0]]);
+    db.exec(sources[files[1]]);
+    seedSingleClub(db);
+    const migration = '0020_guest_invites.sql';
+    for (const file of files.slice(2, files.indexOf(migration))) db.exec(sources[file]);
+    const saved = snapshot(db);
+    const clubs = db.prepare('SELECT * FROM clubs ORDER BY id').all().map(row => ({ ...row }));
+    assert.ok(saved.guests.length >= 2, 'guests are seeded');
+    db.exec(sources[migration]);
+    const current = snapshot(db);
+    assert.deepEqual(current.guests.map(({ invited_member_id, ...row }) => {
+      assert.equal(invited_member_id, null);
+      return row;
+    }), saved.guests, 'saved guests keep every field, the free-text invited_by included');
+    assert.deepEqual(db.prepare('SELECT * FROM clubs ORDER BY id').all().map(({ guest_fee_won, guest_fee_how, ...row }) => {
+      assert.deepEqual([guest_fee_won, guest_fee_how], [null, '']);
+      return row;
+    }), clubs, 'clubs keep their rows and show no guest fee until organisers set one');
+    for (const table of tables.filter(table => table !== 'guests')) assert.deepEqual(current[table], saved[table], table);
+
+    // A member-added guest points at the member; deleting the member leaves the guest without an inviter.
+    db.prepare("UPDATE guests SET invited_member_id = 'm2' WHERE id = 'g1'").run();
+    assert.throws(() => db.prepare("UPDATE guests SET invited_member_id = 'nobody' WHERE id = 'g2'").run(), /FOREIGN KEY/);
+    for (const table of ['votes', 'attendance', 'roster', 'sessions']) db.prepare(`DELETE FROM ${table} WHERE member_id = 'm2'`).run();
+    db.prepare("DELETE FROM attempts").run();
+    db.prepare("DELETE FROM members WHERE id = 'm2'").run();
+    assert.equal(db.prepare("SELECT invited_member_id FROM guests WHERE id = 'g1'").get().invited_member_id, null);
+    assert.throws(() => db.prepare("UPDATE clubs SET guest_fee_won = -1").run(), /CHECK/);
+    assert.throws(() => db.prepare("UPDATE clubs SET guest_fee_how = ?").run('가'.repeat(41)), /CHECK/);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally {
+    db.close();
+  }
+});

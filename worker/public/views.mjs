@@ -2,7 +2,7 @@ import { shuttlecockMark } from './shuttlecock.mjs';
 import { loadingCenter, shellSkeleton } from './skeleton.mjs';
 import { awaitingVote, eventStage, finished, flowOrder, koreanNow, memberOrder } from './flow.mjs';
 import { calendarBlock, calendarButton, calendarDayPanel } from './calendar.mjs';
-import { eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine, nameNotes, nameBox } from './member-label.mjs';
+import { eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine, nameNotes, nameBox, guestSection, guestFeeLine } from './member-label.mjs';
 
 // Markup follows the demo (app.js, screens.js, share.js) so both share styles.css and share.css. See DESIGN.md.
 const escapeChars = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -329,7 +329,8 @@ function voteCard(event, vote, eligible, voteSaved = false, signedIn = true, { h
     <p class="vote-when">${placeText(event)}</p>`;
   // 마감 한 줄 (사용자 결정 2026-12-09): "20명 참여 · 마감 3시간 전 ›" left the head for the foot of the card, under the
   // button row on the right, in every state (마감, 결과, 로그인 전); it opens 투표 현황 (app.mjs, member-label.mjs).
-  const status = voteStatusLine(event.id, answered, event.deadline, event.canVote && !event.cancelled, Date.now(), icon('chevron-right', 16), esc);
+  const status = voteStatusLine(event.id, answered, event.deadline, event.canVote && !event.cancelled, Date.now(), icon('chevron-right', 16), esc,
+    'vote-status', event.counts?.guests ?? 0);
   const notes = event.notes ? `<p class="public-share-body">${esc(event.notes)}</p>` : '';
   // 취소된 일정 is a state, so it shows; 참석 투표 only names the card for reading programs (2026-12-09).
   const label = event.cancelled ? '취소된 일정' : '';
@@ -364,10 +365,12 @@ function voteResponse(event, vote, eligible, voteSaved = false, signedIn = true,
     response = `<form class="public-form vote-form" data-form="vote" data-id="${esc(event.id)}" data-mode="${vote ? 'result' : 'edit'}">${receipt}
       ${event.capacity ? '<p class="public-form-note">정원이 차면 참석 응답은 대기로 등록돼요. 자리가 나면 순서대로 확정돼요.</p>' : ''}
       <fieldset class="vote-lock"${vote ? ' disabled' : ''}>${choiceFields(event, vote, '점심 함께해요', undefined, event.counts)}</fieldset>
+      ${vote && vote.slot !== 'no' ? guestSection(event.id, vote.guests ?? [], vote.guestFee, esc) : ''}
       <p class="inline-error" role="alert" hidden></p>
       <div class="vote-bar"><button class="share-button vote-submit" type="submit">투표하기</button>
       ${vote ? '<button class="share-button vote-again" type="button" data-action="revote">다시 투표하기</button>' : ''}${statusLine}</div>
-      ${vote ? '<button class="vote-cancel" type="button" data-action="cancel-vote">응답 취소</button>' : ''}</form>`;
+      ${vote ? '<button class="vote-cancel" type="button" data-action="cancel-vote">응답 취소</button>' : ''}</form>
+      ${vote && vote.slot !== 'no' ? `<form id="vote-guest-form-${esc(event.id)}" data-form="vote-guest" data-id="${esc(event.id)}" hidden></form>` : ''}`;
   } else if (event.canVote) {
     response = `<div class="public-form"><p class="public-status"><strong>이 일정에 응답할 수 없어요.</strong>운영진에게 참석 명단을 확인해 주세요.</p>${foot}</div>`;
   }
@@ -1073,7 +1076,7 @@ export function eventScreen(events, detail, { tab = null, own = null, onlyUnmark
   // The three steps of a session are tabs, as in the demo (screens.js eventDetail), so the gym check-in is one tap away.
   const current = tab ?? defaultTab(event);
   const nav = `<nav class="tabs" aria-label="일정 단계">${sessionTabs.map(([name, label]) => `<button type="button" data-action="event-tab" data-id="${name}"${name === current ? ' aria-current="page"' : ''}>${label}</button>`).join('')}</nav>`;
-  const guestList = guestsPanel(guests, settlement?.confirmed);
+  const guestList = guestsPanel(guests, settlement?.confirmed, detail.guestFee);
   // 내 응답 (ROLES.md 2단계: organisers vote as members): one line under the numbers that says the answer and unfolds
   // the same form the members get, so the names to chase stay on the first screen. app.mjs keeps it open through a save.
   const mine = own && (own.eligible || own.vote)
@@ -1270,15 +1273,17 @@ function guestPaymentText(guest) {
 
 // 게스트 (단순화 7): a list on the page like the 회원 명단: the whole row opens 게스트 수정, and the state and cost are
 // words on the line under the name (no chips). Once 마무리 is confirmed the rows are read only.
-function guestsPanel(guests, confirmed) {
-  const facts = guest => [guestStatus[guest.status] ?? '', guest.paid ? '비용 확인' : '비용 미확인', guestPaymentText(guest),
-    guest.level, guest.invitedBy && `${guest.invitedBy} 초대`].filter(Boolean).join(' · ');
+// 게스트 신청 (FLOW.md 14): "신청 · 표은솔 초대 · B급" first — who brings them (the member who asked, else the name an
+// organiser typed), then the 급수 — and the cost after; under the list, the club's 게스트 비용 in one grey line.
+function guestsPanel(guests, confirmed, fee = null) {
+  const facts = guest => [guestStatus[guest.status] ?? '', (guest.invitedMember?.name || guest.invitedBy) && `${guest.invitedMember?.name || guest.invitedBy} 초대`,
+    guest.level && (/^[SA-F]$/.test(guest.level) ? `${guest.level}급` : guest.level), guest.paid ? '비용 확인' : '비용 미확인', guestPaymentText(guest)].filter(Boolean).join(' · ');
   const rows = guests.map(guest => `<li><button type="button" class="event-link" data-action="edit-guest" data-id="${esc(guest.id)}" aria-label="${esc(guest.name)} 게스트 수정"${confirmed ? ' disabled' : ''}>
     <span><strong>${esc(guest.name)}</strong><small>${esc(facts(guest))}</small></span>${confirmed ? '' : icon('chevron-right', 18)}</button></li>`);
   const arrived = guests.filter(guest => guest.status === 'arrived').length;
   return `<section id="guests" class="home-list guest-list" aria-labelledby="guests-title"><header class="list-tools"><h2 id="guests-title" class="stage-title">게스트 ${guests.length}명${guests.length ? `<span class="stage-title-meta"> · 도착 ${arrived}명</span>` : ''}</h2>
       ${button(`${icon('plus', 16)} 게스트 추가`, 'new-guest', { css: 'secondary small', disabled: confirmed })}</header>
-    ${rows.length ? `<ul class="event-list">${rows.join('')}</ul>` : ''}</section>`;
+    ${rows.length ? `<ul class="event-list">${rows.join('')}</ul>` : ''}${guestFeeLine(fee, esc)}</section>`;
 }
 
 export function guestForm(guest = null) {
@@ -1551,7 +1556,10 @@ export function noticesScreen(notices) {
 // rules: the 모임 규칙 this table was counted under (worker/api.mjs progress): its 구간, goal and 콕 수령 대상.
 // 모임 규칙: how this club counts 줄서기 인정 and shows 콕 수령 (worker/api.mjs readRules, saveRules). The defaults are
 // how the app counted before a club could choose; 줄서기 인정 시각 and 출석 체크 방식 come with QR 체크인.
-export function rulesScreen(rules) {
+// guestFee: 게스트 비용 안내 (FLOW.md 14), its own form under the rules: won per guest and how to pay, both optional;
+// members read them under their guests (member-label.mjs guestSection), organisers under the 게스트 list. No account
+// numbers (PRODUCT.md 개인정보 원칙), said where it is typed.
+export function rulesScreen(rules, guestFee = { won: null, how: '' }) {
   const periods = [[1, '반기 통째로 (6개월)'], [2, '반기를 2구간 (3개월씩)'], [3, '반기를 3구간 (2개월씩)'], [6, '매달 (1개월씩)']];
   const kinds = Object.entries(recognitionLabel).map(([kind, label]) => `<label class="form-check"><input type="checkbox" name="kinds" value="${kind}"${rules.kinds.includes(kind) ? ' checked' : ''}><span>${label}</span></label>`);
   const eventKinds = Object.entries(eventKindLabels).map(([kind, label]) => `<label class="form-check"><input type="checkbox" name="eventKinds" value="${kind}"${rules.eventKinds.includes(kind) ? ' checked' : ''}><span>${label}</span></label>`);
@@ -1563,8 +1571,12 @@ export function rulesScreen(rules) {
     <fieldset class="rule-choices"><legend>세는 일정 종류</legend>${eventKinds.join('')}</fieldset>
     <fieldset class="rule-choices"><legend>콕 수령</legend>${rewards.join('')}</fieldset>
 `;
+  const fee = `<div class="form-grid">${field('게스트 비용 (원, 선택)', 'won', guestFee.won ?? '', { wide: true, type: 'number', attrs: 'min="0" max="1000000" step="100" inputmode="numeric"', help: '비우면 회원 화면에 비용 줄이 보이지 않아요.' })}
+      ${field('내는 방법 (선택)', 'how', guestFee.how ?? '', { wide: true, attrs: 'maxlength="40" autocomplete="off" placeholder="당일 현장에서 운영진에게"', help: '계좌번호는 적지 마세요.' })}</div>`;
   return `<div class="plain-page">${pageHead('모임 규칙')}
-    ${form('rules', body, '규칙 저장', '', 'rules-form')}</div>`;
+    ${form('rules', body, '규칙 저장', '', 'rules-form')}
+    <section class="rules-guest-fee" aria-labelledby="guest-fee-title"><h2 id="guest-fee-title">게스트 비용</h2>
+    ${form('guest-fee', fee, '비용 안내 저장', '', 'rules-form')}</section></div>`;
 }
 
 export function progressScreen(year, half, members, rules, gender) {

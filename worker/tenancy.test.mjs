@@ -327,6 +327,10 @@ test('two clubs in the one database never read or change each other\'s records',
   assert.equal((await memberApi('/public/notice/' + a.notice.id)).status, 404);
   assert.equal((await memberApi('/votes/' + a.event.id, { method: 'PUT', body: { slot: 'early', lunch: false } })).status, 404);
   assert.equal((await memberApi('/votes/' + b.event.id, { method: 'PUT', body: { slot: 'early', lunch: false } })).status, 200);
+  // 게스트 신청 (FLOW.md 14): a member of the other club, coming to their own event, cannot bring a guest to this one.
+  assert.equal((await memberApi('/votes/' + a.event.id + '/guests', { method: 'POST', body: { name: '가상 게스트', level: '' } })).status, 404);
+  assert.equal((await request(first, '/votes/' + a.event.id + '/guests', { method: 'POST', cookie: memberBCookie, body: { name: '가상 게스트', level: '' } })).status, 401);
+  assert.equal((await memberApi('/votes/' + b.event.id + '/guests', { method: 'POST', body: { name: '가상 게스트', level: '' } })).status, 201);
 
   // The other club's 모임 규칙 are its own.
   const rulesB = { periods: 6, goal: 1, kinds: ['direct'], reward: 'goal', eventKinds: ['flash'] };

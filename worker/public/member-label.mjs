@@ -69,10 +69,13 @@ export function deadlineLeft(deadline, now = Date.now()) {
 // The line itself, a text button like the 응답 명단's "미응답 n명 ›" (arrow: the chevron icon). open: the vote still takes
 // answers; a closed or cancelled vote says 투표 마감 whatever its deadline. While it is open the 마감 part carries its
 // deadline, so refreshDeadlines can say it again every minute. action: the 가상 체험 opens its dialogs as open-….
-export function voteStatusLine(id, answered, deadline, open, now, arrow, escape, action = 'vote-status') {
+// guests: how many guests come (게스트 신청, FLOW.md 14), apart from the members: "20명 참여 · 게스트 3명 · 마감 …" when any.
+export function voteStatusLine(id, answered, deadline, open, now, arrow, escape, action = 'vote-status', guests = 0) {
   const left = open ? deadlineLeft(deadline, now) : { text: '투표 마감', soon: false };
   const live = open && left.text !== '투표 마감' ? ` data-deadline="${escape(deadline)}"${left.soon ? ' data-soon' : ''}` : '';
-  return `<button type="button" class="vote-status" data-action="${action}" data-id="${escape(id)}" aria-haspopup="dialog"><span>${answered}명 참여</span><span aria-hidden="true">·</span><span class="vote-left"${live}>${left.text}</span>${arrow}</button>`;
+  const dot = '<span aria-hidden="true">·</span>';
+  return `<button type="button" class="vote-status" data-action="${action}" data-id="${escape(id)}" aria-haspopup="dialog"><span>${answered}명 참여</span>${dot}${
+    guests ? `<span>게스트 ${guests}명</span>${dot}` : ''}<span class="vote-left"${live}>${left.text}</span>${arrow}</button>`;
 }
 
 // Every minute the page is shown, and at once when it comes back from hidden (worker/public/app.mjs).
@@ -102,10 +105,45 @@ export function nameBox(title, names = '') {
 // The names are words, not buttons (no 응답 변경 here). people is absent for someone not signed in to this club
 // (worker/api.mjs voteResponses): then each group is its number alone. 투표 미참여 is always a number.
 const slotNames = { early: '선발', late: '후발', no: '불참', waiting: '대기' };
-export function voteStatusBody({ groups, silent, deadline }, escape) {
+export function voteStatusBody({ groups, silent, deadline, guests = 0 }, escape) {
   const notes = person => [person.waitingPosition ? `대기 ${person.waitingPosition}번` : '', person.lunch ? '점심' : '', person.inactive ? '비활성' : ''];
   const chip = person => `<li><span class="name-chip">${memberNameTag(person, escape)}${nameNotes(notes(person), escape)}</span></li>`;
   const block = group => nameBox(`${slotNames[group.slot]} ${group.count}명`, group.people?.length ? `<ul class="name-chips">${group.people.map(chip).join('')}</ul>` : '');
-  return `<div class="roster-names vote-status-names">${groups.map(block).join('')}${nameBox(`투표 미참여 ${silent}명`)}
+  // 게스트 (FLOW.md 14): a number for everyone, never names; members' 정원 apart.
+  return `<div class="roster-names vote-status-names">${groups.map(block).join('')}${guests ? nameBox(`게스트 ${guests}명`) : ''}${nameBox(`투표 미참여 ${silent}명`)}
     <p class="vote-status-deadline">마감기한: ${escape(whenLabel(deadline.slice(0, 10), deadline.slice(11, 16)))}</p></div>`;
+}
+
+// 게스트 신청 (사용자 결정 2026-12-09, FLOW.md 14): under 점심, once one's own answer is 참석 (선발·후발, 대기 included) and
+// the vote takes answers. "함께 올 게스트 n명" and a small "+ 게스트 추가" (up to guestLimit), the guests one grey row each
+// (이름, 급수 grey; × takes back a 신청, a confirmed one says so instead), the add row (이름 + 급수, 입력칸 A안) folded until
+// asked for, then the cost in a grey box: "게스트 비용 1인 5,000원" (hidden while the club has none), how to pay, and that
+// it can change until the deadline. The add row's fields sit in the vote form but belong to their own form after it
+// (form="…"), as forms cannot nest: 투표하기 never sends them and 추가 never sends the vote. The 가상 체험 draws the same
+// markup (share.js, through window.clubMemberLabel).
+export const guestLimit = 2;
+const guestStateWords = { confirmed: '확정', arrived: '도착' };
+export function guestSection(eventId, guests, fee, escape, form = `vote-guest-form-${eventId}`) {
+  const grades = gradeChoices();
+  const title = `vote-guests-title-${escape(eventId)}`;
+  const rows = guests.map(guest => `<li class="vote-guest"><span class="vote-guest-name"><b>${escape(guest.name)}</b>${guest.level ? `<small>${escape(guest.level)}급</small>` : ''}</span>
+      ${guest.status === 'pending' ? `<button type="button" class="vote-guest-remove" data-action="remove-guest" data-id="${escape(guest.id)}" aria-label="${escape(guest.name)} 게스트 빼기"><span aria-hidden="true">×</span></button>`
+        : `<small class="vote-guest-state">${guestStateWords[guest.status] ?? ''}</small>`}</li>`).join('');
+  const full = guests.length >= guestLimit;
+  const add = full ? '' : `<button type="button" class="share-button share-button--secondary vote-guest-open" data-action="add-guest" aria-expanded="false" aria-controls="${escape(form)}-row">+ 게스트 추가</button>`;
+  const row = full ? '' : `<div class="vote-guest-add" id="${escape(form)}-row" hidden>
+      <label class="public-field"><span>이름</span><input name="name" form="${escape(form)}" maxlength="20" autocomplete="off" enterkeyhint="done" required></label>
+      <label class="public-field vote-guest-level"><span>급수</span><select name="level" form="${escape(form)}">${grades.map(([value, label]) => `<option value="${escape(value)}">${escape(label)}</option>`).join('')}</select></label>
+      <button class="share-button share-button--secondary vote-guest-submit" type="submit" form="${escape(form)}">추가</button></div>
+    <p class="inline-error" role="alert" data-for="${escape(form)}" hidden></p>`;
+  const cost = fee?.won != null ? `<p><strong>게스트 비용 1인 ${Number(fee.won).toLocaleString('ko-KR')}원</strong></p>` : '';
+  return `<section class="vote-guests" aria-labelledby="${title}"><header class="vote-guests-head"><h3 id="${title}" tabindex="-1">함께 올 게스트 <span class="vote-guests-count">${guests.length}명</span></h3>${add}</header>
+    ${rows ? `<ul class="vote-guest-list">${rows}</ul>` : ''}${row}
+    <div class="vote-guest-fee">${cost}${fee?.how ? `<p>${escape(fee.how)}</p>` : ''}<p>마감 전까지 빼거나 바꿀 수 있어요.</p></div></section>`;
+}
+
+// 게스트 비용 안내 (모임 규칙) as one grey line: "게스트 비용 1인 5,000원 · 당일 현장에서 운영진에게". Nothing while unset.
+export function guestFeeLine(fee, escape) {
+  const words = [fee?.won != null ? `게스트 비용 1인 ${Number(fee.won).toLocaleString('ko-KR')}원` : '', fee?.how ?? ''].filter(Boolean);
+  return words.length ? `<p class="guest-fee-line">${escape(words.join(' · '))}</p>` : '';
 }

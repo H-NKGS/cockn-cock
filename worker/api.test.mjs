@@ -1494,3 +1494,125 @@ test('기기 기억: wrong tries from everywhere lock an organiser\'s name, exce
   assert.equal((await client('192.0.2.13').request('/api/login', {method:'POST', body:{name:adminId, credential:'316794'},
     headerCookie:phone.cookie.split('; ').find(pair => pair.includes('-device='))})).user.role, 'admin');
 });
+
+// 게스트 신청 (사용자 결정 2026-12-09, FLOW.md 14): a member who answered 참석 brings up to two guests as 신청 while the vote
+// is open, takes back only their own 신청, and 불참 or 응답 취소 takes those back too. Organisers keep the 운영 화면's 게스트.
+test('게스트 신청: members add up to two guests while coming and the vote is open, and take back only their own 신청', async t => {
+  const {client, DB} = setup(t);
+  const admin = client();
+  await admin.adminLogin();
+  const profiles = [{name:'가상 초대 회원', birthday:'19850505'}, {name:'가상 다른 회원', birthday:'19850606'}];
+  for (const profile of profiles) await admin.request('/api/admin/members', {method:'POST', expect:201, body:profile});
+  const {event} = await admin.request('/api/admin/events', {method:'POST', expect:201, body:futureEvent()});
+  const host = client('203.0.113.51');
+  const other = client('203.0.113.52');
+  await host.login(profiles[0].name, '850505');
+  await other.login(profiles[1].name, '850606');
+  const votePath = '/api/votes/' + event.id;
+  const guestPath = votePath + '/guests';
+  const add = (who, body, expect = 201) => who.request(guestPath, {method:'POST', body, expect});
+  const cancel = (who, id, expect = 200) => who.request(guestPath + '/' + id + '/cancel', {method:'POST', body:{}, expect});
+
+  // Signed out: nothing; on the roster but not coming (no answer, 불참): refused.
+  await client('203.0.113.53').request(guestPath, {method:'POST', body:{name:'가상 게스트', level:''}, expect:401});
+  assert.deepEqual(await host.request(votePath), {vote:null, guests:[], guestFee:{won:null, how:''}});
+  await add(host, {name:'가상 게스트', level:''}, 409);
+  await host.request(votePath, {method:'PUT', body:{slot:'no', lunch:false}});
+  await add(host, {name:'가상 게스트', level:''}, 409);
+  await host.request(votePath, {method:'PUT', body:{slot:'late', lunch:false}});
+
+  // 이름 1~20자, 급수 from the members' list.
+  await add(host, {name:'', level:''}, 400);
+  await add(host, {name:'가'.repeat(21), level:''}, 400);
+  await add(host, {name:'가상 게스트', level:'Z'}, 400);
+  const first = await add(host, {name:' 가상 게스트 하나 ', level:'B'});
+  assert.deepEqual(first.guest, {id:first.guest.id, name:'가상 게스트 하나', level:'B', status:'pending'});
+  const second = await add(host, {name:'가상 게스트 둘', level:''});
+  assert.equal(second.guests.length, 2);
+  // At most two at a time (취소 not counted).
+  await add(host, {name:'가상 게스트 셋', level:''}, 409);
+  // The vote card's line counts guests apart from the members; names never leave the organisers' screen.
+  assert.equal((await client('203.0.113.54').request('/api/public/vote/' + event.id)).event.counts.guests, 2);
+  const status = await client('203.0.113.54').request('/api/public/vote/' + event.id + '/responses');
+  assert.equal(status.guests, 2);
+  assert.doesNotMatch(JSON.stringify(status), /가상 게스트/);
+
+  // The organisers see who brings each guest, by member id (the free-text invitedBy untouched).
+  const detail = await admin.request('/api/admin/events/' + event.id);
+  const hostId = detail.roster.find(row => row.name === profiles[0].name).id;
+  assert.deepEqual(detail.guests.map(guest => [guest.name, guest.status, guest.level, guest.invitedBy, guest.invitedMember]), [
+    ['가상 게스트 하나', 'pending', 'B', '', {id:hostId, name:profiles[0].name}],
+    ['가상 게스트 둘', 'pending', '', '', {id:hostId, name:profiles[0].name}]
+  ]);
+
+  // Only one's own 신청: another member is refused, an unknown guest is not there.
+  await other.request(votePath, {method:'PUT', body:{slot:'early', lunch:false}});
+  await cancel(other, first.guest.id, 403);
+  await cancel(host, '00000000-0000-4000-8000-000000000000', 404);
+  assert.deepEqual((await cancel(host, second.guest.id)).guests.map(guest => guest.name), ['가상 게스트 하나']);
+  await cancel(host, second.guest.id);
+  const third = await add(host, {name:'가상 게스트 셋', level:'C'});
+  // Once the organisers confirm a guest, it is theirs to change.
+  await admin.request('/api/admin/events/' + event.id + '/guests', {method:'POST', body:{
+    id:first.guest.id, name:'가상 게스트 하나', level:'B', invitedBy:'', status:'confirmed', paid:false
+  }});
+  await cancel(host, first.guest.id, 409);
+  assert.deepEqual((await admin.request('/api/admin/events/' + event.id)).guests.find(guest => guest.id === first.guest.id).invitedMember,
+    {id:hostId, name:profiles[0].name}, 'an organiser saving the guest keeps who brings it');
+
+  // 불참 takes back the 신청, not the confirmed guest; the organisers' 변경 기록 says who did what.
+  await host.request(votePath, {method:'PUT', body:{slot:'no', lunch:false}});
+  assert.deepEqual((await host.request(votePath)).guests.map(guest => [guest.name, guest.status]), [['가상 게스트 하나', 'confirmed']]);
+  assert.equal((await DB.prepare('SELECT status FROM guests WHERE id = ?').bind(third.guest.id).first()).status, 'cancelled');
+  const log = (await DB.prepare("SELECT action, actor_name, summary FROM audit_log WHERE action IN ('guest.request', 'guest.withdraw') ORDER BY id").all()).results;
+  assert.deepEqual(log.map(row => [row.action, row.actor_name]), [
+    ['guest.request', profiles[0].name], ['guest.request', profiles[0].name], ['guest.withdraw', profiles[0].name],
+    ['guest.withdraw', profiles[0].name], ['guest.request', profiles[0].name], ['guest.withdraw', profiles[0].name]
+  ]);
+  assert.match(log[0].summary, /가상 게스트 하나 \(B급\) · 가상 초대 회원님이 신청/);
+  assert.match(log.at(-1).summary, /가상 게스트 셋 · 가상 초대 회원님이 불참으로 바꿔 함께 취소/);
+
+  // 응답 취소 takes back the 신청 too.
+  const mine = await add(other, {name:'가상 손님', level:''});
+  await other.request(votePath, {method:'PUT', body:{slot:null, lunch:false}});
+  assert.equal((await DB.prepare('SELECT status FROM guests WHERE id = ?').bind(mine.guest.id).first()).status, 'cancelled');
+
+  // Closed, past the deadline or cancelled: no adding or taking back, and nothing changes.
+  await other.request(votePath, {method:'PUT', body:{slot:'early', lunch:false}});
+  const kept = await add(other, {name:'가상 손님 둘', level:''});
+  const eventPath = '/api/admin/events/' + event.id;
+  await admin.request(eventPath, {method:'PATCH', body:{open:false}});
+  await add(other, {name:'가상 손님 셋', level:''}, 409);
+  await cancel(other, kept.guest.id, 409);
+  await admin.request(eventPath, {method:'PATCH', body:{open:true}});
+  await DB.prepare('UPDATE events SET deadline_at = 1 WHERE id = ?').bind(event.id).run();
+  await add(other, {name:'가상 손님 셋', level:''}, 409);
+  await cancel(other, kept.guest.id, 409);
+  await DB.prepare('UPDATE events SET deadline_at = 4102444800, cancelled_at = 1 WHERE id = ?').bind(event.id).run();
+  await add(other, {name:'가상 손님 셋', level:''}, 409);
+  await cancel(other, kept.guest.id, 409);
+  assert.equal((await DB.prepare('SELECT status FROM guests WHERE id = ?').bind(kept.guest.id).first()).status, 'pending');
+  // Organisers still add and change guests whenever (setGuest), as before.
+  await admin.request(eventPath + '/guests', {method:'POST', expect:201, body:{name:'가상 운영진 게스트', status:'confirmed', paid:true}});
+});
+
+// 게스트 비용 안내 (모임 규칙): organisers set the cost and how to pay; members read it with their own vote.
+test('게스트 비용: organisers set the cost per guest and how to pay, empty hides it, and members only read it', async t => {
+  const {client} = setup(t);
+  const admin = client();
+  await admin.adminLogin();
+  await admin.request('/api/admin/members', {method:'POST', expect:201, body:{name:'가상 비용 회원', birthday:'19870707'}});
+  const {event} = await admin.request('/api/admin/events', {method:'POST', expect:201, body:futureEvent()});
+  const member = client('203.0.113.61');
+  await member.login('가상 비용 회원', '870707');
+  assert.deepEqual((await admin.request('/api/admin')).guestFee, {won:null, how:''});
+  await member.request('/api/admin/guest-fee', {method:'PUT', body:{won:5000, how:''}, expect:403});
+  await admin.request('/api/admin/guest-fee', {method:'PUT', body:{won:-1, how:''}, expect:400});
+  await admin.request('/api/admin/guest-fee', {method:'PUT', body:{won:5000, how:'가'.repeat(41)}, expect:400});
+  assert.deepEqual((await admin.request('/api/admin/guest-fee', {method:'PUT', body:{won:5000, how:' 당일 현장에서 운영진에게 '}})).guestFee,
+    {won:5000, how:'당일 현장에서 운영진에게'});
+  assert.deepEqual((await member.request('/api/votes/' + event.id)).guestFee, {won:5000, how:'당일 현장에서 운영진에게'});
+  // Emptied, the members' line is hidden (won null).
+  await admin.request('/api/admin/guest-fee', {method:'PUT', body:{won:'', how:''}});
+  assert.deepEqual((await member.request('/api/votes/' + event.id)).guestFee, {won:null, how:''});
+});
