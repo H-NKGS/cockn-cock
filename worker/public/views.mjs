@@ -1514,10 +1514,12 @@ export function noticeForm(notice = null) {
 export function noticesScreen(notices) {
   // 박스 동작 (DESIGN.md 5): one 더보기 at the notice's top-right holds 링크 복사 · 상단 고정 · 공지 수정 · 카톡 미리보기 · 보관
   // (사용자 요청 2026-11-29: four icons squeezed the date and the title into broken lines). A pinned notice shows its mark.
+  // 공지는 제목 → 날짜 → 본문 (사용자 결정 2026-12-09), as the notice itself and the members' list read: the 더보기 sits on
+  // the title's line.
   const item = notice => `<article class="notice-item">
-    <div class="box-top"><div><div class="notice-date"><time datetime="${esc(notice.date)}">${esc(dateLabel(notice.date))}</time></div>
-      <h2>${pinMark(notice)}${esc(notice.title)}</h2></div>
+    <div class="box-top"><h2>${pinMark(notice)}${esc(notice.title)}</h2>
       ${boxActions(iconAction('more', 'notice-menu', { id: notice.id, label: `${notice.title} 공지 메뉴` }))}</div>
+    <div class="notice-date"><time datetime="${esc(notice.date)}">${esc(dateLabel(notice.date))}</time></div>
     ${notice.body ? `<p class="preserve-lines">${esc(notice.body)}</p>` : ''}
   </article>`;
   // 공지 is what members see; 보관 (사용자 결정 2026-11-29) folds under it, off the members' screens, for the organisers only.

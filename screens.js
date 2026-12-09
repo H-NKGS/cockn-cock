@@ -308,9 +308,9 @@
       const ordered = [...state.notices].sort((a, b) => (a.pinnedAt ?? Infinity) - (b.pinnedAt ?? Infinity) || b.date.localeCompare(a.date));
       // One 더보기 at the notice's top-right holds 링크 복사 · 상단 고정 · 공지 수정 and the rest (the live noticesScreen).
       const item = notice => `<article class="notice-item">
-        <div class="box-top"><div><div class="notice-date"><time datetime="${e(notice.date)}">${e(dateLabel(notice.date))}</time></div>
-          <h2>${pinMark(notice)}${e(notice.title)}</h2></div>
+        <div class="box-top"><h2>${pinMark(notice)}${e(notice.title)}</h2>
           ${boxActions(iconAction('more', 'open-actions', notice.id, `${notice.title} 공지 메뉴`, {kind: 'notice'}))}</div>
+        <div class="notice-date"><time datetime="${e(notice.date)}">${e(dateLabel(notice.date))}</time></div>
         <p class="preserve-lines">${e(notice.body)}</p>
       </article>`;
       // 보관 folds under the list, off the member view (the live noticesScreen, 사용자 결정 2026-11-29).

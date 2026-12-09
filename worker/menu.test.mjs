@@ -36,3 +36,14 @@ test('event stages share one frame', async () => {
   const screens = await readFile('screens.js', 'utf8');
   assert.match(screens, /id="att-summary"/, 'the demo attendance has the summary');
 });
+
+// 공지는 제목 → 날짜 → 본문 (사용자 결정 2026-12-09): the organisers' notice list, live and demo, title line (with 더보기) first.
+test('a notice reads title, date, body', async () => {
+  const views = await readFile('worker/public/views.mjs', 'utf8');
+  const screens = await readFile('screens.js', 'utf8');
+  for (const [name, source] of [['live', body(views, 'export function noticesScreen')], ['demo', screens.slice(screens.indexOf('function notices(state)'))]]) {
+    const item = source.slice(source.indexOf('<article class="notice-item">'));
+    const title = item.indexOf('<h2>'), more = item.indexOf('boxActions('), date = item.indexOf('class="notice-date"'), text = item.indexOf('preserve-lines');
+    assert(title >= 0 && title < more && more < date && date < text, `${name}: title and 더보기, then the date, then the body`);
+  }
+});

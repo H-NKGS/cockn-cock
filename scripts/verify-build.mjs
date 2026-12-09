@@ -115,6 +115,8 @@ const demoPoll = openDemo(() => '#event/e-nov28/poll').html;
 assert.match(demoPoll, /class="roster-open"[^>]*data-action="open-roster"[^>]*data-kind="silent"[^>]*>미응답 4명/);
 assert.match(demoPoll, /data-kind="answered"[^>]*>응답한 20명/);
 assert.doesNotMatch(demoPoll, /class="name-chips"|누르면 응답 변경/);
+// 공지는 제목 → 날짜 → 본문 (사용자 결정 2026-12-09): the organisers' notice list reads as the notice itself.
+assert.match(openDemo(() => '#notices').html, /<article class="notice-item">\s*<div class="box-top"><h2>[^]*?<\/h2>[^]*?<\/div>\s*<div class="notice-date"><time/);
 // 일정 단계 화면 공통 뼈대 (사용자 결정 2026-12-09): no copy button in the poll tab, a summary atop the attendance.
 assert.doesNotMatch(demoPoll, /data-action="copy-link"[^>]*>투표 링크 복사/);
 assert.match(openDemo(() => '#event/e-nov23/attendance').html, /id="att-summary"[^>]*>[^]*?class="vote-total">출석 16 \/ 18명[^]*?미확인 2 · 게스트 도착 1 \/ 2[^]*?출석 16명 · 미확인 2명/);

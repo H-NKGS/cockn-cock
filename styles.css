@@ -534,8 +534,11 @@ button.name-chip { cursor: pointer; }
 .box-action:disabled { opacity: .38; cursor: default; }
 .box-action:disabled:hover { background: transparent; }
 .box-top :is(h2, h3) { word-break: keep-all; overflow-wrap: anywhere; }
-.notice-item .box-top :is(h2, h3) { margin-bottom: 0; }
-.notice-item .box-top + p { margin-top: var(--space-8); }
+/* 공지는 제목 → 날짜 → 본문 (사용자 결정 2026-12-09): the title first with 더보기 on its line, the date under it in grey 400,
+   then the start of the body. */
+.notice-item .box-top :is(h2, h3) { margin: 0; }
+.notice-item .notice-date { margin-top: var(--space-4); font-weight: 400; }
+.notice-item .notice-date + p { margin-top: var(--space-8); }
 .filters { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); }
 .search-field { display: block; position: relative; min-width: 145px; }
 .search-field svg { pointer-events: none; position: absolute; top: 50%; translate: 0 -50%; left: 10px; color: var(--muted); }
