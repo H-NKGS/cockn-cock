@@ -3,7 +3,7 @@ import {
   accountActions, adminHome, adminMenu, adminShell, appSections, attendanceForm, attendanceListed, attendanceRow, attendanceCount, attendanceSummary, brand, button,
   calendarScreen, countEvent, deadlinePassed, esc, eventDefaults, eventForm, eventMenu, eventScreen, noticeMenu,
   icon, loader, loadingPage, menuIcon, messagePage,
-  guestForm, guestsPanel, homeScreen, loginForm, loginTitle, memberEventsScreen, memberFilterMenu, memberNoticesScreen, memberRowMenu, memberDetailScreen, memberScreen, emptyMemberFilter, resetBirthdayForm, memberRecordScreen, membersScreen, peopleScreen, personScreen,
+  confirmBody, guestForm, guestsPanel, homeScreen, loginForm, loginTitle, memberEventsScreen, memberFilterMenu, memberNoticesScreen, memberRowMenu, memberDetailScreen, memberScreen, emptyMemberFilter, resetBirthdayForm, memberRecordScreen, membersScreen, peopleScreen, personScreen,
   memberVoteScreen, noticeForm, noticeScreen, noticesScreen, operating, overrideForm, pinForm, progressScreen, reportText,
   rosterList, rosterTitle, rulesScreen, sharePreview, today, voteRoster, voteShareAction, voteSummary,
 } from './views.mjs';
@@ -1105,8 +1105,8 @@ async function doAction(action, itemId, tab, roster = '') {
       }
       const pinned = list.filter(entry => entry.pinnedAt && !entry.settled).sort((a, b) => a.pinnedAt - b.pinnedAt);
       if (pinned.length >= 3) {
-        openDialog('상단 고정', `<p>상단 고정은 ${notice ? '공지' : '일정'} 3개까지예요. 가장 오래 고정한 "${esc(pinned[0].title)}"의 고정을 풀고 이 ${notice ? '공지를' : '일정을'} 고정할까요?</p>`
-          + button('바꿔서 고정하기', notice ? 'confirm-pin-notice' : 'confirm-pin-event', { id: itemId }));
+        openDialog('상단 고정', confirmBody('바꿔서 고정할까요?', `"${esc(pinned[0].title)}"의 고정이 풀려요. 상단 고정은 3개까지예요.`, '',
+          button('바꿔서 고정하기', notice ? 'confirm-pin-notice' : 'confirm-pin-event', { id: itemId, css: 'primary' })));
         break;
       }
       await update(path, 'PATCH', { pinned: true }, '맨 위에 고정했어요.');
@@ -1116,8 +1116,9 @@ async function doAction(action, itemId, tab, roster = '') {
     case 'cancel-event': {
       const event = state.detail?.event;
       if (!event || event.id !== itemId) return showSaved('일정이 바뀌어 새로 불러왔어요.');
-      openDialog('일정 취소', `<p>"${esc(event.title)}" 일정을 취소할까요? 투표가 닫혀요. ${event.published ? '회원은 기존 링크에서 취소 상태를 확인할 수 있어요. ' : ''}받은 응답은 지우지 않고, 취소 풀기로 되돌릴 수 있어요.</p>
-        <p>취소 사유는 일정 수정의 공개 안내에 적으면 회원에게 보여요.</p>` + button('일정 취소하기', 'confirm-cancel-event', { id: itemId }));
+      openDialog('일정 취소', confirmBody('일정을 취소할까요?',
+        `"${esc(event.title)}" 투표가 닫혀요. 받은 응답은 남고, 취소 풀기로 되돌릴 수 있어요.`,
+        '취소 사유는 일정 수정의 공개 안내에 적으면 회원에게 보여요.', button('일정 취소하기', 'confirm-cancel-event', { id: itemId, css: 'primary' })));
       break;
     }
     case 'confirm-cancel-event':
@@ -1269,8 +1270,8 @@ async function doAction(action, itemId, tab, roster = '') {
     case 'delete-member': {
       const member = state.memberDetail;
       if (!member || member.id !== itemId) return showSaved('회원 명단이 바뀌어 새로 불러왔어요.');
-      openDialog('회원 삭제', `<p>${esc(member.name)}님과 투표·출석·줄서기 인정 기록이 모두 지워지고 되돌릴 수 없어요. 기록을 남기려면 활동 중지로 두세요.</p>`
-        + button('삭제', 'confirm-delete-member', { id: itemId }));
+      openDialog('회원 삭제', confirmBody(`${esc(member.name)}님을 삭제할까요?`, '투표·출석·줄서기 인정 기록이 모두 지워지고 되돌릴 수 없어요. 기록을 남기려면 활동 중지로 두세요.',
+        '', button('삭제', 'confirm-delete-member', { id: itemId, css: 'primary' })));
       break;
     }
     case 'confirm-delete-member': {
@@ -1286,7 +1287,7 @@ async function doAction(action, itemId, tab, roster = '') {
     case 'reset-member': {
       const { member } = await request(`/api/admin/members/${id(itemId)}`);
       openDialog('비밀번호 초기화', member.birthday
-        ? `<p>${esc(member.name)}님의 비밀번호를 생년월일 6자리로 초기화해요.</p>` + button('초기화', 'confirm-reset-member', { id: itemId })
+        ? confirmBody(`${esc(member.name)}님의 비밀번호를 초기화할까요?`, '비밀번호가 생년월일 6자리로 돌아가요.', '', button('초기화', 'confirm-reset-member', { id: itemId, css: 'primary' }))
         : resetBirthdayForm(itemId));
       break;
     }
@@ -1298,8 +1299,8 @@ async function doAction(action, itemId, tab, roster = '') {
     case 'remove-organizer': {
       const organizer = state.admin.organizers.find(person => person.id === itemId);
       if (!organizer) return showSaved('운영진 목록이 바뀌어 새로 불러왔어요.');
-      openDialog('운영 권한 끄기', `<p>${esc(organizer.name)}님의 운영 권한이 꺼지고 로그인이 바로 끊겨요. 회원으로는 남아 지금 번호로 다시 로그인해 투표할 수 있어요.</p>`
-        + button('끄기', 'confirm-remove-organizer', { id: itemId }));
+      openDialog('운영 권한 끄기', confirmBody(`${esc(organizer.name)}님의 운영 권한을 끌까요?`, '로그인이 바로 끊겨요. 회원으로는 남아 지금 번호로 다시 로그인해 투표할 수 있어요.',
+        '', button('끄기', 'confirm-remove-organizer', { id: itemId, css: 'primary' })));
       break;
     }
     // 운영 권한 켜기 on a member's page (views.mjs organizerAccess).

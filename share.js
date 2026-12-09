@@ -93,11 +93,11 @@
           <input id="share-link" type="text" value="${helpers.escape(link.href)}" readonly>
         </label>
         <div class="share-dialog-actions">
-          <button type="button" class="share-button share-button--secondary" data-route="${helpers.escape(publicRoute)}">받는 화면 보기</button>
           <button type="button" class="share-button share-button--primary" data-action="copy-share"${link.published ? ' data-published-link' : ''}>링크 복사</button>
+          <button type="button" class="share-button share-button--secondary" data-route="${helpers.escape(publicRoute)}">받는 화면 보기</button>
         </div>
         <p class="share-feedback" role="status"></p>
-        <p class="share-preview-note">${linkNote}</p>
+        <p class="share-preview-note aux-note">${linkNote}</p>
       </div>`;
   }
 
@@ -246,7 +246,7 @@
         <dl class="public-event-facts"><div><dt>콕 수령</dt><dd><strong>${row.met ? '수령 대상' : '미수령'}</strong></dd></div>
           ${period(credits.ranges[0], row.first)}${period(credits.ranges[1], row.second)}
           <div><dt>출석</dt><dd>이번 반기 ${attendedThisHalf(state, member, flowNow.day)}회</dd></div></dl>
-        <p class="public-form-note">${escape(credits.period)} · 확정된 일정의 기록이에요.</p></div></section>`, helpers, ['member-people', '회원']);
+        <p class="public-form-note aux-note">${escape(credits.period)} · 확정된 일정의 기록이에요.</p></div></section>`, helpers, ['member-people', '회원']);
   }
 
   function renderPublic(route, state, helpers) {

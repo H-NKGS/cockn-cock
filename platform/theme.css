@@ -30,11 +30,13 @@
   --dur-arrive: 220ms;
   --dur-nudge: 300ms;
   --shuttle-turn: 3s;
-  /* Type (DESIGN.md 2): three steps and two weights (400, 600) for every club screen. Nothing smaller than 16px: members
-     of every age read these on a phone (사용자 결정 2026-11-28; the old 14px step was 75% of the text). */
+  /* Type (DESIGN.md 2): four steps and two weights (400, 600) for every club screen. Nothing smaller than 16px but
+     보조 글 (--t4 14px, 사용자 결정 2026-12-09, part of 2026-11-28 changed): a help line or example under a field or
+     a screen, a footnote, a tail like "(선택)", a quiet text button that goes back. Always 400 in --subtle. */
   --t1: 1.375rem;
   --t2: 1.125rem;
   --t3: 1rem;
+  --t4: .875rem;
   /* Colour (DESIGN.md 1, 사용자 결정 2026-11-28): white, black, grey and one bright lime, nothing else. The greys are
      the plain neutral scale of common UI kits (R = G = B), taken as they are. */
   --white: #ffffff;
@@ -54,6 +56,9 @@
   --surface: var(--white);
   --ink: var(--black);
   --muted: var(--gray-600);
+  /* 보조 글 (--t4) only (환씨 승인 2026-12-09, 적대적 검증): #666, 5.74:1 on white, 5.27:1 on --paper and --gray-100.
+     An underlined 보조 글자 버튼 has a --gray-300 1px line 4px below. */
+  --subtle: var(--muted-soft);
   --court: var(--black);
   --court-deep: var(--gray-800);
   --action: var(--black);

@@ -145,6 +145,8 @@ main.page-width { padding-block: var(--space-24) var(--space-64); }
   background: var(--surface);
 }
 .intro-note { color: var(--muted); font-size: var(--t3); word-break: keep-all; }
+/* 보조 글 (DESIGN.md 2장): help under the club-address field and the demo note. */
+.intro-note.aux-note { color: var(--subtle); font-size: var(--t4); font-weight: 400; }
 
 .flow-steps { display: grid; margin: 0; padding: 0; list-style: none; }
 .flow-steps li {

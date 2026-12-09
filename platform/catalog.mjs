@@ -78,7 +78,7 @@ export function renderCatalog({ basePath, mode, demo = null }) {
             <input id="club-address" name="club" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="64" placeholder="영문 주소" required>
             <button class="try-link try-link-primary" type="submit">들어가기</button>
           </div>
-          <p class="intro-note">카톡으로 받은 모임 링크에서 /clubs/ 뒤의 영문이에요. 회원과 운영진 모두 여기서 들어가요.</p>
+          <p class="intro-note aux-note">카톡으로 받은 모임 링크에서 /clubs/ 뒤의 영문이에요. 회원과 운영진 모두 여기서 들어가요.</p>
         </form>
         <p class="intro-note console-entry"><a href="${root}console/">총괄 관리자 로그인</a></p>
       </div>
@@ -93,7 +93,7 @@ export function renderCatalog({ basePath, mode, demo = null }) {
         <div class="try-links">
           ${links.map(([href, label, css = '']) => `<a class="try-link${css}" href="${escape(href)}">${label}</a>`).join('\n          ')}
         </div>
-        <p class="intro-note">가상 데이터예요. 바꾼 내용은 이 브라우저에만 저장돼요.</p>
+        <p class="intro-note aux-note">가상 데이터예요. 바꾼 내용은 이 브라우저에만 저장돼요.</p>
       </div>
     </section>` : '';
 

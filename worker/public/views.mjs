@@ -151,8 +151,10 @@ function fieldName(label) {
 }
 
 // pair: one of two that sit side by side even on a phone (시작·종료, 선발·후발; 입력칸 시안 v1, 기준 9).
-function field(label, name, value = '', { type = 'text', attrs = '', wide = false, pair = false, help = '' } = {}) {
-  return `<label class="form-field${wide ? ' form-field-full' : pair ? ' form-field-pair' : ''}"><span>${fieldName(label)}</span><input name="${name}" type="${type}" value="${esc(value)}" ${attrs}>${help ? `<small class="form-note">${help}</small>` : ''}</label>`;
+// help is 보조 글 (--t4); rule is a condition to keep or a warning ("~는 피해주세요", "~는 적지 마세요"), which stays 16px
+// (DESIGN.md 2장, 환씨 승인 2026-12-09).
+function field(label, name, value = '', { type = 'text', attrs = '', wide = false, pair = false, help = '', rule = '' } = {}) {
+  return `<label class="form-field${wide ? ' form-field-full' : pair ? ' form-field-pair' : ''}"><span>${fieldName(label)}</span><input name="${name}" type="${type}" value="${esc(value)}" ${attrs}>${help ? `<small class="form-note aux-note">${help}</small>` : ''}${rule ? `<small class="form-note">${rule}</small>` : ''}</label>`;
 }
 
 function textarea(label, name, value, attrs = '') {
@@ -169,6 +171,12 @@ function select(label, name, choices, current, attrs = '') {
 
 function note(text) {
   return `<p class="form-note">${text}</p>`;
+}
+
+// 확인 창 (사용자 결정 2026-12-09, DESIGN.md 5 대화창): the 로그인 창 B안 shape. The dialog's own title is for readers;
+// the eye reads the question, its grey explanation (16px --muted), a 보조 글 note, and the one full-width button.
+export function confirmBody(question, text, note, action) {
+  return `<div class="confirm"><p class="dialog-hero-title">${question}</p>${text ? `<p class="confirm-text">${text}</p>` : ''}${note ? `<p class="aux-note">${note}</p>` : ''}${action}</div>`;
 }
 
 function form(kind, body, label, id = '', css = '', extra = '') {
@@ -267,7 +275,7 @@ export function pinForm({ organizer = false } = {}) {
     help: organizer ? '지금 로그인할 때 쓰는 번호를 입력해 주세요. 생년월일 6자리나 받은 임시 번호도 돼요.' : '지금 로그인할 때 쓰는 생년월일, PIN 또는 임시 번호를 입력해 주세요.',
   }) + field(`새 ${word}`, 'newPin', '', {
     type: 'password', wide: true, attrs: `autocomplete="new-password" enterkeyhint="next" ${pin}`,
-    help: '숫자 6자리를 사용해 주세요. 생년월일과 연속·반복 숫자는 피해주세요.',
+    rule: '숫자 6자리를 사용해 주세요. 생년월일과 연속·반복 숫자는 피해주세요.',
   }) + field(`새 ${word} 확인`, 'confirmPin', '', {
     type: 'password', wide: true, attrs: `autocomplete="new-password" enterkeyhint="done" ${pin}`,
   }), `새 ${word} 저장`, '', 'form-grid');
@@ -482,7 +490,7 @@ function recordCard(record, { detail = true, title = '내 기록', attended = nu
         // The 구간 alone names the row ("7~9월 인정" broke into "인 / 정" in the narrow name column).
         return `<div><dt>${months[index]}</dt><dd>줄서기 인정 ${marks.length}/${record.goal}회 · <strong>${remaining ? `${remaining}회 남음` : '목표 달성'}</strong></dd></div>`;
       }).join('')}${attended === null ? '' : `<div><dt>출석</dt><dd>이번 반기 ${attended}회</dd></div>`}</dl>
-    <p class="public-form-note">${record.year}년 ${record.half === 1 ? '상반기' : '하반기'} · 확정된 일정의 기록이에요.</p>
+    <p class="public-form-note aux-note">${record.year}년 ${record.half === 1 ? '상반기' : '하반기'} · 확정된 일정의 기록이에요.</p>
     ${detail ? `<details class="event-past"><summary>출석·인정 상세</summary>
     ${attendanceMonths(record.year, record.attendance)}
     ${record.periods.map((marks, index) => markSlots(periodName(record.periods.length, index), months[index], marks, record.goal)).join('')}
@@ -648,10 +656,10 @@ export function loginForm(name, numberStep) {
         maxlength="6" pattern="[0-9]{6}" data-login-code aria-describedby="login-hint" required>
       <span class="login-code-cells" aria-hidden="true">${'<span></span>'.repeat(6)}</span>
     </span>
-    <p class="login-hint" id="login-hint"><span>처음이면 생년월일 6자리예요</span> <span>예: 1965년 3월 5일생 → 650305</span></p>`;
+    <p class="login-hint aux-note" id="login-hint"><span>처음이면 생년월일 6자리예요</span> <span>예: 1965년 3월 5일생 → 650305</span></p>`;
   const heading = numberStep
-    ? `<p class="login-heading" id="login-greeting">${esc(name)}님, 반가워요</p>`
-    : '<p class="login-heading" aria-hidden="true">로그인</p>';
+    ? `<p class="dialog-hero-title" id="login-greeting">${esc(name)}님, 반가워요</p>`
+    : '<p class="dialog-hero-title" aria-hidden="true">로그인</p>';
   return `<form class="form login-form" aria-label="로그인" data-form="${numberStep ? 'login' : 'login-name'}">
       <div class="login-intro">${heading}<p class="login-lead"${numberStep ? ' aria-hidden="true"' : ''}>${numberStep ? '생년월일 6자리 또는 내 PIN' : '성함을 입력해 주세요'}</p></div>
       <div class="login-field">
@@ -661,7 +669,7 @@ export function loginForm(name, numberStep) {
         <p id="login-error" class="inline-error" role="alert" hidden></p>
       </div>
       <button type="submit" class="btn btn-primary login-submit"${numberStep ? ' hidden' : ''}>${numberStep ? '로그인' : '다음'}</button>
-      ${numberStep ? '<button type="button" class="login-retry" data-action="login-back">이름 다시 입력</button>' : ''}
+      ${numberStep ? '<button type="button" class="login-retry aux-button" data-action="login-back">이름 다시 입력</button>' : ''}
     </form>`;
 }
 
@@ -704,8 +712,8 @@ export function sharePreview(link, preview) {
     : '<p class="form-note">미리보기를 불러오지 못했어요. 링크는 그대로 복사할 수 있어요.</p>';
   return `<div class="share-preview">${chat}
     <label class="share-link-field"><span>단체방에 붙여 넣을 링크</span><input type="text" value="${esc(link)}" readonly></label>
-    <div class="share-dialog-actions"><a class="share-button share-button--secondary" href="${esc(link)}" target="_blank" rel="noopener">링크 열기</a>
-      <button type="button" class="share-button share-button--primary" data-action="copy-share-link" data-id="${esc(link)}">링크 복사</button></div></div>`;
+    <div class="share-dialog-actions"><button type="button" class="share-button share-button--primary" data-action="copy-share-link" data-id="${esc(link)}">링크 복사</button>
+      <a class="share-button share-button--secondary" href="${esc(link)}" target="_blank" rel="noopener">링크 열기</a></div></div>`;
 }
 
 export function brand(club) {
@@ -1265,7 +1273,7 @@ export function attendanceForm(person, kinds) {
   const shown = Object.entries(recognitionLabel).filter(([kind]) => kinds.includes(kind) || kind === person.recognition);
   return form('attendance',
     `<div class="form-grid">${select('줄서기 인정', 'recognition', [['', '해당 없음'], ...shown], person.recognition)}</div>
-    <p class="form-note">직접·대타 인정은 출석도 함께 기록해요.</p>`, '기록 저장', person.id);
+    <p class="form-note aux-note">직접·대타 인정은 출석도 함께 기록해요.</p>`, '기록 저장', person.id);
 }
 
 export function overrideForm(event, person) {
@@ -1308,7 +1316,7 @@ export function guestForm(guest = null) {
     ${inviter}
     ${select('상태', 'status', Object.entries(guestStatus), guest?.status ?? 'pending')}</div>`
     + check('게스트 비용 확인', 'paid', guest?.paid)
-    + `<details class="event-past"${guestPaymentText(guest ?? {}) ? ' open' : ''}><summary>이체·콕 기록 (선택)</summary>
+    + `<details class="event-past"${guestPaymentText(guest ?? {}) ? ' open' : ''}><summary>이체·콕 기록 <span class="field-aside">(선택)</span></summary>
     <div class="form-grid">
       ${field('이체액 (원)', 'transferWon', guest?.transferWon ?? '', { type: 'number', attrs: 'min="0" max="10000000" step="1" inputmode="numeric"' })}
       ${field('받은 콕 (개)', 'receivedShuttles', guest?.receivedShuttles ?? '', { type: 'number', attrs: 'min="0" max="10000000" step="1" inputmode="numeric"' })}
@@ -1335,7 +1343,7 @@ export function settlementPanel(value, counts, carry = null, guests = [], roster
     ['이전 이월 (개)', 'openingShuttles', opening], ['이번에 추가 (개)', 'addedShuttles', s.addedShuttles ?? 0],
     ['이번에 사용 (개)', 'usedShuttles', s.usedShuttles ?? 0],
   ]).map(([label, key, amount]) => numberField(label, key, amount)).join('');
-  const stock = legacy ? '' : `<p class="form-note">${!value && carry ? `${dateLabel(carry.date)} ${esc(carry.time)} 확정 잔량을 불러왔어요. ` : ''}게스트 콕을 공용 재고에 넣었다면 추가 수량에 포함해 주세요.</p>
+  const stock = legacy ? '' : `<p class="form-note aux-note">${!value && carry ? `${dateLabel(carry.date)} ${esc(carry.time)} 확정 잔량을 불러왔어요. ` : ''}게스트 콕을 공용 재고에 넣었다면 추가 수량에 포함해 주세요.</p>
     <p class="stock-total" aria-live="polite">최종 잔량 <strong data-stock-total>${s.closingShuttles ?? opening}개</strong></p>`;
   const payment = guestPaymentSummary(guests);
   // 일정 단계 화면 공통 뼈대 (사용자 결정 2026-12-09): the numbers at the top as 참석 투표 and 출석 체크 have them — the
@@ -1586,7 +1594,7 @@ export function rulesScreen(rules, guestFee = { won: null, how: '' }) {
     <fieldset class="rule-choices"><legend>콕 수령</legend>${rewards.join('')}</fieldset>
 `;
   const fee = `<div class="form-grid">${field('게스트 비용 (원, 선택)', 'won', guestFee.won ?? '', { wide: true, type: 'number', attrs: 'min="0" max="1000000" step="100" inputmode="numeric"', help: '비우면 회원 화면에 비용 줄이 보이지 않아요.' })}
-      ${field('내는 방법 (선택)', 'how', guestFee.how ?? '', { wide: true, attrs: 'maxlength="40" autocomplete="off" placeholder="당일 현장에서 운영진에게"', help: '계좌번호는 적지 마세요.' })}</div>`;
+      ${field('내는 방법 (선택)', 'how', guestFee.how ?? '', { wide: true, attrs: 'maxlength="40" autocomplete="off" placeholder="당일 현장에서 운영진에게"', rule: '계좌번호는 적지 마세요.' })}</div>`;
   return `<div class="plain-page">${pageHead('모임 규칙')}
     ${form('rules', body, '규칙 저장', '', 'rules-form')}
     <section class="rules-guest-fee" aria-labelledby="guest-fee-title"><h2 id="guest-fee-title">게스트 비용</h2>

@@ -595,12 +595,30 @@ textarea { min-height: 100px; resize: vertical; }
 .dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
 .dialog > .dialog-head { flex: none; }
 .dialog > :not(.dialog-head) { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--neutral-muted) var(--surface); }
-.dialog-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-8); padding: var(--space-16) var(--space-16) var(--space-12); border-bottom: 1px solid var(--line); }
+.dialog-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-8); }
 .dialog-head h2 { font-size: var(--t2); }
-/* Paragraphs, notes and the one button of a confirm stack 14px apart (the live dialogs and the demo's confirm()). */
-.dialog-body { display: grid; gap: var(--space-16); padding: var(--space-16) var(--space-16); }
+/* 대화창 통일 (사용자 결정 2026-12-09, DESIGN.md 5 대화창): no line under the head or over the buttons; the head 20 12 4 24,
+   the body 12 24 24, the button row 0 24 24. The title stays left, 18px 600 (입력·메뉴·목록 창). */
+.dialog-head { padding: calc(var(--space-16) + var(--space-4)) var(--space-12) var(--space-4) var(--space-24); border-bottom: 0; }
+.dialog-body { display: grid; gap: var(--space-16); padding: var(--space-12) var(--space-24) var(--space-24); }
 .dialog-body > p { word-break: keep-all; }
-.dialog-footer { padding: var(--space-12) var(--space-16) var(--space-16); border-top: 1px solid var(--line); justify-content: flex-end; }
+.dialog-footer { padding: 0 var(--space-24) var(--space-24); border-top: 0; }
+/* The button row: one primary button the full width, 48px; no 취소 (×, Esc and the backdrop close). A window that truly
+   needs a second button stacks it under the primary one. */
+.dialog .form-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
+.dialog .form-actions > .btn { width: 100%; min-height: 48px; justify-content: center; }
+/* 확인 창 (사용자 결정 2026-12-09: the 로그인 창 B안 shape): × alone at the top right, the title for readers only; centred,
+   the big question (.dialog-hero-title), its grey 16px explanation, a 보조 글 note, then the one full-width button. The
+   login window has the same head. */
+/* 로그인 창·확인 창 (#171 승인 시안, 환씨 승인 2026-12-09): × only in a tight head, the body right under it. */
+.dialog:is(.club-login-dialog, :has(.confirm)) .dialog-head { justify-content: flex-end; padding: var(--space-8) var(--space-8) 0; }
+.dialog:is(.club-login-dialog, :has(.confirm)) .dialog-body { padding-top: 0; }
+/* Centred paragraphs keep a lone word off the last line. */
+.confirm > p, .club-login-dialog .dialog-body :is(p, .dialog-hero-title, .login-lead) { text-wrap: balance; }
+.dialog:is(.club-login-dialog, :has(.confirm)) .dialog-head h2 { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; position: absolute; white-space: nowrap; }
+.confirm { display: grid; gap: var(--space-8); text-align: center; }
+.confirm-text { color: var(--muted); font-size: var(--t3); word-break: keep-all; }
+.confirm > .btn { width: 100%; min-height: 48px; margin-top: var(--space-16); justify-content: center; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-12) var(--space-12); }
 .form-field { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; font-weight: 600; font-size: var(--t3); }
 .form-field input, .form-field select, .form-field textarea { width: 100%; font-weight: 400; }
@@ -636,6 +654,18 @@ textarea { min-height: 100px; resize: vertical; }
 .rules-guest-fee h2 { margin: 0; font-size: var(--t2); font-weight: 600; }
 .guest-fee-line { margin: var(--space-8) 0 0; color: var(--muted); font-size: var(--t3); }
 .form-note { font-size: var(--t3); color: var(--muted); }
+/* 보조 글 (DESIGN.md 2, 사용자 결정 2026-12-09): the one place 14px (--t4) is used, always 400 in --subtle. A help line or
+   example under a field or a screen, a footnote, a tail like "(선택)". Never body text, row titles, buttons, values,
+   field labels, pills, money, tables, the date·time·place·deadline one acts on, or an error (16px red). */
+.aux-note { font-size: var(--t4); font-weight: 400; color: var(--subtle); line-height: 1.5; word-break: keep-all; }
+/* 보조 글자 버튼: a quiet way back (이름 다시 입력), underlined in --gray-300, 1px, 4px below, a 44px target. */
+.aux-button { min-height: var(--touch-target); padding: 0 var(--space-8); border: 0; background: none; color: var(--subtle);
+  font-size: var(--t4); font-weight: 400; text-decoration: underline; text-decoration-color: var(--gray-300);
+  text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: pointer; }
+.aux-button:hover { color: var(--ink); }
+/* The big centred title of the 로그인 창 B안 and of a 확인 창 (환씨 결정 2026-12-09): 21px 700 --ink, the two exceptions
+   to the type steps and weights (DESIGN.md 2). Long names wrap. */
+.dialog-hero-title { color: var(--ink); font-size: 1.3125rem; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; word-break: keep-all; }
 /* 비밀번호 재설정 in 회원 수정 (worker/public/views.mjs memberAccess, screens.js memberDialog): under its own line and
    heading, apart from 회원 저장: one line, three numbered steps and a ※ note, then a secondary button that still asks once more. */
 /* A member's page (views.mjs memberDetailScreen, 사용자 요청 2026-11-29): what the club keeps, a grey label and its value on
@@ -1087,7 +1117,7 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 .form-grid { gap: var(--space-16) var(--space-12); }
 .form-field { gap: var(--space-8); }
 .form-field > span:first-child { color: var(--ink); font-weight: 600; }
-.field-aside { color: var(--muted); font-weight: 400; }
+.field-aside { color: var(--subtle); font-size: var(--t4); font-weight: 400; }
 .form-field > .form-note { font-weight: 400; }
 /* 게스트 수정's 초대한 회원 for a guest a member asked for (2026-12-09): read-only words where the box would be, same height. */
 .guest-inviter > p { display: flex; align-items: center; min-height: var(--touch-target); margin: 0; color: var(--ink); font-weight: 400; }
