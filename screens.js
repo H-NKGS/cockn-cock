@@ -635,8 +635,8 @@
         else buttons.push(action('링크 복사', 'copy-link', notice.id, {extra: 'data-kind="notice"'}),
           action(notice.pinnedAt ? '상단 고정 풀기' : '상단 고정', 'toggle-pin', notice.id, {extra: 'data-kind="notice"'}),
           action('공지 수정', 'open-notice', notice.id),
-          action('텍스트 복사', 'copy-notice', notice.id, {symbol: 'clipboard'}),
-          action('카톡 미리보기', 'open-share', notice.id, {symbol: 'share', extra: 'data-kind="notice"'}),
+          action('텍스트 복사', 'copy-notice', notice.id),
+          action('카톡 미리보기', 'open-share', notice.id, {extra: 'data-kind="notice"'}),
           action('보관', 'archive-notice', notice.id, {tone: 'text'}));
       } else {
         const event = state.events.find(item => item.id === dialog.id);
@@ -644,10 +644,10 @@
         const open = !event.finalized && !event.cancelled;
         // 상단 고정 and 일정 수정 first (the live eventMenu); 링크 복사 is on the 참석 응답 panel.
         if (open) buttons.push(action(event.pinnedAt ? '상단 고정 풀기' : '상단 고정', 'toggle-pin', event.id, {extra: 'data-kind="event"'}));
-        buttons.push(action('일정 수정', 'open-event', event.id), action('공지 초안 만들기', 'open-event-notice', event.id, {symbol: 'megaphone'}));
+        buttons.push(action('일정 수정', 'open-event', event.id), action('공지 초안 만들기', 'open-event-notice', event.id));
         if (open && !deadlinePassed(event)) buttons.push(action(event.pollOpen ? '투표 마감' : '투표 열기', 'toggle-poll', event.id));
         if (!event.finalized && event.roster.length) buttons.push(action('응답 조정', 'open-vote', event.id));
-        buttons.push(action('카톡 미리보기', 'open-share', event.id, {symbol: 'share', extra: 'data-kind="vote"'}));
+        buttons.push(action('카톡 미리보기', 'open-share', event.id, {extra: 'data-kind="vote"'}));
         if (!event.cancelled) buttons.push(action('변경 안내 복사', 'copy-event-update', event.id));
         if (open) buttons.push(action('일정 취소', 'cancel-event', event.id, {tone: 'text'}));
       }

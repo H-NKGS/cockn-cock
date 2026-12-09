@@ -1145,7 +1145,7 @@ export function eventMenu({ event, settlement }) {
     button(event.open ? '투표 닫기' : '투표 열기', 'toggle-vote', { css: 'secondary', disabled: !event.published || event.cancelled || (!event.open && deadlinePassed(event)) }),
     button('다음 주 복제', 'clone-event', { css: 'secondary' }),
     // The KakaoTalk preview of the link the copy icon gives (worker/index.mjs shareTags).
-    button(`${icon('share', 16)} 카톡 미리보기`, 'copy-vote', { id: event.id, css: 'secondary', disabled: !event.published }),
+    button('카톡 미리보기', 'copy-vote', { id: event.id, css: 'secondary', disabled: !event.published }),
     event.published && !event.cancelled ? button('변경 안내 복사', 'copy-event-update', { id: event.id, css: 'secondary' }) : '',
     // 일정 취소 (FLOW.md 10): asked once more in its own dialog.
     open ? button('일정 취소', 'cancel-event', { id: event.id, css: 'text' }) : '',
@@ -1159,7 +1159,7 @@ export function noticeMenu(notice) {
     button('링크 복사', 'copy-notice-link', { id: notice.id, css: 'secondary' }),
     button(notice.pinnedAt ? '상단 고정 풀기' : '상단 고정', 'pin-notice', { id: notice.id, css: 'secondary' }),
     button('공지 수정', 'edit-notice', { id: notice.id, css: 'secondary' }),
-    button(`${icon('share', 16)} 카톡 미리보기`, 'copy-notice', { id: notice.id, css: 'secondary' }),
+    button('카톡 미리보기', 'copy-notice', { id: notice.id, css: 'secondary' }),
     button('보관', 'archive-notice', { id: notice.id, css: 'text' }),
   ] : [
     button('다시 공개', 'restore-notice', { id: notice.id, css: 'secondary' }),
