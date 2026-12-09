@@ -156,7 +156,7 @@ p { line-height: 1.58; }
 .list-tools :is(h2, p) { margin: 0; color: inherit; font-size: inherit; font-weight: 400; letter-spacing: 0; }
 /* 운영 홈 (DESIGN.md 4, 단순화 3): one column: the 지금 할 일 card, then lists as rows on the page itself. */
 /* 간격 역할 (DESIGN.md 간격): the page head line to what follows 8, a block with its own heading line 16 more (24 in all). */
-.home-page, .event-page, .plain-page { display: grid; gap: var(--space-8); max-width: 760px; margin-inline: auto; }
+.home-page, .event-page, .plain-page { --stack-gap: var(--space-8); display: grid; gap: var(--stack-gap); max-width: 760px; margin-inline: auto; }
 .home-list { margin-top: var(--space-16); }
 .home-flows .event-link { border-bottom: 1px solid var(--line); }
 :is(.home-list, .event-page, .plain-page) .event-list { border-block: 1px solid var(--line); }

@@ -143,6 +143,18 @@ for (const hash of ['#events', '#member-events']) {
   assert(!page.includes('class="calendar"'), `${hash} keeps the month grid off the page`);
 }
 assert(home.includes(`href="${basePath}share.css"`));
+// 뒤로 자리 (사용자 결정 2026-12-09): on every screen with 뒤로 it is right under the header, the next block 24px below. It
+// is the first thing in 일정's line under the header (.topbar-sub) or in the page (.plain-page, .member-page), and the one
+// rule in share.css puts it there; screens without it keep their top room.
+for (const hash of ['#event/e-nov28', '#event/e-nov28/attendance', '#members/m3', '#members/m3/edit', '#member-people/m3', '#public-vote/e-nov28', '#public-notice/n-schedule']) {
+  const page = openDemo(() => hash).html;
+  const backs = page.match(/class="member-back"/g) ?? [];
+  assert.equal(backs.length, 1, `${hash} has one 뒤로`);
+  assert.match(page, /<div class="(?:topbar-sub|plain-page[^"]*|public-share-page member-page)">\s*(?:<a|<button type="button") class="member-back"/, `${hash} opens with 뒤로 right under the header`);
+}
+const shareCss = (await read('share.css')).toString();
+assert(shareCss.includes('.main-content:has(> :is(.plain-page, .member-page) > .member-back:first-child) { padding-top: 0; }'), '뒤로 drops the content area\'s top room');
+assert(shareCss.includes(':is(.plain-page, .member-page) > .member-back:first-child { margin-bottom: calc(var(--space-24) - var(--stack-gap)); }'), 'the block after 뒤로 starts 24px below it');
 assert.match(openDemo(() => '#public-vote/').html, /공유 내용을 찾을 수 없어요/);
 
 for (const [kind, id, title] of [

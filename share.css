@@ -745,7 +745,7 @@
 }
 
 /* Member club screens (DESIGN.md 5): the same markup in the demo and the live member home. */
-.member-page { display: grid; gap: var(--space-12); padding-top: var(--space-16); }
+.member-page { --stack-gap: var(--space-12); display: grid; gap: var(--stack-gap); padding-top: var(--space-16); }
 /* In the shell (ROLES.md 2·3단계) they keep their one centred column of cards (DESIGN.md 4 회원 화면) inside the content
    area's own padding. */
 .main-content .member-page { width: min(100%, 640px); margin: 0 auto; padding: 0; }
@@ -765,6 +765,14 @@
 .member-back::before { right: 0; }
 .member-back::after { width: 12px; transform-origin: 0 50%; rotate: 37deg; }
 @media (hover: hover) { .member-back:hover { color: var(--ink); } .member-back:hover::before, .member-back:hover::after { background: currentColor; } }
+/* 뒤로 자리 (사용자 결정 2026-12-09), one rule for every screen, the 운영진 일정 상세 its measure: 뒤로 sits right under the
+   header (on a wide screen at the page's top), and what follows starts 24px below it. 일정 has it in .topbar-sub over the
+   content's own 24px; elsewhere it opens the page (.plain-page, .member-page), so the content area drops its top room and
+   the back takes 24px less the page's gap (--stack-gap), the next block's own top margin gone. Screens without 뒤로 keep
+   their top room. */
+.main-content:has(> :is(.plain-page, .member-page) > .member-back:first-child) { padding-top: 0; }
+:is(.plain-page, .member-page) > .member-back:first-child { margin-bottom: calc(var(--space-24) - var(--stack-gap)); }
+:is(.plain-page, .member-page) > .member-back:first-child + * { margin-top: 0; }
 .public-receipt strong { margin-left: var(--space-4); }
 .member-confirmed { margin-left: var(--space-8); color: var(--court); font-weight: 600; }
 .public-status strong { display: block; }
@@ -846,7 +854,7 @@
 /* 단순화 2 (docs/simplify, DESIGN.md 4 회원 화면): inside the club shell a member card is one flat white surface — no
    green or sand head, no grey box around the facts — and the lists (응답할 투표, 이후 일정, 공지, the 일정 and 공지 screens)
    are rows on the page, not cards. The 카톡 share preview outside the shell keeps its brand head. */
-.main-content .member-page { gap: var(--space-8); }
+.main-content .member-page { --stack-gap: var(--space-8); }
 .main-content .public-share-card { border-radius: 15px; }
 .main-content .public-story-head, .main-content .public-story-head.share-art--notice { padding: var(--space-16) var(--space-16) 0; background: none; color: var(--ink); }
 .main-content .public-story-head .share-art-decoration { display: none; }
