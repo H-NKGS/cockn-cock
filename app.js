@@ -613,7 +613,7 @@
     const {action,id,kind,member,value} = control.dataset;
     const controlLabel = control.getAttribute('aria-label');
     const event = state.events.find(item => item.id === id);
-    const openTypes = ['event','notice','repeat','vote','attendance','guest','share','actions','roster'];
+    const openTypes = ['event','notice','repeat','vote','attendance','guest','share','actions','roster','status'];
     if (action === 'open-member') return routeTo(`members/${id || 'new'}`);
     if (action === 'edit-member-form') {
       ui.memberEditFrom = id;

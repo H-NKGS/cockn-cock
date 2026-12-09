@@ -11,6 +11,7 @@ import { shuttlecockMark, spinShuttlecocks } from './shuttlecock.mjs';
 import { loadingKind } from './skeleton.mjs';
 import { flowOrder, koreanNow, memberOrder } from './flow.mjs';
 import { calendarTarget } from './calendar.mjs';
+import { refreshDeadlines, voteStatusBody } from './member-label.mjs';
 
 const main = document.querySelector('#main');
 const account = document.querySelector('#account');
@@ -1126,6 +1127,11 @@ async function doAction(action, itemId, tab, roster = '') {
     case 'roster':
       openRoster(itemId);
       break;
+    // 투표 현황 (사용자 결정 2026-12-09): the vote card's "n명 참여 · 마감 … ›". The server decides what is in it: names for a
+    // signed-in member of this club, numbers for anyone else (worker/api.mjs voteResponses).
+    case 'vote-status':
+      openDialog('투표 현황', voteStatusBody(await request(`/api/public/vote/${id(itemId)}/responses`), esc), 'roster-dialog');
+      break;
     case 'vote-override':
       openDialog('회원 응답 변경', overrideForm(state.detail.event, findRoster(itemId)));
       break;
@@ -1943,8 +1949,11 @@ if (clubPage && club.name) {
     if (event.persisted) void initialize();
   });
   document.addEventListener('visibilitychange', checkSession);
+  // 마감 한 줄: "마감 3시간 전" says it again every minute the page is shown, and at once when it comes back.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDeadlines(main); });
   await initialize();
   setInterval(refreshVoteCounts, 15_000);
+  setInterval(() => { if (!document.hidden) refreshDeadlines(main); }, 60_000);
 } else {
   main.classList.add('narrow');
   main.innerHTML = messagePage('모임을 찾을 수 없어요', '주소를 다시 확인해 주세요.', '<a class="btn btn-secondary" href="/">콕콕콕! 모임 목록으로</a>');

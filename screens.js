@@ -135,6 +135,23 @@
         <div class="dialog-body roster-names">${body || '<p class="muted">해당하는 회원이 없어요.</p>'}</div>`;
     }
 
+    // 투표 현황 (사용자 결정 2026-12-09), the live app.mjs vote-status: the vote card's "n명 참여 · 마감 … ›" opens the
+    // groups with their names (the 체험 shows its example names as a signed-in member would see them), 아직 안 함 as a
+    // number and the exact deadline (member-label.mjs voteStatusBody).
+    function statusDialog(dialog, state) {
+      const event = state.events.find(item => item.id === dialog.id);
+      if (!event) return '';
+      const lists = rosterLists(event, state);
+      const person = member => ({name: member.name, gender: member.gender, ...(event.lunch[member.id] && {lunch: true}),
+        ...(member.status !== 'active' && {inactive: true}), ...(lists.position(member) && {waitingPosition: lists.position(member)})});
+      const group = (slot, people) => ({slot, count: people.length, people: people.map(person)});
+      const groups = ['early', 'late', 'no'].map(slot => group(slot, lists.answered.filter(member => event.votes[member.id] === slot)));
+      if (lists.waiting.length) groups.push(group('waiting', lists.waiting));
+      const silent = lists.silent.filter(member => member.status === 'active').length;
+      return `<header class="dialog-head"><h2 id="dialog-title">투표 현황</h2><button class="icon-btn" type="button" data-action="close-dialog" aria-label="닫기">${icon('x')}</button></header>
+        <div class="dialog-body">${window.clubMemberLabel.voteStatusBody({groups, silent, deadline: `${event.deadline}T${event.deadlineTime}`}, e)}</div>`;
+    }
+
     function eventDetail(route, state) {
       const event = state.events.find(item => item.id === route.id);
       if (!event) return heading('일정', '일정을 찾을 수 없어요.', routeLink('일정 목록', 'events', 'secondary btn-small'));
@@ -386,8 +403,12 @@
         });
     }
 
+    // full: true for a whole row, 'pair' for one of two that sit side by side even on a phone (입력칸 시안 v1, 기준 9). What
+    // a label ends with in brackets is grey: "(선택)" (기준 6: most fields are required, so only the optional ones are
+    // marked), a unit "(낱개)", or a note "(운영진만 볼 수 있어요)".
     function field(label, control, full = false) {
-      return `<label class="form-field${full ? ' form-field-full' : ''}"><span>${label}</span>${control}</label>`;
+      const name = label.replace(/ (\([^()]*\))$/, ' <span class="field-aside">$1</span>');
+      return `<label class="form-field${full === 'pair' ? ' form-field-pair' : full ? ' form-field-full' : ''}"><span>${name}</span>${control}</label>`;
     }
 
     function input(name, value, options = '') {
@@ -399,8 +420,8 @@
     }
 
     function slotFields(event) {
-      return field('선발 시간', input('earlyTime', event.earlyTime, 'type="time" required'))
-        + field('후발 시간', input('lateTime', event.lateTime, 'type="time" required'));
+      return field('선발 시간', input('earlyTime', event.earlyTime, 'type="time" required'), 'pair')
+        + field('후발 시간', input('lateTime', event.lateTime, 'type="time" required'), 'pair');
     }
 
     function form(dialog, title, content, submit = '저장') {
@@ -420,17 +441,17 @@
       // Three groups, as the live eventForm (DESIGN.md 6 UX 점검표 16): what and where, when, what members see.
       const group = (legend, body) => `<fieldset class="form-group"><legend>${legend}</legend><div class="form-grid">${body}</div></fieldset>`;
       return form(dialog, dialog.id ? '일정 수정' : '새 일정',
-        group('기본 정보', field('일정 제목', input('title', event.title, 'required maxlength="80" placeholder="제목을 입력해 주세요"'), true)
-          + field('장소', input('place', event.place, 'required maxlength="100" placeholder="장소를 입력해 주세요"'), true)
+        group('기본 정보', field('일정 제목', input('title', event.title, 'required maxlength="80"'), true)
+          + field('장소', input('place', event.place, 'required maxlength="100"'), true)
           + field('일정 종류', `<select name="kind">${Object.entries(kindLabels).map(([value, label]) => option(value, label, event.kind ?? 'regular')).join('')}</select>`)
-          + field('신청 정원 (선택)', input('capacity', event.capacity, 'type="number" min="1" max="10000" step="1" inputmode="numeric" placeholder="신청 정원 (선택)"') + '<small class="form-note">정원이 차면 대기로 등록돼요.</small>'))
+          + field('신청 정원 (선택)', input('capacity', event.capacity, 'type="number" min="1" max="10000" step="1" inputmode="numeric"') + '<small class="form-note">정원이 차면 대기로 등록돼요.</small>'))
         + group('날짜와 시간', field('날짜', input('date', event.date || today, 'type="date" required'), true)
-          + field('시작 시간', input('time', event.time, 'type="time" required'))
-          + field('종료 시간', input('endTime', event.endTime, 'type="time" required'))
+          + field('시작 시간', input('time', event.time, 'type="time" required'), 'pair')
+          + field('종료 시간', input('endTime', event.endTime, 'type="time" required'), 'pair')
           + slotFields(event)
-          + field('투표 마감일', input('deadline', event.deadline || today, 'type="date" required'))
-          + field('투표 마감 시간', input('deadlineTime', event.deadlineTime, 'type="time" required')))
-        + group('공개 설정', field('안내 메모', `<textarea name="notes" rows="3" maxlength="500" placeholder="준비물이나 안내를 적어 주세요">${e(event.notes || '')}</textarea>`, true)
+          + field('투표 마감일', input('deadline', event.deadline || today, 'type="date" required'), 'pair')
+          + field('투표 마감 시간', input('deadlineTime', event.deadlineTime, 'type="time" required'), 'pair'))
+        + group('공개 설정', field('안내 메모 (선택)', `<textarea name="notes" rows="3" maxlength="500" placeholder="준비물이나 안내를 적어 주세요">${e(event.notes || '')}</textarea>`, true)
           + check('pollOpen', '참석 투표 열기', event.cancelled ? false : event.pollOpen ?? true)));
     }
 
@@ -504,8 +525,8 @@
         + field('일정 이름', input('title', rule.title, 'required maxlength="80"'), true)
         + field('반복 요일', `<select name="weekday">${weekdays.map((day, index) => option(index, day, rule.weekday)).join('')}</select>`)
         + field('투표 마감 (며칠 전)', input('deadlineDays', rule.deadlineDays, 'type="number" min="0" max="6" required'))
-        + field('시작 시간', input('time', rule.time, 'type="time" required'))
-        + field('종료 시간', input('endTime', rule.endTime, 'type="time" required'))
+        + field('시작 시간', input('time', rule.time, 'type="time" required'), 'pair')
+        + field('종료 시간', input('endTime', rule.endTime, 'type="time" required'), 'pair')
         + slotFields(rule)
         + field('투표 마감 시간', input('deadlineTime', rule.deadlineTime, 'type="time" required'))
         + field('장소', input('place', rule.place, 'required maxlength="100"'), true));
@@ -633,7 +654,7 @@
     }
 
     return {eventList, calendarBody, eventDetail, notices, members, memberDetail, memberPage, deleteDialog, statistics, repeat, eventDialog, noticeDialog, repeatDialog, voteDialog, attendanceDialog, guestDialog, pinDialog, cancelDialog,
-      resetDialog, actionsDialog, rosterDialog};
+      resetDialog, actionsDialog, rosterDialog, statusDialog};
   }
 
   window.clubScreens = {
@@ -673,7 +694,8 @@
         reset: view.resetDialog,
         'delete-member': view.deleteDialog,
         actions: view.actionsDialog,
-        roster: view.rosterDialog
+        roster: view.rosterDialog,
+        status: view.statusDialog
       }[dialog.type];
       return render ? render(dialog, state) : '';
     }

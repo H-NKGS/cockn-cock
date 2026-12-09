@@ -9,6 +9,7 @@ const identifier = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 const publicPath = new RegExp(`^/api/public/(vote|notice)/(${identifier})$`);
 const votePath = new RegExp(`^/api/votes/(${identifier})$`);
 const rosterPath = new RegExp(`^/api/roster/(${identifier})$`);
+const responsesPath = new RegExp(`^/api/public/vote/(${identifier})/responses$`);
 const memberPath = new RegExp(`^/api/admin/members/(${identifier})(/reset|/delete)?$`);
 const organizerPath = new RegExp(`^/api/admin/organizers/(${identifier})(/reset)?$`);
 const eventPath = new RegExp(`^/api/admin/events/(${identifier})(?:/(attendance|votes|guests|guest-records|settlement)(?:/(${identifier}))?)?$`);
@@ -370,6 +371,39 @@ async function fetchPublic(db, club, kind, id, signedIn) {
   if (!row) missing();
   const notice = serializeNotice(row);
   return { notice: signedIn ? notice : { ...notice, body: null, preview: noticePreview(row.body) } };
+}
+
+// 투표 현황 (사용자 결정 2026-12-09): the dialog under a vote card's "n명 참여 · 마감 …" line. Everyone with the link sees
+// how many answered each way and how many have not; the names of who answered go only to a signed-in member of this
+// club (readSession is scoped to it, organisers included), so the browser never holds what it may not show. Who has
+// not answered stays a number for everyone here: those names are the organisers' 미응답 창 (views.mjs voteRoster).
+// The people are the organisers' 응답 명단 exactly (eventDetails, views.mjs rosterGroups): the event's roster, an
+// inactive member's answer counted as it is there, 대기 apart, guests not on it, and 아직 안 함 the active without one.
+async function voteResponses(db, club, id, viewer) {
+  const [event, roster] = await db.batch([
+    sql(db, 'SELECT id, deadline FROM events WHERE id = ? AND club_id = ? AND published = 1', id, club),
+    sql(db, `
+      SELECT m.name, m.active, m.gender, v.slot, v.lunch, ${waitingPosition('v', 'e')} AS waiting_position
+      FROM roster r JOIN members m ON r.member_id = m.id JOIN events e ON e.id = r.event_id
+      LEFT JOIN votes v ON v.event_id = r.event_id AND v.member_id = r.member_id
+      WHERE r.event_id = ? AND e.club_id = ? AND e.published = 1 AND m.club_id = e.club_id ORDER BY m.name, m.id
+    `, id, club)
+  ]);
+  if (!event.results[0]) missing();
+  const rows = roster.results;
+  const named = Boolean(viewer);
+  const person = row => ({ name: row.name, gender: row.gender ?? '', ...(row.lunch && { lunch: true }), ...(!row.active && { inactive: true }),
+    ...(row.waiting_position != null && { waitingPosition: row.waiting_position }) });
+  const group = (slot, people) => ({ slot, count: people.length, ...(named && { people: people.map(person) }) });
+  const answered = rows.filter(row => row.slot && row.waiting_position == null);
+  const waiting = rows.filter(row => row.waiting_position != null).sort((a, b) => a.waiting_position - b.waiting_position);
+  return {
+    deadline: event.results[0].deadline,
+    names: named,
+    groups: [...['early', 'late', 'no'].map(slot => group(slot, answered.filter(row => row.slot === slot))),
+      ...(waiting.length ? [group('waiting', waiting)] : [])],
+    silent: rows.filter(row => row.active && !row.slot).length
+  };
 }
 
 // 공지 미리보기: the start of the body on one line, as the notice page before sign-in and the KakaoTalk preview show it.
@@ -1357,6 +1391,11 @@ async function route(request, env) {
   if (!['GET', 'HEAD', 'POST', 'PUT', 'PATCH'].includes(method)) methodNotAllowed();
   const adminRoute = path === '/api/admin' || path.startsWith('/api/admin/');
   const exposed = publicPath.exec(path);
+  const responses = responsesPath.exec(path);
+  if (responses) {
+    if (method !== 'GET' && method !== 'HEAD') methodNotAllowed();
+    return json(await voteResponses(env.DB, env.CLUB_SCOPE, responses[1], await readSession(request, env)));
+  }
   if (path === '/api/public' || exposed) {
     if (method !== 'GET' && method !== 'HEAD') methodNotAllowed();
     // Open without sign-in (사용자 결정, 2026-11-26); a signed-in person adds what fetchPublic keeps for members.

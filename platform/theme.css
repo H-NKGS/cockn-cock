@@ -72,6 +72,14 @@
   --member-mark: var(--gray-600);
   --edge: var(--gray-300);
   --field-line: var(--gray-500);
+  /* 입력칸 A안 (사용자 결정 2026-12-09, DESIGN.md 4): every field is the same box, a white face with a pale 1px edge and no
+     shadow. Focus is a dark grey edge (2px with the inset) only, never lime on white (DESIGN.md 1). */
+  --field-face: var(--white);
+  --field-edge: var(--gray-300);
+  --field-edge-hover: var(--gray-400);
+  --field-edge-focus: var(--gray-700);
+  --field-placeholder: var(--gray-400);
+  --field-picked: color-mix(in srgb, var(--lime) 40%, var(--white));
   --dialog-scrim: #17171773;
   --drawer-scrim: #17171799;
   --dialog-shadow: #17171743;

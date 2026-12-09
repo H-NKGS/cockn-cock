@@ -116,17 +116,19 @@
     return `<label class="public-choice"><input type="${type}" name="${name}"${value ? ` value="${value}"` : ''}${checked ? ' checked' : ''}${type === 'radio' ? ' required' : ''}><span>${bar}<i class="choice-mark" aria-hidden="true"></i><b>${escape(label)}</b>${total ? `<small>${n}명</small>` : ''}</span></label>`;
   }
 
-  function voteForm(event, state, helpers) {
+  // status: the 마감 한 줄 (the live voteResponse), under the buttons or, with no form, at the foot.
+  function voteForm(event, state, helpers, status = '') {
+    const foot = status ? `<div class="vote-foot">${status}</div>` : '';
     // 일정 취소 (FLOW.md 10), as the live memberVoteScreen: no form, and the notes above say why.
     if (event.cancelled) {
-      return `<p class="public-status"><strong>이 일정은 취소됐어요.</strong>${event.notes ? '위 안내를 확인해 주세요.' : ''}</p>`;
+      return `<p class="public-status"><strong>이 일정은 취소됐어요.</strong>${event.notes ? '위 안내를 확인해 주세요.' : ''}</p>${foot}`;
     }
     if (!event.pollOpen || event.finalized || (helpers.deadlinePassed ? helpers.deadlinePassed(event) : event.deadline < helpers.today)) {
-      return '<p class="public-status">현재는 참석 투표를 받고 있지 않아요.</p>';
+      return `<p class="public-status">현재는 참석 투표를 받고 있지 않아요.</p>${foot}`;
     }
 
     const names = event.roster.map(id => state.members.find(member => member.id === id)).filter(Boolean);
-    if (!names.length) return '<p class="public-status">이 일정에 투표할 멤버가 아직 없습니다.</p>';
+    if (!names.length) return `<p class="public-status">이 일정에 투표할 멤버가 아직 없습니다.</p>${foot}`;
 
     const receipt = helpers.publicReceipts?.[event.id];
     const receiptMember = receipt && names.find(member => member.id === receipt.member);
@@ -170,7 +172,7 @@
           <div class="public-choice-list">${choiceRow('checkbox', 'lunch', '', ownLunch, '점심 함께해요', counts.lunch, total, escape)}</div>
         </fieldset>
         <div class="vote-bar"><button class="share-button vote-submit" type="submit">투표하기</button>
-        ${receiptMember ? '<button class="share-button vote-again" type="button" data-action="revote">다시 투표하기</button>' : ''}</div>
+        ${receiptMember ? '<button class="share-button vote-again" type="button" data-action="revote">다시 투표하기</button>' : ''}${status}</div>
         ${receiptMember ? `<button class="vote-cancel" type="button" data-action="cancel-public-vote" data-id="${escape(event.id)}">응답 취소</button>` : ''}
       </form>`;
   }
@@ -262,13 +264,15 @@
     const escape = helpers.escape;
     const voteCounts = window.clubModel.counts(item);
     const open = answering(item, state, helpers);
-    // 카카오톡 투표의 머리, as the live memberVoteScreen: when·where, then how many answered·deadline.
+    // 카카오톡 투표의 머리, as the live voteCard: when, then where. 마감 한 줄 (사용자 결정 2026-12-09) is at the card's foot,
+    // under the buttons, and opens 투표 현황 (screens.js statusDialog); the 체험's clock stands at helpers.flowNow.
     const voteHead = `<p class="vote-when">${escape(helpers.dateLabel(item.date))} <span class="nowrap">${escape(item.time)}–${escape(item.endTime)}</span></p>
-            <p class="vote-when">${escape(item.place)}</p>
-            <p class="vote-meta">${open ? `${voteCounts.early + voteCounts.late + voteCounts.no}명 참여${voteCounts.waiting ? ` · 대기 ${voteCounts.waiting}명` : ''} · ` : ''}마감 ${escape(window.clubMemberLabel.whenLabel(item.deadline, item.deadlineTime))}</p>`;
+            <p class="vote-when">${escape(item.place)}</p>`;
+    const status = window.clubMemberLabel.voteStatusLine(item.id, voteCounts.early + voteCounts.late + voteCounts.no + (voteCounts.waiting ?? 0),
+      `${item.deadline}T${item.deadlineTime}`, open, Date.parse(`${helpers.flowNow.minute}:00+09:00`), helpers.icon('chevron-right', 16), escape, 'open-status');
     const description = `${item.notes ? `<p class="public-share-body">${escape(item.notes)}</p>` : ''}
         ${item.capacity ? (() => { const c = window.clubModel.counts(item); return `<p class="public-form-note">정원 ${item.capacity}명 · 확정 ${c.early + c.late}명${c.waiting ? ` · 대기 ${c.waiting}명` : ''}</p>`; })() : ''}
-        ${voteForm(item, state, helpers)}
+        ${voteForm(item, state, helpers, status)}
         ${open ? '' : countsBlock(item, escape)}`;
     // 취소된 일정 is a state and shows; 참석 투표 names the card for reading programs only (the live voteCard).
     const label = item.cancelled ? '취소된 일정' : '';

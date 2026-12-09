@@ -816,6 +816,60 @@ test('members see vote counts without names and their own half-year record', asy
   assert.deepEqual([ruled.periods, ruled.goal, ruled.reward, ruled.eligible], [[marks], 1, 'goal', true]);
 });
 
+// 투표 현황 (사용자 결정 2026-12-09): the vote card's dialog. Names only for a signed-in member of the club, decided by the
+// server; 아직 안 함 a number for everyone; groups and 비활성 as the organisers' 응답 명단.
+test('투표 현황: names go to signed-in members of the club only, and who has not answered stays a number', async t => {
+  const {client} = setup(t);
+  const admin = client();
+  await admin.adminLogin();
+  const profiles = [{name:'가상 회원 가', birthday:'19800101', gender:'female'}, {name:'가상 회원 나', birthday:'19800202'},
+    {name:'가상 회원 다', birthday:'19800303'}, {name:'가상 회원 라', birthday:'19800404'}];
+  const members = [];
+  for (const profile of profiles) members.push((await admin.request('/api/admin/members', {method:'POST', expect:201, body:profile})).member);
+  const {event} = await admin.request('/api/admin/events', {method:'POST', expect:201, body:futureEvent()});
+  const voters = [];
+  for (const [index, profile] of profiles.slice(0, 3).entries()) {
+    const voter = client('203.0.113.' + (31 + index));
+    await voter.login(profile.name, profile.birthday.slice(2));
+    voters.push(voter);
+  }
+  const votePath = '/api/votes/' + event.id;
+  await voters[0].request(votePath, {method:'PUT', body:{slot:'early', lunch:true}});
+  await voters[1].request(votePath, {method:'PUT', body:{slot:'no', lunch:false}});
+  await voters[2].request(votePath, {method:'PUT', body:{slot:'late', lunch:false}});
+  // An inactive member's answer stays in its group, as in the organisers' 응답 명단, marked 비활성.
+  await admin.request('/api/admin/members/' + members[2].id, {method:'PATCH', body:{active:false}});
+  const path = '/api/public/vote/' + event.id + '/responses';
+
+  // Before sign-in (a 카톡 link): how many each way, no names anywhere in the answer.
+  const outsider = await client('203.0.113.40').request(path);
+  assert.equal(outsider.names, false);
+  assert.deepEqual(outsider.groups, [{slot:'early', count:1}, {slot:'late', count:1}, {slot:'no', count:1}]);
+  // 아직 안 함: the active on the roster without an answer (가상 회원 라 and the organiser).
+  assert.equal(outsider.silent, 2);
+  assert.equal(outsider.deadline, event.deadline);
+  assert.doesNotMatch(JSON.stringify(outsider), /가상 회원|fixture-organizer/);
+  // A member of the club sees the names, 점심 and 비활성 beside them; 아직 안 함 is still a number.
+  const member = await voters[0].request(path);
+  assert.equal(member.names, true);
+  assert.deepEqual(member.groups, [
+    {slot:'early', count:1, people:[{name:'가상 회원 가', gender:'female', lunch:true}]},
+    {slot:'late', count:1, people:[{name:'가상 회원 다', gender:'', inactive:true}]},
+    {slot:'no', count:1, people:[{name:'가상 회원 나', gender:''}]},
+  ]);
+  assert.equal(member.silent, 2);
+  assert.doesNotMatch(JSON.stringify(member), /가상 회원 라|fixture-organizer|"id"/);
+  // Organisers are members (ROLES.md 1단계): the same dialog, the same number for 아직 안 함.
+  const organizer = await admin.request(path);
+  assert.deepEqual([organizer.names, organizer.silent], [true, 2]);
+  // A forged or stale cookie counts as signed out; an unknown or unpublished event is not there.
+  assert.equal((await client('203.0.113.41').request(path, {headerCookie:'__Host-suncok19-member=forged'})).names, false);
+  await voters[0].request('/api/public/vote/00000000-0000-4000-8000-000000000000/responses', {expect:404});
+  await admin.request('/api/admin/events/' + event.id, {method:'PATCH', body:{published:false, open:false}});
+  await voters[0].request(path, {expect:404});
+  await voters[0].request(path, {method:'PUT', body:{}, expect:405});
+});
+
 test('공지: saving publishes, 보관 takes one down and lets go of its pin, 다시 공개 brings it back', async t => {
   const {client, DB} = setup(t);
   const admin = client();

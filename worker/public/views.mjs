@@ -2,7 +2,7 @@ import { shuttlecockMark } from './shuttlecock.mjs';
 import { loadingCenter, shellSkeleton } from './skeleton.mjs';
 import { awaitingVote, eventStage, finished, flowOrder, koreanNow, memberOrder } from './flow.mjs';
 import { calendarBlock, calendarButton, calendarDayPanel } from './calendar.mjs';
-import { eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead } from './member-label.mjs';
+import { eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine } from './member-label.mjs';
 
 // Markup follows the demo (app.js, screens.js, share.js) so both share styles.css and share.css. See DESIGN.md.
 const escapeChars = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -142,12 +142,19 @@ function option(value, label, selected) {
   return `<option value="${esc(value)}"${String(selected ?? '') === String(value) ? ' selected' : ''}>${esc(label)}</option>`;
 }
 
-function field(label, name, value = '', { type = 'text', attrs = '', wide = false, help = '' } = {}) {
-  return `<label class="form-field${wide ? ' form-field-full' : ''}"><span>${label}</span><input name="${name}" type="${type}" value="${esc(value)}" ${attrs}>${help ? `<small class="form-note">${help}</small>` : ''}</label>`;
+// What a label ends with in brackets is grey (입력칸 시안 v1): "(선택)" (기준 6: most fields are required, so only the optional
+// ones are marked), a unit "(회)", or a note "(운영진만 볼 수 있어요)".
+function fieldName(label) {
+  return label.replace(/ (\([^()]*\))$/, ' <span class="field-aside">$1</span>');
+}
+
+// pair: one of two that sit side by side even on a phone (시작·종료, 선발·후발; 입력칸 시안 v1, 기준 9).
+function field(label, name, value = '', { type = 'text', attrs = '', wide = false, pair = false, help = '' } = {}) {
+  return `<label class="form-field${wide ? ' form-field-full' : pair ? ' form-field-pair' : ''}"><span>${fieldName(label)}</span><input name="${name}" type="${type}" value="${esc(value)}" ${attrs}>${help ? `<small class="form-note">${help}</small>` : ''}</label>`;
 }
 
 function textarea(label, name, value, attrs = '') {
-  return `<label class="form-field form-field-full"><span>${label}</span><textarea name="${name}" ${attrs}>${esc(value)}</textarea></label>`;
+  return `<label class="form-field form-field-full"><span>${fieldName(label)}</span><textarea name="${name}" ${attrs}>${esc(value)}</textarea></label>`;
 }
 
 function check(label, name, checked = false) {
@@ -155,7 +162,7 @@ function check(label, name, checked = false) {
 }
 
 function select(label, name, choices, current, attrs = '') {
-  return `<label class="form-field"><span>${label}</span><select name="${name}" ${attrs}>${choices.map(([value, text]) => option(value, text, current)).join('')}</select></label>`;
+  return `<label class="form-field"><span>${fieldName(label)}</span><select name="${name}" ${attrs}>${choices.map(([value, text]) => option(value, text, current)).join('')}</select></label>`;
 }
 
 function note(text) {
@@ -192,7 +199,8 @@ export function deadlineLabel(deadline) {
   return day && time ? `${dateLabel(day)} ${time}` : '운영진에게 확인';
 }
 
-// 마감 is always said one way (사용자 결정 2026-12-09): "마감 11월 28일 (토) 15:30", in rows and cards alike.
+// 마감 in rows and the 운영 화면 (사용자 결정 2026-12-09): "마감 11월 28일 (토) 15:30". The vote card says how long is left
+// instead (member-label.mjs deadlineLeft, 4단계) and keeps this exact time for its 투표 현황.
 export function deadlineWords(deadline) {
   return `마감 ${deadlineLabel(deadline)}`;
 }
@@ -313,37 +321,40 @@ export function memberVoteScreen(event, vote, eligible, voteSaved = false, signe
 // itself, answered in place, not a summary with a button to it). home: today's event says TODAY before its label.
 function voteCard(event, vote, eligible, voteSaved = false, signedIn = true, { home = false } = {}) {
   const answering = event.canVote && eligible && signedIn && !event.cancelled;
-  const answered = event.counts ? event.counts.early + event.counts.late + event.counts.no : 0;
-  // 카카오톡 투표의 머리 (사용자 요청 2026-11-29): the title large (no 참석 투표 above it since 2026-12-09), then one line for when and where and
-  // one for how many answered and the deadline, all centred. While the form is open the numbers live in its rows.
-  // Date and place on lines of their own: together they overflow a phone's line (the grey place bar is 112px) and left
-  // a lone "·" at the end of the first line (점검 2026-11-29).
+  const answered = event.counts ? event.counts.early + event.counts.late + event.counts.no + (event.counts.waiting ?? 0) : 0;
+  // 카카오톡 투표의 머리 (사용자 요청 2026-11-29): the title large (no 참석 투표 above it since 2026-12-09), then one line for
+  // when and one for where, all centred. Date and place on lines of their own: together they overflow a phone's line
+  // (the grey place bar is 112px) and left a lone "·" at the end of the first line (점검 2026-11-29).
   const head = `<p class="vote-when">${esc(dateLabel(event.date))} <span class="nowrap">${esc(event.time)}–${esc(event.endTime)}</span></p>
-    <p class="vote-when">${placeText(event)}</p>
-    <p class="vote-meta">${answering ? `${answered}명 참여${event.counts?.waiting ? ` · 대기 ${event.counts.waiting}명` : ''} · ` : ''}${esc(deadlineWords(event.deadline))}</p>`;
+    <p class="vote-when">${placeText(event)}</p>`;
+  // 마감 한 줄 (사용자 결정 2026-12-09): "20명 참여 · 마감 3시간 전 ›" left the head for the foot of the card, under the
+  // button row on the right, in every state (마감, 결과, 로그인 전); it opens 투표 현황 (app.mjs, member-label.mjs).
+  const status = voteStatusLine(event.id, answered, event.deadline, event.canVote && !event.cancelled, Date.now(), icon('chevron-right', 16), esc);
   const notes = event.notes ? `<p class="public-share-body">${esc(event.notes)}</p>` : '';
   // 취소된 일정 is a state, so it shows; 참석 투표 only names the card for reading programs (2026-12-09).
   const label = event.cancelled ? '취소된 일정' : '';
   const type = home ? `${event.date === today() ? '<span class="today-label">TODAY</span>' : ''}${label}${pinMark(event)}` : label;
   return memberCard('vote', type, event.title, head, notes
     + (capacityInfo(event) ? `<p class="public-form-note">${capacityInfo(event)}</p>` : '')
-    + voteResponse(event, vote, eligible, voteSaved, signedIn)
+    + voteResponse(event, vote, eligible, voteSaved, signedIn, status)
     + (answering ? '' : countsBlock(event.counts, event)), 'vote-card', home ? 'member-next-title' : '', '참석 투표');
 }
 
 // The answer part of a vote: the member's own form (or why there is none). The organisers' 일정 상세 shows the same
 // part as 내 응답, since organisers vote as members (ROLES.md 2단계).
-function voteResponse(event, vote, eligible, voteSaved = false, signedIn = true) {
+// statusLine: the vote card's 마감 한 줄, at the foot of whichever part shows (the organisers' 내 응답 has none).
+function voteResponse(event, vote, eligible, voteSaved = false, signedIn = true, statusLine = '') {
   const status = vote?.waitingPosition ? ` · 대기 ${vote.waitingPosition}번` : event.capacity && vote?.slot !== 'no' ? ' · 참석 확정' : '';
   const current = vote ? `<p class="public-receipt" role="status">내 응답 <strong>${esc(voteLabel(vote.slot, event))}${vote.lunch ? ' · 점심 참여' : ''}${event.cancelled ? '' : status}</strong>${voteSaved ? ' <span class="member-confirmed">저장 완료</span>' : ''}</p>` : '';
   const closed = event.voteClosed || deadlinePassed(event);
+  const foot = statusLine ? `<div class="vote-foot">${statusLine}</div>` : '';
   let response = `<div class="public-form">${current}<p class="public-status">${closed ? '투표가 마감됐어요.' : '현재는 참석 투표를 받고 있지 않아요.'}</p>
-    ${closed && !signedIn ? '<button class="share-button share-button--secondary" type="button" data-action="sign-in">로그인하고 내 응답 보기</button>' : ''}</div>`;
+    ${closed && !signedIn ? '<button class="share-button share-button--secondary" type="button" data-action="sign-in">로그인하고 내 응답 보기</button>' : ''}${foot}</div>`;
   if (event.cancelled) {
-    response = `<div class="public-form">${current}<p class="public-status"><strong>이 일정은 취소됐어요.</strong>${event.notes ? '위 안내를 확인해 주세요.' : ''}</p></div>`;
+    response = `<div class="public-form">${current}<p class="public-status"><strong>이 일정은 취소됐어요.</strong>${event.notes ? '위 안내를 확인해 주세요.' : ''}</p>${foot}</div>`;
   } else if (event.canVote && !signedIn) {
     response = `<div class="public-form"><p class="public-status"><strong>투표하려면 로그인해 주세요.</strong></p>
-      <button class="share-button share-button--primary" type="button" data-action="sign-in">로그인하고 투표하기</button></div>`;
+      <button class="share-button share-button--primary" type="button" data-action="sign-in">로그인하고 투표하기</button>${foot}</div>`;
   } else if (event.canVote && eligible) {
     // After one's own vote the form shows the result, locked; 다시 투표하기 opens it again (app.mjs revote).
     // The checked row already says one's own answer (투표·공지 화면 규칙 2026-12-09: no "내 응답 …" line over it); only
@@ -355,10 +366,10 @@ function voteResponse(event, vote, eligible, voteSaved = false, signedIn = true)
       <fieldset class="vote-lock"${vote ? ' disabled' : ''}>${choiceFields(event, vote, '점심 함께해요', undefined, event.counts)}</fieldset>
       <p class="inline-error" role="alert" hidden></p>
       <div class="vote-bar"><button class="share-button vote-submit" type="submit">투표하기</button>
-      ${vote ? '<button class="share-button vote-again" type="button" data-action="revote">다시 투표하기</button>' : ''}</div>
+      ${vote ? '<button class="share-button vote-again" type="button" data-action="revote">다시 투표하기</button>' : ''}${statusLine}</div>
       ${vote ? '<button class="vote-cancel" type="button" data-action="cancel-vote">응답 취소</button>' : ''}</form>`;
   } else if (event.canVote) {
-    response = '<div class="public-form"><p class="public-status"><strong>이 일정에 응답할 수 없어요.</strong>운영진에게 참석 명단을 확인해 주세요.</p></div>';
+    response = `<div class="public-form"><p class="public-status"><strong>이 일정에 응답할 수 없어요.</strong>운영진에게 참석 명단을 확인해 주세요.</p>${foot}</div>`;
   }
   return response;
 }
@@ -960,14 +971,14 @@ function formGroup(legend, body) {
 
 // Three groups instead of ten fields in a row (DESIGN.md 6 UX 점검표 16 밀러): what and where, when, what members see.
 export function eventForm(event, id = '') {
-  const time = { type: 'time', attrs: 'required' };
+  const time = { type: 'time', attrs: 'required', pair: true };
   return form('event',
     formGroup('기본 정보', `<div class="form-grid">
-      ${field('일정 제목', 'title', event.title, { wide: true, attrs: 'required maxlength="120" placeholder="제목을 입력해 주세요"' })}
-      ${field('장소', 'place', event.place, { wide: true, attrs: 'required maxlength="120" placeholder="장소를 입력해 주세요"' })}
+      ${field('일정 제목', 'title', event.title, { wide: true, attrs: 'required maxlength="120"' })}
+      ${field('장소', 'place', event.place, { wide: true, attrs: 'required maxlength="120"' })}
       ${select('일정 종류', 'kind', Object.entries(eventKindLabels), event.kind ?? 'regular')}
       ${field('신청 정원 (선택)', 'capacity', event.capacity ?? '', { type: 'number',
-        attrs: 'min="1" max="10000" step="1" inputmode="numeric" placeholder="신청 정원 (선택)"', help: '정원이 차면 대기로 등록돼요.' })}
+        attrs: 'min="1" max="10000" step="1" inputmode="numeric"', help: '정원이 차면 대기로 등록돼요.' })}
     </div>`)
     + formGroup('날짜와 시간', `<div class="form-grid">
       ${field('날짜', 'date', event.date, { type: 'date', wide: true, attrs: 'required' })}
@@ -978,7 +989,7 @@ export function eventForm(event, id = '') {
       ${field('투표 마감 (한국 시간)', 'deadline', event.deadline, { type: 'datetime-local', wide: true, attrs: 'required' })}
     </div>`)
     + formGroup('공개 설정', `<div class="form-grid">
-      ${textarea('공개 안내', 'notes', event.notes, 'maxlength="3000" placeholder="날짜별 준비물이나 안내를 적어 주세요."')}
+      ${textarea('공개 안내 (선택)', 'notes', event.notes, 'maxlength="3000" placeholder="날짜별 준비물이나 안내를 적어 주세요."')}
     </div>`
       + check('회원에게 일정 공개', 'published', event.published)
       + check('웹 투표 열기', 'open', event.open)),
