@@ -1365,6 +1365,7 @@ function buildEvent(data) {
   event.capacity = read(data, 'capacity') === '' ? null : Number(read(data, 'capacity'));
   event.open = data.has('open');
   event.published = data.has('published');
+  event.mealVote = data.has('mealVote');
   if (!event.published && event.open) throw new Error('웹 투표를 열려면 회원에게 일정을 공개해 주세요.');
   return event;
 }
@@ -1582,7 +1583,7 @@ async function doSubmit(kind, itemId, data, form) {
         '게스트 비용 안내를 저장했어요. 회원 투표 화면에 바로 보여요.');
       break;
     }
-    // 게스트 신청 (FLOW.md 14): the member's own guest, from the add row under 점심 (member-label.mjs guestSection).
+    // 게스트 신청 (FLOW.md 14): the member's own guest, from the add row under 식사 함께해요 (member-label.mjs guestSection).
     case 'vote-guest': {
       const result = await request(`/api/votes/${id(itemId)}/guests`, 'POST', { name: read(data, 'name'), level: read(data, 'level') });
       await guestsChanged(itemId, result.guests, 1);

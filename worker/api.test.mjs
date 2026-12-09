@@ -126,7 +126,7 @@ function futureEvent() {
   return {
     title:'가상 일요 운동', date, time:'10:00', endTime:'13:00', place:'가상 운동장',
     deadline:date + 'T09:00', earlyTime:'09:30', lateTime:'09:50',
-    notes:'공개 예시 안내', published:true, open:true
+    notes:'공개 예시 안내', published:true, open:true, mealVote:true
   };
 }
 
@@ -1636,4 +1636,58 @@ test('게스트 비용: organisers set the cost per guest and how to pay, empty 
   // Emptied, the members' line is hidden (won null).
   await admin.request('/api/admin/guest-fee', {method:'PUT', body:{won:'', how:''}});
   assert.deepEqual((await member.request('/api/votes/' + event.id)).guestFee, {won:null, how:''});
+});
+
+// 식사 옵션 (환씨 결정 2026-12-09, FLOW.md 16): 식사 여부도 묻기 per event, off for a new one. An event that does not
+// ask saves lunch as 0 whatever is sent, and one that stops asking keeps the answers it had, hidden from every count and
+// list until it asks again. Only organisers turn it on or off.
+test('식사 여부 묻기: off by default, lunch saved as 0 where it is off, answers hidden not deleted, organisers only', async t => {
+  const {DB, client} = setup(t);
+  const admin = client();
+  await admin.adminLogin();
+  const profile = {name:'가상 식사 회원', birthday:'19800606'};
+  const {member} = await admin.request('/api/admin/members', {method:'POST', expect:201, body:profile});
+  const voter = client('203.0.113.70');
+  await voter.login(profile.name, '800606');
+  const stored = async id => (await DB.prepare('SELECT lunch FROM votes WHERE event_id = ? AND member_id = ?').bind(id, member.id).first()).lunch;
+
+  // A new event asks no 식사 unless told; 일정 수정 without the field keeps what it had.
+  const {mealVote, ...plain} = futureEvent();
+  assert.equal(mealVote, true);
+  const {event} = await admin.request('/api/admin/events', {method:'POST', expect:201, body:plain});
+  assert.equal(event.mealVote, false);
+  const edit = '/api/admin/events/' + event.id;
+  assert.equal((await admin.request(edit, {method:'PATCH', body:{notes:'바뀐 안내'}})).event.mealVote, false);
+
+  // lunch true on an event that does not ask: saved as 0, from the member and from the organisers' 대신 응답.
+  const vote = '/api/votes/' + event.id;
+  const answered = await voter.request(vote, {method:'PUT', body:{slot:'early', lunch:true}});
+  assert.equal(answered.vote.lunch, false);
+  assert.equal(answered.counts.lunch, 0);
+  assert.equal(await stored(event.id), 0);
+  const override = await admin.request(`${edit}/votes/${member.id}`, {method:'PUT', body:{slot:'late', lunch:true}});
+  assert.deepEqual(override.vote, {slot:'late', lunch:false});
+  assert.equal(await stored(event.id), 0);
+
+  // A member session cannot turn it on or off; the organisers can.
+  await voter.request(edit, {method:'PATCH', body:{mealVote:true}, expect:403});
+  assert.equal((await admin.request(edit)).event.mealVote, false);
+  assert.equal((await admin.request(edit, {method:'PATCH', body:{mealVote:true}})).event.mealVote, true);
+  assert.equal((await voter.request(vote, {method:'PUT', body:{slot:'early', lunch:true}})).vote.lunch, true);
+  assert.equal(await stored(event.id), 1);
+
+  // Turned off again: the answer stays saved but shows nowhere (counts, 응답 명단, 투표 현황, one's own answer).
+  assert.equal((await admin.request(edit, {method:'PATCH', body:{mealVote:false}})).event.mealVote, false);
+  await voter.request(edit, {method:'PATCH', body:{mealVote:false}, expect:403});
+  assert.equal(await stored(event.id), 1);
+  assert.equal((await voter.request('/api/public/vote/' + event.id)).event.counts.lunch, 0);
+  assert.equal((await voter.request('/api/public')).events.find(item => item.id === event.id).counts.lunch, 0);
+  assert.equal((await voter.request(vote)).vote.lunch, false);
+  assert.equal((await admin.request(edit)).roster.find(row => row.id === member.id).lunch, false);
+  const status = await voter.request('/api/public/vote/' + event.id + '/responses');
+  assert.doesNotMatch(JSON.stringify(status), /lunch/);
+  // Asking again shows the kept answer as it was.
+  await admin.request(edit, {method:'PATCH', body:{mealVote:true}});
+  assert.equal((await voter.request(vote)).vote.lunch, true);
+  assert.equal((await voter.request('/api/public/vote/' + event.id)).event.counts.lunch, 1);
 });

@@ -229,3 +229,29 @@ test('0020 adds the guest inviter and the club guest fee without rewriting saved
     db.close();
   }
 });
+
+test('0021 adds 식사 여부 묻기 as on for every saved event without rewriting a saved row or answer', () => {
+  const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: true });
+  try {
+    db.exec(sources[files[0]]);
+    db.exec(sources[files[1]]);
+    seedSingleClub(db);
+    const migration = '0021_meal_vote.sql';
+    for (const file of files.slice(2, files.indexOf(migration))) db.exec(sources[file]);
+    db.prepare('UPDATE votes SET lunch = 1 WHERE rowid IN (SELECT rowid FROM votes LIMIT 1)').run();
+    const saved = snapshot(db);
+    assert.ok(saved.events.length >= 1 && saved.votes.some(vote => vote.lunch === 1), 'events and a 점심 answer are seeded');
+    db.exec(sources[migration]);
+    const current = snapshot(db);
+    assert.deepEqual(current.events.map(({ meal_vote, ...row }) => {
+      assert.equal(meal_vote, 1, 'a saved event still asks, so its answers show as before');
+      return row;
+    }), saved.events);
+    for (const table of tables.filter(table => table !== 'events')) assert.deepEqual(current[table], saved[table], table);
+    assert.throws(() => db.prepare('UPDATE events SET meal_vote = 2').run(), /CHECK/);
+    assert.throws(() => db.prepare('UPDATE events SET meal_vote = NULL').run(), /NOT NULL/);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally {
+    db.close();
+  }
+});

@@ -129,7 +129,7 @@
       const body = kind === 'answered'
         ? [['early', '선발'], ['late', '후발'], ['yes', '참석'], ['no', '불참']]
           .map(([slot, label]) => [label, lists.answered.filter(member => event.votes[member.id] === slot)]).filter(([, people]) => people.length)
-          .map(([label, people]) => nameBox(`${label} ${people.length}명`, `<ul class="name-chips">${people.map(member => chip(member, event.lunch[member.id] ? '점심' : '')).join('')}</ul>`)).join('')
+          .map(([label, people]) => nameBox(`${label} ${people.length}명`, `<ul class="name-chips">${people.map(member => chip(member, event.mealVote && event.lunch[member.id] ? '식사' : '')).join('')}</ul>`)).join('')
         : kind === 'waiting' ? chips(lists.waiting.map(member => chip(member, `대기 ${lists.position(member)}번`)))
           : chips(lists.silent.map(member => chip(member)));
       return `<header class="dialog-head"><h2 id="dialog-title">${rosterLabels[kind]} ${lists[kind].length}명</h2><button class="icon-btn" type="button" data-action="close-dialog" aria-label="닫기">${icon('x')}</button></header>
@@ -143,7 +143,7 @@
       const event = state.events.find(item => item.id === dialog.id);
       if (!event) return '';
       const lists = rosterLists(event, state);
-      const person = member => ({name: member.name, gender: member.gender, ...(event.lunch[member.id] && {lunch: true}),
+      const person = member => ({name: member.name, gender: member.gender, ...(event.mealVote && event.lunch[member.id] && {lunch: true}),
         ...(member.status !== 'active' && {inactive: true}), ...(lists.position(member) && {waitingPosition: lists.position(member)})});
       const group = (slot, people) => ({slot, count: people.length, people: people.map(person)});
       const groups = ['early', 'late', 'no'].map(slot => group(slot, lists.answered.filter(member => event.votes[member.id] === slot)));
@@ -175,7 +175,7 @@
         const closed = !event.cancelled && !pollAvailable && (event.voteClosed || deadlinePassed(event) || Object.values(event.votes).some(Boolean));
         return `<section class="vote-box" aria-label="참석 투표 현황"><div id="vote-counts"><p class="vote-total">응답 ${responded} / ${report.total}명</p>
             ${event.capacity ? `<p class="muted">정원 ${event.capacity}명 · 확정 ${report.yes}명${report.waiting ? ` · 대기 ${report.waiting}명` : ''}</p>` : ''}
-            <p class="muted">선발 ${report.early} · 후발 ${report.late} · 불참 ${report.no} · 점심 ${report.lunch}</p>
+            <p class="muted">선발 ${report.early} · 후발 ${report.late} · 불참 ${report.no}${event.mealVote ? ` · 식사 ${report.lunch}` : ''}</p>
             <svg class="now-meter" viewBox="0 0 ${Math.max(report.total, 1)} 1" preserveAspectRatio="none" role="img" aria-label="응답 ${responded}/${report.total}명"><rect width="${responded}" height="1"/></svg></div>
             ${closed ? `<div class="now-actions">${action('마감 안내 복사', 'copy-vote-closed', event.id, {tone: 'primary', extra: 'data-kind="vote"'})}</div>` : ''}
 </section>
@@ -198,7 +198,7 @@
         const row = member => {
           const on = present(member);
           const recognition = event.recognized[member.id] === 'direct' ? '' : recognitionLabels[event.recognized[member.id]];
-          const facts = [answer(member), event.lunch[member.id] ? '점심' : '', recognition ? `${recognition} 인정` : ''].filter(Boolean).join(' · ');
+          const facts = [answer(member), event.mealVote && event.lunch[member.id] ? '식사' : '', recognition ? `${recognition} 인정` : ''].filter(Boolean).join(' · ');
           const marks = listed(member)
             ? [['mark-attendance', '출석', on, on ? '' : 'present'], ['mark-shuttles', '콕 2개', Boolean(event.shuttles?.[member.id]), ''],
               ['mark-line', '줄서기', Boolean(event.recognized[member.id]), '']]
@@ -479,7 +479,9 @@
           + field('투표 마감일', input('deadline', event.deadline || today, 'type="date" required'), 'pair')
           + field('투표 마감 시간', input('deadlineTime', event.deadlineTime, 'type="time" required'), 'pair'))
         + group('공개 설정', field('안내 메모 (선택)', `<textarea name="notes" rows="3" maxlength="500" placeholder="준비물이나 안내를 적어 주세요">${e(event.notes || '')}</textarea>`, true)
-          + check('pollOpen', '참석 투표 열기', event.cancelled ? false : event.pollOpen ?? true)));
+          + check('pollOpen', '참석 투표 열기', event.cancelled ? false : event.pollOpen ?? true)
+          // 식사 옵션 (the live eventForm): off for a new event, the saved value when editing.
+          + check('mealVote', '식사 여부도 묻기', Boolean(event.mealVote))));
     }
 
     // A member's page (#members/:id), as the live memberDetailScreen: what the club keeps in order first, the form only
@@ -567,7 +569,7 @@
         `<p class="form-note form-field-full">회원의 응답을 정정합니다. 저장하면 기존 응답 한 건이 갱신됩니다.</p>`
         + field('멤버', `<select name="member" required><option value="">선택하세요</option>${members.map(member => option(member.id, member.name, dialog.kind ?? '')).join('')}</select>`, true)
         + field('응답', `<select name="vote" required><option value="">선택하세요</option>${option('early', `${event.earlyTime} 선발`, '')}${option('late', `${event.lateTime} 후발`, '')}${option('no', '불참', '')}</select>`, true)
-        + check('lunch', '점심에 함께해요', false),
+        + (event.mealVote ? check('lunch', '식사 함께해요', false) : ''),
         '응답 저장');
     }
 
