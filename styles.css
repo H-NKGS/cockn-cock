@@ -599,6 +599,13 @@ textarea { min-height: 100px; resize: vertical; }
 .form-group > .form-check { margin-top: var(--space-4); }
 /* 더보기 menus (회차 메뉴, 공지 메뉴) and the login menu: one full-width button per line. */
 .menu-actions { display: grid; gap: var(--space-8); }
+/* A menu in a dialog (.action-menu: 일정·공지·회원 메뉴, 회원 필터의 소속·성별·급수·나이대; 사용자 결정 2026-12-09, 입력칸
+   A안과 같은 성격): rows that read as a list, left-aligned 400 words, 16px sides, 44px, the inputs' pale --field-edge. The
+   quiet last word buttons (일정 취소, 보관, 활동 중지; .btn-text) keep their colour and no edge. A menu that picks a value
+   (aria-pressed) marks the current one as 역할's "✓ 회원" does (.form-segment): pale lime, the same tick, no edge, 600. */
+.action-menu .btn { justify-content: flex-start; min-height: var(--touch-target); padding: 0 var(--space-16); font-weight: 400; text-align: left; }
+.action-menu .btn-secondary { border-color: var(--field-edge); }
+.action-menu .btn[aria-pressed="true"] { border-color: transparent; background: var(--field-picked); color: var(--gray-800); font-weight: 600; }
 /* 모임 규칙 (worker/public/views.mjs rulesScreen): a group of checks or radios under a label like .form-field's. */
 .rule-choices { display: grid; gap: var(--space-2); margin: 0; padding: 0; border: 0; min-width: 0; }
 .rule-choices legend { margin-bottom: var(--space-4); padding: 0; font-size: var(--t3); font-weight: 600; }
@@ -1030,10 +1037,12 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
    (사용자 지적 2026-11-29). Only the chips scroll. */
 .list-search { min-width: 0; }
 .filter-chips { display: flex; gap: var(--space-8); margin-top: var(--space-8); padding-block: var(--space-8); overflow-x: auto; scrollbar-width: none; }
-.filter-chip { position: relative; flex: none; display: inline-flex; align-items: center; gap: var(--space-4); min-height: 32px; padding: 0 var(--space-12); border: 1px solid var(--field-line); border-radius: var(--control-radius); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--t3); font-weight: 400; white-space: nowrap; cursor: pointer; }
+.filter-chip { position: relative; flex: none; display: inline-flex; align-items: center; gap: var(--space-4); min-height: 32px; padding: 0 var(--space-12); border: 1px solid var(--field-edge); border-radius: var(--control-radius); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--t3); font-weight: 400; white-space: nowrap; cursor: pointer; }
 .filter-chip::before { content: ''; position: absolute; inset: -7px 0; }
 .filter-chip-menu::after { content: ''; width: 6px; height: 6px; margin-left: var(--space-4); border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; translate: 0 -2px; }
-.filter-chip[aria-pressed="true"] { border-color: var(--ink); background: var(--lime); font-weight: 600; }
+/* 1안 옅은 테두리 (사용자 결정 2026-12-09, 입력칸 A안과 같은 성격): the chip's edge is the input's --field-edge, and the
+   pressed one is the lime face alone, no black edge. */
+.filter-chip[aria-pressed="true"] { border-color: transparent; background: var(--lime); font-weight: 600; }
 /* + beside the name search: 회원 추가 no longer takes a row of its own. */
 .search-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-8); }
 .search-add .btn-icon { width: var(--touch-target); min-height: var(--touch-target); }
@@ -1130,7 +1139,7 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 .picker-option { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .picker-popup :is(.picker-option, .picker-clock-options button)[aria-pressed="true"] { background: var(--field-picked); color: var(--gray-800); font-weight: 600; }
 .picker-popup .picker-days button[aria-pressed="true"] { background: var(--calendar-selected); color: var(--ink); font-weight: 600; }
-.picker-option[aria-pressed="true"]::after, .form-segment > button[aria-checked="true"]::before, .gender-pick input:checked + span::before {
+.picker-option[aria-pressed="true"]::after, .form-segment > button[aria-checked="true"]::before, .gender-pick input:checked + span::before, .action-menu .btn[aria-pressed="true"]::before {
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E");
   content: ''; flex: none; width: 16px; height: 16px; background: var(--gray-700);
   -webkit-mask: var(--tick) center / contain no-repeat; mask: var(--tick) center / contain no-repeat;
