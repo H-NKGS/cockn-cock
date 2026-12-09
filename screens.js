@@ -537,7 +537,7 @@
       if (!event) return '';
       const members = event.roster.map(id => state.members.find(member => member.id === id)).filter(Boolean);
       return form(dialog, '예시 응답 조정',
-        `<p class="form-note form-field-full">예시 회원의 응답을 정정합니다. 저장하면 기존 응답 한 건이 갱신됩니다.</p>`
+        `<p class="form-note form-field-full">회원의 응답을 정정합니다. 저장하면 기존 응답 한 건이 갱신됩니다.</p>`
         + field('멤버', `<select name="member" required><option value="">선택하세요</option>${members.map(member => option(member.id, member.name, dialog.kind ?? '')).join('')}</select>`, true)
         + field('응답', `<select name="vote" required><option value="">선택하세요</option>${option('early', `${event.earlyTime} 선발`, '')}${option('late', `${event.lateTime} 후발`, '')}${option('no', '불참', '')}</select>`, true)
         + check('lunch', '점심에 함께해요', false),
@@ -552,7 +552,7 @@
       const payment = guest.transferWon != null || guest.receivedShuttles != null;
       return form(dialog, guest.id ? '게스트 수정' : '게스트 등록',
         (guest.id ? `<input type="hidden" name="guest" value="${e(guest.id)}">` : '')
-        + field('이름', input('guestName', guest.name ?? '', 'required maxlength="40" placeholder="예시 게스트 03"'), true)
+        + field('이름', input('guestName', guest.name ?? '', 'required maxlength="40" placeholder="게스트 이름"'), true)
         + (event.date <= today ? check('arrived', '도착을 확인했어요', guest.arrived) : '')
         + check('paid', '게스트 비용 확인', guest.paid)
         + `<details class="event-past form-field-full"${payment ? ' open' : ''}><summary>이체·콕 기록 (선택)</summary><div class="form-grid">

@@ -247,7 +247,7 @@
         <div class="sidebar-footer">
           <div class="sidebar-user">
             <span class="operator-mark">${icon('user',18)}</span>
-            <span class="sidebar-user-info"><strong>${member ? '예시 회원' : '모임 운영진'}</strong><small>가상 데이터 체험</small></span>
+            <span class="sidebar-user-info"><strong>${member ? escape(state.members.find(item => item.id === model.demoMe)?.name ?? '회원') : '모임 운영진'}</strong><small>가상 데이터 체험</small></span>
           </div>
           ${viewSwitch(member)}
         </div>
@@ -1077,7 +1077,7 @@
       }
       if (!event.roster.includes(member) || !['early','late','no'].includes(vote)
           || (type === 'public-vote' && ui.publicReceipts[id] && ui.publicReceipts[id].member !== member)) {
-        return showToast('예시 회원과 응답을 선택해 주세요.');
+        return showToast('회원과 응답을 선택해 주세요.');
       }
       const lunch = formData.has('lunch');
       saveResponse(event, member, vote);

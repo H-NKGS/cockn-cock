@@ -527,7 +527,7 @@
   font-weight: 600;
 }
 
-/* The 체험's 예시 회원 and 체험 번호 are the one field box (입력칸 A안, 사용자 결정 2026-12-09, styles.css): 44px, a white
+/* The 체험's 회원 and 체험 번호 are the one field box (입력칸 A안, 사용자 결정 2026-12-09, styles.css): 44px, a white
    face with a pale 1px edge, the value 16px at 400 under its 600 label; focus turns the edge dark grey, 2px inside. */
 .public-field select:not(.picker-native),
 .public-field input:not([type=checkbox]):not([type=radio]) {

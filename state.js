@@ -19,11 +19,17 @@
     return `${day.getUTCMonth() + 1}월 ${day.getUTCDate()}일 (${weekdays[day.getUTCDay()]})`;
   }
 
+  // Made-up people for the 가상 체험 (사용자 결정 2026-12-09): the demo club shares 썬콕19's name, so these are uncommon
+  // pairings, no famous names, matched to the gender below (female, male, then neutral names for 기타·미기재), every
+  // surname once, one two-syllable name (변솔) and one four-syllable 복성 name (제갈윤슬) to check the screens with.
+  const demoNames = ['진나경', '엄태건', '변솔', '여한결', '표은솔', '길도형', '도하늘', '마지원', '석다솜', '반재욱', '구새봄', '천은재', '육채윤', '소민혁', '국가온', '맹이안', '제갈윤슬', '금유찬', '염다온', '용시우', '봉예린', '하경모', '피라온', '계누리', '탁보미'];
+  const demoGuests = ['나도겸', '오세린'];
+
   function seed() {
     // Fictional people and events for the design preview.
     const members = Array.from({length: 25}, (_, index) => ({
       id: `m${index + 1}`,
-      name: `예시 회원 ${String(index + 1).padStart(2, '0')}`,
+      name: demoNames[index],
       role: index < 2 ? '운영진' : '회원',
       status: index === 24 ? 'inactive' : 'active',
       joined: index === 23 ? '2026-11-22' : addDays('2026-02-07', index * 9),
@@ -122,8 +128,8 @@
       roster.slice(0, -2).map((id, index) => [id, index < 16 ? 'present' : 'absent'])
     );
     practice.guests = [
-      {id: 'g1', name: '예시 게스트 01', arrived: true, paid: true},
-      {id: 'g2', name: '예시 게스트 02', arrived: false, paid: false}
+      {id: 'g1', name: demoGuests[0], arrived: true, paid: true},
+      {id: 'g2', name: demoGuests[1], arrived: false, paid: false}
     ];
     practice.settlement = {priorSingles: 21, priorTubes: 4, remainingSingles: 6, courtDonation: 3000};
 
@@ -206,6 +212,17 @@
     // The weekday 번개 is on Thursday 11월 26일: a saved demo still named 수요 번개 takes the day's name (2026-12-08).
     for (const event of state.events) {
       if (event.id === 'e-nov26-flash' && event.date === '2026-11-26' && event.title === '수요 번개') event.title = '목요 번개';
+    }
+    // A saved demo still showing 예시 회원 NN · 예시 게스트 NN takes the made-up names; a name the visitor typed stays.
+    for (const member of state.members) {
+      const number = /^예시 회원 (\d\d)$/.exec(member.name)?.[1];
+      if (number && member.id === `m${Number(number)}` && demoNames[number - 1]) member.name = demoNames[number - 1];
+    }
+    for (const event of state.events) {
+      for (const guest of event.guests ?? []) {
+        const number = /^예시 게스트 (\d\d)$/.exec(guest.name)?.[1];
+        if (number && demoGuests[number - 1]) guest.name = demoGuests[number - 1];
+      }
     }
     // 상단 고정 by time (FLOW.md): a notice pinned with the old check box keeps its place.
     state.notices = state.notices.map(({pinned, ...notice}) => ({pinnedAt: pinned ? 1 : null, ...notice}));
@@ -354,5 +371,5 @@
   }
 
   window.clubModel = {load, save, counts, waitingPosition, saveResponse, attendanceCounts, stats, settlement, qualification, deadlinePassed,
-    dateLabel, addDays, today, demoNow, storageKey};
+    dateLabel, addDays, today, demoNow, storageKey, demoMe: 'm5'};
 })();

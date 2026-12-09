@@ -150,9 +150,9 @@
         ${receiptMember ? `${said ? `<p class="public-receipt" role="status"><strong>${said}</strong></p>` : ''}
           <input name="member" type="hidden" value="${escape(receiptMember.id)}">` : `
           <label class="public-field">
-            <span>예시 회원</span>
+            <span>회원</span>
             <select name="member" required>
-              <option value="" selected disabled>예시 회원 선택</option>
+              <option value="" selected disabled>회원 선택</option>
               ${names.map(member => `<option value="${escape(member.id)}">${escape(member.name)}</option>`).join('')}
             </select>
           </label>
@@ -197,8 +197,8 @@
   // 회원 (회원 보기 네 번째 탭, docs/superpowers/plans/2026-11-29-member-roster.md): the organisers' 회원 관리 list read
   // only (screens.js members in people mode, the live peopleScreen) — no memos, birthdays, 활동 중지 members or edit
   // buttons. A row opens that person's 출석 현황 (#member-people/<id>), the same card as 내 기록.
-  // The 가상 체험 has no sign-in, so 예시 회원 05 stands for "me".
-  const demoMe = 'm5';
+  // The 가상 체험 has no sign-in, so 표은솔 (m5) stands for "me".
+  const demoMe = window.clubModel.demoMe;
   function halfOf(day) {
     const year = Number(day.slice(0, 4));
     const later = Number(day.slice(5, 7)) > 6;
