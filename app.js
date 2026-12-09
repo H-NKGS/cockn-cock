@@ -127,11 +127,21 @@
   function persist(message) {
     showToast(model.save(state) ? message : message + ' · 브라우저 저장 공간을 사용할 수 없어요.');
   }
-  function showToast(message) {
+  // undo: a function for 되돌리기 in the toast (미확인 모두 결석, 사용자 결정 2026-12-09); the toast then stays 7s, not 3.7s.
+  function showToast(message, undo) {
     clearTimeout(toastTimer);
     toast.textContent = message;
+    if (undo) {
+      const back = Object.assign(document.createElement('button'), {type:'button', className:'toast-action', textContent:'되돌리기'});
+      back.addEventListener('click', () => {
+        clearTimeout(toastTimer);
+        toast.classList.remove('visible');
+        undo();
+      }, {once:true});
+      toast.append(back);
+    }
     toast.classList.add('visible');
-    toastTimer = setTimeout(() => toast.classList.remove('visible'), 3700);
+    toastTimer = setTimeout(() => toast.classList.remove('visible'), undo ? 7000 : 3700);
   }
   function readPeriod(date) {
     const [, month, day] = date.split('-').map(Number);
@@ -430,7 +440,7 @@
     const {yes, no, pending, total, early, late, lunch, waiting} = counts(event);
     const present = attendanceCounts(event).present;
     const arrived = event.guests.filter(guest => guest.arrived).length;
-    const open = (label, tab) => `<a class="btn btn-primary" href="#event/${id}/${tab}" data-route="event/${id}/${tab}">${label}</a>`;
+    const open = (label, tab, roster = '') => `<a class="btn btn-primary" href="#event/${id}/${tab}" data-route="event/${id}/${tab}"${roster ? ` data-roster="${roster}"` : ''}>${label}</a>`;
     const attendance = () => nowStats(stage === 2 ? [['참석 예정', yes], ['출석', present], ['게스트', arrived]]
       : [['출석', present], ['게스트', arrived], ['참석 예정', yes]], present, yes, `출석 ${present}/${yes}명`);
     const closed = !pollIsOpen(event) && (event.voteClosed || deadlinePassed(event) || Object.values(event.votes).some(Boolean));
@@ -438,7 +448,7 @@
     const [kicker, fact, numbers, actions] = {
       1:() => ['다음 일정', `${escape(event.place)} · ${escape(vote)}`,
         nowStats([['선발', early], ['후발', late], ['점심', lunch], ['불참', no], ...(event.capacity ? [['대기', waiting]] : []), ['미응답', pending]], yes + no + waiting, total, `응답 ${yes + no + waiting}/${total}명`),
-        open(pending > 0 ? `미응답 ${pending}명 보기` : '응답 명단 보기', 'poll')
+        open(pending > 0 ? `미응답 ${pending}명 보기` : '응답 명단 보기', 'poll', pending > 0 ? 'silent' : '')
           + `<button class="btn btn-secondary" type="button" data-action="${closed ? 'copy-vote-closed' : 'copy-link'}" data-kind="vote" data-id="${id}">${closed ? '마감 안내 복사' : '투표 링크 복사'}</button>`],
       2:() => ['오늘 일정', escape(event.place), attendance(), open('출석 체크', 'attendance')],
       3:() => ['마무리할 일정', '운동이 끝났어요. 마무리만 남았어요.', attendance(), open('마무리하기', 'settlement')],
@@ -549,6 +559,14 @@
       return copied;
     }
   }
+  // 마무리 글 (the live reportText): copied by 저장하고 글 복사 and, once finalized, 마무리 글 복사.
+  function settlementText(event) {
+    const report = settlement(event);
+    return [`썬콕19 모임 마무리 · ${fullDate(event.date)}`, `운동 ${event.time}–${event.endTime} · ${event.place}`,
+      `총 ${report.total}명 (회원 ${report.members}명 · 게스트 ${report.arrivals}명)`,
+      `콕 최종 잔량 ${report.closingShuttles}개`,
+      `코트 찬조금 ${report.courtDonation.toLocaleString('ko-KR')}원`].filter(Boolean).join('\n');
+  }
   function notifyCopy(copied, success) {
     const message = copied ? success : '자동 복사를 사용할 수 없어요. 내용을 선택해 직접 복사해 주세요.';
     const shareFeedback = modal.open && modal.querySelector('.share-feedback');
@@ -587,13 +605,15 @@
     if (control.dataset.route) {
       if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
       ev.preventDefault();
+      // 운영 홈 "미응답 n명 보기" (사용자 결정 2026-12-09): the 참석 투표 tab opens with the 미응답 dialog (hashchange below).
+      ui.openRoster = control.dataset.roster || null;
       routeTo(control.dataset.route);
       return;
     }
     const {action,id,kind,member,value} = control.dataset;
     const controlLabel = control.getAttribute('aria-label');
     const event = state.events.find(item => item.id === id);
-    const openTypes = ['event','notice','repeat','vote','attendance','guest','share','actions'];
+    const openTypes = ['event','notice','repeat','vote','attendance','guest','share','actions','roster'];
     if (action === 'open-member') return routeTo(`members/${id || 'new'}`);
     if (action === 'edit-member-form') {
       ui.memberEditFrom = id;
@@ -629,7 +649,8 @@
     }
     // 더보기 (DESIGN.md 6 UX 점검표 15): a dialog opened from the menu takes its place and gives focus back to 더보기 when
     // it closes; a button that saves closes the menu first (the live app does the same in app.mjs).
-    const inMenu = Boolean(control.closest('.action-menu'));
+    // A name in the 응답 명단 dialog (2026-12-09) opens 응답 조정 in its place, so the roster button stays the opener too.
+    const inMenu = Boolean(control.closest('.action-menu, .roster-names'));
     const trigger = inMenu ? dialogTrigger : control;
     const opensDialog = openTypes.includes(action.replace(/^open-/, '')) || ['cancel-event', 'open-event-notice', 'close-dialog'].includes(action);
     if (inMenu && !opensDialog) modal.close();
@@ -782,13 +803,8 @@
     }
     if (action === 'open-event-notice') return openEventNotice(event,trigger);
     if (action === 'copy-settlement' && event.finalized) {
-      const report = settlement(event);
-      if (!report.recorded) return showToast('콕과 찬조금 기록을 먼저 입력해 주세요.');
-      const lines = [`썬콕19 모임 마무리 · ${fullDate(event.date)}`, `운동 ${event.time}–${event.endTime} · ${event.place}`,
-        `총 ${report.total}명 (회원 ${report.members}명 · 게스트 ${report.arrivals}명)`,
-        `콕 최종 잔량 ${report.closingShuttles}개`,
-        `코트 찬조금 ${report.courtDonation.toLocaleString('ko-KR')}원`];
-      copy(lines.filter(Boolean).join('\n')).then(result => notifyCopy(result,'가상 모임 마무리 공지를 복사했어요.'));
+      if (!settlement(event).recorded) return showToast('콕과 찬조금 기록을 먼저 입력해 주세요.');
+      copy(settlementText(event)).then(result => notifyCopy(result,'가상 모임 마무리 공지를 복사했어요.'));
       return;
     }
     if (action === 'toggle-poll' && !event.finalized && !event.cancelled && !deadlinePassed(event)) {
@@ -814,10 +830,18 @@
       ui.justChecked = marks[member] ? `${member}:${action}` : null;
       if (!model.save(state)) showToast('브라우저 저장 공간을 사용할 수 없어요.');
     } else if (action === 'mark-pending-absent' && event.date <= today && !event.finalized) {
-      for (const id of event.roster) {
-        if (!event.attendance[id]) event.attendance[id] = 'absent';
-      }
-      persist('미확인 회원만 결석으로 기록했어요.');
+      // 되돌리기 (사용자 결정 2026-12-09: pressed by mistake once, aiming at a row): only the members this press marked go
+      // back to 미확인, and only while they still read 결석 and the event is not finalized.
+      const marked = event.roster.filter(id => !event.attendance[id]);
+      for (const id of marked) event.attendance[id] = 'absent';
+      const saved = model.save(state);
+      showToast(`미확인 ${marked.length}명을 결석으로 기록했어요.${saved ? '' : ' · 브라우저 저장 공간을 사용할 수 없어요.'}`, () => {
+        const current = state.events.find(item => item.id === event.id);
+        if (!current || current.finalized) return showToast('출석을 확정한 뒤라 되돌릴 수 없어요.');
+        for (const id of marked) if (current.attendance[id] === 'absent') delete current.attendance[id];
+        persist(`${marked.length}명을 다시 미확인으로 돌렸어요.`);
+        renderPage();
+      });
     } else if (action === 'finalize' && event.date <= today && !event.finalized && !event.cancelled) {
       if (attendanceCounts(event).pending) return showToast('아직 출석을 기록하지 않은 회원이 있어요.');
       event.finalized = true;
@@ -918,6 +942,7 @@
     let message;
     let target;
     let stepBack = false;
+    let copyAfter = '';
     if (type === 'event') {
       if (value('deadline') && value('deadline') > value('date')) return fieldError(form,'deadline','투표 마감은 일정 날짜 이전으로 정해 주세요.');
       let event = state.events.find(item => item.id === id);
@@ -1026,6 +1051,8 @@
         }
         event.settlement = Object.fromEntries(fields.map(key => [key,Number(value(key))]));
         message = '마무리 기록을 저장했어요.';
+        // 저장하고 글 복사 (사용자 결정 2026-12-09): saved above, copied below while the press still counts as the user's.
+        copyAfter = settlementText(event);
       }
     } else if (type === 'attendance') {
       // 출석 상세 (screens.js attendanceDialog): 직접·대타 인정 stays only with 출석, as the row tap keeps it.
@@ -1063,6 +1090,7 @@
     } else return;
     if (modal.open) modal.close();
     persist(message);
+    if (copyAfter) copy(copyAfter).then(result => notifyCopy(result, '마무리 기록을 저장하고 글을 복사했어요.'));
     renderPage();
     if (stepBack) history.back();
     else if (target) routeTo(target);
@@ -1082,7 +1110,9 @@
     const {action, id, kind} = dialogTrigger?.dataset ?? {};
     const twin = !dialogTrigger?.isConnected && action && id
       ? app.querySelector(`[data-action="${CSS.escape(action)}"][data-id="${CSS.escape(id)}"]${kind ? `[data-kind="${CSS.escape(kind)}"]` : ':not([data-kind])'}`) : null;
-    (dialogTrigger?.isConnected ? dialogTrigger : twin)?.focus({preventScroll:true});
+    // A roster button gone after a save (미응답 down to 0): the first roster button left on the line.
+    const fallback = !twin && action === 'open-roster' ? app.querySelector('.vote-roster button') : null;
+    (dialogTrigger?.isConnected ? dialogTrigger : twin ?? fallback)?.focus({preventScroll:true});
   });
   // A member row's menu on a right click, the menu key, or a long press (500ms, kept still); the tap that ends a long
   // press does not also open the page (the live app.mjs openMemberMenu).
@@ -1129,6 +1159,11 @@
     if (ui.focusMember) {
       app.querySelector(`[data-action="open-member"][data-id="${CSS.escape(ui.focusMember)}"]`)?.focus({preventScroll:true});
       ui.focusMember = null;
+    }
+    if (ui.openRoster) {
+      const opener = app.querySelector(`.vote-roster [data-action="open-roster"][data-kind="${CSS.escape(ui.openRoster)}"]`);
+      ui.openRoster = null;
+      if (opener) openDialog('roster', opener.dataset.id, opener, opener.dataset.kind);
     }
   });
   window.addEventListener('storage', ev => {

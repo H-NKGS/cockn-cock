@@ -67,11 +67,9 @@
   --muted-soft: #666666;
   --neutral-soft: var(--gray-200);
   --calendar-selected: var(--lime);
-  /* 성별 이름표 (사용자 결정 2026-11-28, 연두 없이): 남성 회색 면, 여성 흰 면 + 진회색 테두리, 기타 흰 면 + 회색 점선,
-     미기재 면 없음. Lime keeps meaning "now / chosen" only, so a name never looks picked in 출석 체크. */
-  --member-male-bg: var(--gray-200);
-  --member-female-line: var(--gray-600);
-  --member-other-line: var(--gray-500);
+  /* 성별 표시 (사용자 결정 2026-12-09): one small grey sign after the name (♂ ♀), no face or edge; 미기재·기타 nothing.
+     Still no lime (2026-11-28): lime keeps meaning "now / chosen" only, so a name never looks picked in 출석 체크. */
+  --member-mark: var(--gray-600);
   --edge: var(--gray-300);
   --field-line: var(--gray-500);
   --dialog-scrim: #17171773;

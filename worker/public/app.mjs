@@ -5,7 +5,7 @@ import {
   icon, loader, loadingPage, menuIcon, messagePage,
   guestForm, homeScreen, loginForm, loginTitle, memberEventsScreen, memberFilterMenu, memberNoticesScreen, memberRowMenu, memberDetailScreen, memberScreen, emptyMemberFilter, resetBirthdayForm, memberRecordScreen, membersScreen, peopleScreen, personScreen,
   memberVoteScreen, noticeForm, noticeScreen, noticesScreen, operating, overrideForm, pinForm, progressScreen, reportText,
-  rulesScreen, sharePreview, today, voteRoster, voteShareAction, voteSummary,
+  rosterList, rosterTitle, rulesScreen, sharePreview, today, voteRoster, voteShareAction, voteSummary,
 } from './views.mjs';
 import { shuttlecockMark, spinShuttlecocks } from './shuttlecock.mjs';
 import { loadingKind } from './skeleton.mjs';
@@ -567,6 +567,11 @@ function showDialog(markup, className, focusTarget) {
   dialog.querySelector(focusTarget).focus({ preventScroll: true });
 }
 
+function openRoster(kind) {
+  const { event, roster, settlement } = state.detail;
+  openDialog(rosterTitle(roster, kind), rosterList(event, roster, kind, Boolean(event.capacity && (event.cancelled || settlement?.confirmed))), 'roster-dialog');
+}
+
 function openDialog(title, body, className = '', focusTarget = '#dialog-title') {
   showDialog(`<header class="dialog-head"><h2 id="dialog-title" tabindex="-1">${title}</h2>
     <button type="button" class="icon-button dialog-close" data-action="close" aria-label="닫기">${icon('x')}</button></header>
@@ -649,6 +654,8 @@ function matchingControl(control) {
     return main.querySelector('#profile-toggle, .sidebar-user[data-action="sign-in"]');
   }
   if (!control?.dataset.action) return null;
+  // A roster button gone after a save (미응답 down to 0): the first roster button left on the line.
+  if (control.dataset.action === 'roster' && !main.querySelector(`.vote-roster [data-id="${control.dataset.id}"]`)) return main.querySelector('.vote-roster button');
   return [...document.querySelectorAll('button[data-action]')].find(candidate =>
     candidate.dataset.action === control.dataset.action && candidate.dataset.id === control.dataset.id
     && !candidate.disabled && candidate.getClientRects().length);
@@ -663,12 +670,33 @@ async function copy(text, done = '복사했어요.') {
     await navigator.clipboard.writeText(text);
     showMessage(done);
   } catch {
-    openDialog('직접 복사하기', `<label class="form-field"><span>아래 내용을 선택해 복사해 주세요.</span>
-      <textarea readonly rows="6">${esc(text)}</textarea></label>`);
-    const textarea = dialog.querySelector('textarea');
-    textarea.focus();
-    textarea.select();
+    copyByHand(text);
   }
+}
+
+function copyByHand(text) {
+  openDialog('직접 복사하기', `<label class="form-field"><span>아래 내용을 선택해 복사해 주세요.</span>
+    <textarea readonly rows="6">${esc(text)}</textarea></label>`);
+  const textarea = dialog.querySelector('textarea');
+  textarea.focus();
+  textarea.select();
+}
+
+// Copies text that is not known yet (저장하고 글 복사: the 마무리 글 after the save). The clipboard is asked at once, while the
+// press still counts as the user's, with a promise of the text: iOS Safari refuses a write made after an awaited request
+// (the gesture has expired by then), and takes a ClipboardItem whose content is a promise. Where ClipboardItem is missing,
+// the text is written when it comes. Resolves true once copied, false when the text never came or the browser refused.
+function copyWhenReady(text) {
+  const written = window.ClipboardItem && navigator.clipboard?.write
+    ? (() => {
+        try {
+          return navigator.clipboard.write([new ClipboardItem({ 'text/plain': text.then(value => new Blob([value], { type: 'text/plain' })) })]);
+        } catch {
+          return text.then(value => navigator.clipboard.writeText(value));
+        }
+      })()
+    : text.then(value => navigator.clipboard.writeText(value));
+  return Promise.resolve(written).then(() => true, () => false);
 }
 
 async function update(url, method, data, notice) {
@@ -720,8 +748,7 @@ async function refreshVoteCounts() {
           share.innerHTML = actions;
           if (focused) share.querySelector('button')?.focus({ preventScroll: true });
         }
-        replaceKeepingFocus('.vote-roster', voteRoster(detail.event, detail.roster, main.querySelector('.vote-roster details')?.open ?? false,
-          Boolean(detail.event.capacity && (detail.event.cancelled || detail.settlement?.confirmed))));
+        replaceKeepingFocus('.vote-roster', voteRoster(detail.event, detail.roster));
       }
     }
   } catch (error) {
@@ -866,7 +893,7 @@ async function showCalendar(month, selected) {
   if (shown && month !== shown) dialog.querySelector('.calendar-days').dataset.slide = month > shown ? 'next' : 'back';
 }
 
-async function doAction(action, itemId, tab) {
+async function doAction(action, itemId, tab, roster = '') {
   switch (action) {
     case 'reload':
       await initialize();
@@ -929,6 +956,12 @@ async function doAction(action, itemId, tab) {
       closeDialog({ instant: !same });
       if (same) break;
       await goTo(section, { eventId, tab: tab ?? null, list: section === 'event' && !eventId });
+      // 운영 홈 "미응답 n명 보기" (사용자 결정 2026-12-09): the 참석 투표 tab with the 미응답 dialog already open.
+      const rosterOpener = roster && main.querySelector(`.vote-roster [data-action="roster"][data-id="${roster}"]`);
+      if (rosterOpener) {
+        dialogOpener = rosterOpener;
+        openRoster(roster);
+      }
       break;
     }
     case 'event-list':
@@ -1088,6 +1121,11 @@ async function doAction(action, itemId, tab) {
     case 'attendance':
       openDialog('출석 상세 기록', attendanceForm(findRoster(itemId), state.admin.rules.kinds));
       break;
+    // 응답 명단 (사용자 결정 2026-12-09): 미응답 · 대기 · 응답한 open their names in a dialog; a name in it opens 회원 응답 변경
+    // in the same dialog, and the roster button stays the opener, so focus goes back there.
+    case 'roster':
+      openRoster(itemId);
+      break;
     case 'vote-override':
       openDialog('회원 응답 변경', overrideForm(state.detail.event, findRoster(itemId)));
       break;
@@ -1120,9 +1158,6 @@ async function doAction(action, itemId, tab) {
       break;
     case 'edit-guest':
       openDialog('게스트 수정', guestForm(state.detail.guests.find(guest => guest.id === itemId)));
-      break;
-    case 'copy-report':
-      await copy(reportText(state.detail, club.name));
       break;
     case 'copy-last-report':
       await copy(reportText(state.last, club.name));
@@ -1392,7 +1427,24 @@ async function doSubmit(kind, itemId, data, form) {
         : ['priorSingles', 'priorTubes', 'remainingSingles', 'courtDonation'];
       const settlement = Object.fromEntries(fields.map(key => [key, Number(read(data, key))]));
       settlement.confirmed = data.has('confirmed');
-      await update(`${adminEventPath()}/settlement`, 'PUT', settlement, '마무리 기록을 저장했어요.');
+      // 저장하고 글 복사 (사용자 결정 2026-12-09): save, then copy the 마무리 글 made from what the server kept. The copy is
+      // asked for before the save (copyWhenReady); a failed save rejects the text, so nothing is copied and run() shows why.
+      let give;
+      let refuse;
+      const text = new Promise((resolve, reject) => { give = resolve; refuse = reject; });
+      const copied = copyWhenReady(text);
+      let report;
+      try {
+        const { settlement: kept } = await request(`${adminEventPath()}/settlement`, 'PUT', settlement);
+        report = reportText({ ...state.detail, settlement: kept }, club.name);
+        give(report);
+      } catch (error) {
+        refuse(error);
+        throw error;
+      }
+      const done = await copied;
+      await showSaved(done ? '마무리 기록을 저장하고 글을 복사했어요.' : '마무리 기록을 저장했어요.');
+      if (!done) copyByHand(report);
       break;
     }
     case 'reset-member': {
@@ -1665,7 +1717,7 @@ document.addEventListener('click', event => {
   }
   void run(() => {
     if (!dialog.open) dialogOpener = fromProfile ? profile.querySelector('summary') : control;
-    return doAction(action, itemId, tab);
+    return doAction(action, itemId, tab, control.dataset.roster);
   }, control);
 });
 
