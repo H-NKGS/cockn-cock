@@ -18,6 +18,16 @@ export function memberFacts(member, year) {
   return [member.birthYear ? `${year - member.birthYear}세` : '', member.grade ? `${member.grade}급` : '', member.affiliation ?? ''].filter(Boolean);
 }
 
+// 게스트 수정 (50대 사용자 점검 2026-12-09): 급수 is the members' choice (미기재·S~F급) in the organisers' window too; a level
+// typed there before is kept as one more choice. A guest a member asked for names them in one read-only line.
+export function guestLevelChoices(level = '') {
+  const choices = gradeChoices();
+  return level && !choices.some(([value]) => value === level) ? [...choices, [level, level]] : choices;
+}
+export function guestInviter(name) {
+  return `${name} (회원이 직접 신청)`;
+}
+
 // 성별은 이름표 모양으로만 보인다(사용자 결정 2026-11-27, 색은 2026-11-28): 남성 회색 면·여성 진회색 테두리·기타 점선,
 // 미기재는 이름만. 화면에는 이름만 있고, 읽기 프로그램은 이름 뒤에 성별을 듣는다(.sr-only).
 export function memberNameTag(member, escape) {
@@ -122,13 +132,16 @@ export function voteStatusBody({ groups, silent, deadline, guests = 0 }, escape)
 // (form="…"), as forms cannot nest: 투표하기 never sends them and 추가 never sends the vote. The 가상 체험 draws the same
 // markup (share.js, through window.clubMemberLabel).
 export const guestLimit = 2;
-const guestStateWords = { confirmed: '확정', arrived: '도착' };
+// 회원 게스트 구역 (50대 사용자 점검 2026-12-09): each guest says where it stands in a grey pill after the name —
+// 확인 전 (신청), 확정, 도착 — and only 확인 전 has × to take it back. The line under the list fits what can still be done.
+const guestStateWords = { pending: '확인 전', confirmed: '확정', arrived: '도착' };
 export function guestSection(eventId, guests, fee, escape, form = `vote-guest-form-${eventId}`) {
   const grades = gradeChoices();
   const title = `vote-guests-title-${escape(eventId)}`;
-  const rows = guests.map(guest => `<li class="vote-guest"><span class="vote-guest-name"><b>${escape(guest.name)}</b>${guest.level ? `<small>${escape(guest.level)}급</small>` : ''}</span>
-      ${guest.status === 'pending' ? `<button type="button" class="vote-guest-remove" data-action="remove-guest" data-id="${escape(guest.id)}" aria-label="${escape(guest.name)} 게스트 빼기"><span aria-hidden="true">×</span></button>`
-        : `<small class="vote-guest-state">${guestStateWords[guest.status] ?? ''}</small>`}</li>`).join('');
+  const rows = guests.map(guest => `<li class="vote-guest"><span class="vote-guest-name"><b>${escape(guest.name)}</b>${guest.level ? `<small>${escape(guest.level)}급</small>` : ''}${guestStateWords[guest.status] ? `<span class="pill vote-guest-state">${guestStateWords[guest.status]}</span>` : ''}</span>
+      ${guest.status === 'pending' ? `<button type="button" class="vote-guest-remove" data-action="remove-guest" data-id="${escape(guest.id)}" aria-label="${escape(guest.name)} 게스트 빼기"><span aria-hidden="true">×</span></button>` : ''}</li>`).join('');
+  const removable = guests.some(guest => guest.status === 'pending');
+  const rule = removable || !guests.length ? '운영진 확인 전에는 마감 전까지 뺄 수 있어요.' : '확정된 게스트를 빼려면 운영진에게 말해 주세요.';
   const full = guests.length >= guestLimit;
   const add = full ? '' : `<button type="button" class="share-button share-button--secondary vote-guest-open" data-action="add-guest" aria-expanded="false" aria-controls="${escape(form)}-row">+ 게스트 추가</button>`;
   const row = full ? '' : `<div class="vote-guest-add" id="${escape(form)}-row" hidden>
@@ -139,7 +152,7 @@ export function guestSection(eventId, guests, fee, escape, form = `vote-guest-fo
   const cost = fee?.won != null ? `<p><strong>게스트 비용 1인 ${Number(fee.won).toLocaleString('ko-KR')}원</strong></p>` : '';
   return `<section class="vote-guests" aria-labelledby="${title}"><header class="vote-guests-head"><h3 id="${title}" tabindex="-1">함께 올 게스트 <span class="vote-guests-count">${guests.length}명</span></h3>${add}</header>
     ${rows ? `<ul class="vote-guest-list">${rows}</ul>` : ''}${row}
-    <div class="vote-guest-fee">${cost}${fee?.how ? `<p>${escape(fee.how)}</p>` : ''}<p>마감 전까지 빼거나 바꿀 수 있어요.</p></div></section>`;
+    <div class="vote-guest-fee">${cost}${fee?.how ? `<p>${escape(fee.how)}</p>` : ''}<p>${rule}</p></div></section>`;
 }
 
 // 게스트 비용 안내 (모임 규칙) as one grey line: "게스트 비용 1인 5,000원 · 당일 현장에서 운영진에게". Nothing while unset.

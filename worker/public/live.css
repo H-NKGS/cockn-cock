@@ -168,10 +168,7 @@ button[data-pending]:not([hidden])::after { content: ''; position: absolute; ins
 .login-back { flex: 0 0 var(--touch-target); width: var(--touch-target); height: var(--touch-target); }
 .login-form input[name="name"] { width: 100%; min-height: 46px; }
 .login-form input[name], .login-code-cells > span { border: 1px solid var(--field-line); border-radius: var(--control-radius); background: var(--surface); }
-.club-login-dialog input[name], .login-code-cells > span { border-color: var(--neutral-muted); }
 .login-submit { width: 100%; min-height: 46px; }
-.club-login-dialog .login-submit { background: var(--neutral-ink); }
-.club-login-dialog .login-submit:not(:disabled, [aria-pressed="true"]):hover { background: var(--neutral-muted); }
 .login-code { position: relative; display: block; max-width: 20rem; }
 .login-code input[data-login-code] { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: text; }
 .login-code-cells { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-8); }
@@ -284,30 +281,27 @@ button[data-pending]:not([hidden])::after { content: ''; position: absolute; ins
   .console-page { padding-top: var(--space-32); }
 }
 
-/* 로그인 sheet in the pill's theme (사용자 결정 2026-11-29): the same gray (--gray-600), white text and 6px corners as
-   "로그인해야 볼 수 있어요", so the pill can grow into it. Fields are outlined on the gray; the one filled control is
-   the white 다음/로그인 button. */
-.club-login-dialog { --focus: var(--white); border: 0; border-radius: var(--control-radius); background: var(--gray-600); color: var(--white); }
-/* The sheet hangs from the upper part of the screen, not its middle (점검 2026-11-29): opening ? only grows it downward
-   instead of jumping the whole sheet up, and on a phone the name field and 다음 stay clear of the keyboard. */
+/* 로그인 창 (환씨 요청, 50대 사용자 점검 2026-12-09): the white box every other dialog is (.dialog: --surface, 1px --line,
+   16px, shadow), not the dark gray sheet of 2026-11-29. The page behind blurs and dims a little, so only the box is read.
+   성함 is the 입력칸 A안 (white, 1px --field-edge, 44px, 16px); the six number cells are the same white cells and only the one
+   being typed in has the dark edge; 다음·로그인 is the black primary button. */
+.club-login-dialog::backdrop { background: var(--dialog-scrim); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+/* The box hangs from the upper part of the screen, not its middle (점검 2026-11-29): opening ? only grows it downward
+   instead of jumping the whole box up, and on a phone the name field and 다음 stay clear of the keyboard. */
 .club-login-dialog { inset: 12dvh 0 auto; max-height: calc(88dvh - var(--space-16)); margin: 0 auto; }
-.club-login-dialog .dialog-head { border-bottom-color: var(--gray-500); }
-.club-login-dialog :is(.dialog-close, .login-back, .login-help-toggle),
-.club-login-dialog .login-help-toggle[aria-expanded="true"] { color: var(--white); }
-.club-login-dialog :is(.dialog-close, .login-back, .login-help-toggle):hover { background: var(--gray-700); }
-.club-login-dialog :is(.login-field > label, .login-label-row label, .login-pending, .login-pending .shuttle-inline) { color: var(--gray-200); }
-/* ? opens two plain lines under the form, no box inside the sheet. */
-.club-login-dialog .login-guide { padding: 0; background: none; color: var(--gray-200); }
-.club-login-dialog input[name], .club-login-dialog .login-code-cells > span { border-color: var(--gray-400); background: transparent; color: var(--white); caret-color: var(--white); }
-.club-login-dialog .login-code:focus-within .login-code-cells > [data-position] { border-color: var(--white); background: var(--gray-700); }
-.club-login-dialog .login-code-cells > [data-filled]::after { background: var(--white); }
-.club-login-dialog .login-form input[aria-invalid="true"],
-.club-login-dialog .login-code:has(input[aria-invalid="true"]) .login-code-cells > span { border-color: var(--white); }
-/* Error red is unreadable on the gray, so the message sits on the error tint and the fields keep it. */
-.club-login-dialog .inline-error:not([hidden]) { padding: var(--space-4) var(--space-8); border-radius: var(--control-radius); background: var(--error-soft); color: var(--error); }
-.club-login-dialog .login-form .login-field.login-rejected :is(input[name="credential"], .login-code-cells > span) { border-color: var(--error-soft); background: var(--gray-700); }
-.club-login-dialog .login-submit { background: var(--white); color: var(--ink); }
-.club-login-dialog .login-submit:not(:disabled, [aria-pressed="true"]):hover { background: var(--gray-200); }
+.club-login-dialog .login-field > label { color: var(--ink); }
+.club-login-dialog .login-form input[name="name"] {
+  box-sizing: border-box; min-height: var(--touch-target); padding: 0 var(--space-12); border: 1px solid var(--field-edge);
+  background: var(--field-face); color: var(--ink); font-size: var(--t3);
+}
+.club-login-dialog .login-form input[name="name"]:hover:not(:focus) { border-color: var(--field-edge-hover); }
+.club-login-dialog .login-form input[name="name"]:focus { border-color: var(--field-edge-focus); box-shadow: inset 0 0 0 1px var(--field-edge-focus); outline: none; }
+.club-login-dialog .login-code-cells > span { border-color: var(--field-edge); background: var(--field-face); }
+.club-login-dialog .login-code:focus-within .login-code-cells > [data-position] { border-color: var(--field-edge-focus); box-shadow: inset 0 0 0 1px var(--field-edge-focus); background: var(--field-face); }
+/* 처음이면 생년월일 6자리 (늘 보이는 회색 한 줄): under the cells, so the first sign-in needs no ? to find out which six. */
+.login-hint { margin-top: var(--space-8); color: var(--muted); font-size: var(--t3); word-break: keep-all; }
+.club-login-dialog .login-guide { padding: 0; background: none; color: var(--muted); }
+.club-login-dialog .login-submit { min-height: var(--touch-target); }
 .club-login-dialog[data-morph="pill"] { view-transition-name: login-sheet; }
 /* The pill became the sheet, so it is not also left behind under the dim. */
 html:has(.club-login-dialog[data-morph="pill"]) .locked-pill { visibility: hidden; }
@@ -320,7 +314,7 @@ html:has(.club-login-dialog[data-morph="pill"]) .locked-pill { visibility: hidde
   /* Only a plain gray box changes size: the pill's words leave at once and the sheet's form arrives once the box has
      nearly reached its size, so no clipped or doubled words show on the way (점검 2026-11-29). Closing runs the same in
      reverse: the form leaves, the box shrinks, the pill's words come back. */
-  ::view-transition-group(login-sheet) { animation-duration: var(--dur-nudge); animation-timing-function: var(--ease-settle); overflow: clip; border-radius: var(--control-radius); background: var(--gray-600); }
+  ::view-transition-group(login-sheet) { animation-duration: var(--dur-nudge); animation-timing-function: var(--ease-settle); overflow: clip; border-radius: 16px; background: var(--surface); }
   ::view-transition-old(login-sheet), ::view-transition-new(login-sheet) { height: 100%; object-fit: none; object-position: 50% 0; }
   ::view-transition-old(login-sheet) { object-position: 50% 50%; animation: sheet-words-out calc(var(--dur-quick) / 2) linear both; }
   ::view-transition-new(login-sheet) { animation: sheet-words-in var(--dur-quick) linear calc(var(--dur-nudge) - var(--dur-quick)) both; }

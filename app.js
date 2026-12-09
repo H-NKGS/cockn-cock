@@ -620,7 +620,9 @@
       row.hidden = false;
       control.setAttribute('aria-expanded', 'true');
       control.hidden = true;
-      return row.querySelector('input[name="name"]')?.focus();
+      // The whole row above the 투표하기 bar and the tab bar (its scroll-margin-bottom, share.css), as the live add-guest.
+      row.querySelector('input[name="name"]')?.focus({preventScroll:true});
+      return row.scrollIntoView({block:'nearest'});
     }
     if (action === 'remove-guest') {
       const owner = state.events.find(item => item.guests.some(guest => guest.id === id));
@@ -638,7 +640,7 @@
       ui.memberEditFrom = id;
       return routeTo(`members/${id}/edit`);
     }
-    // 회원 관리's chips (the live membersScreen): Staff and 활동 중지 switch; 성별 · 급수 · 나이대 pick from a short menu.
+    // 회원 관리's chips (the live membersScreen): 운영진 and 활동 중지 switch; 성별 · 급수 · 나이대 pick from a short menu.
     if (action === 'toggle-member-filter') {
       ui.memberFilter = {...ui.memberFilter, [id]: !ui.memberFilter[id]};
       renderPage();
@@ -904,10 +906,9 @@
   document.addEventListener('compositionend', ev => filterMembers(ev.target));
   document.addEventListener('change', ev => {
     const input = ev.target;
-    if (['event','repeat'].includes(input.form?.dataset.form)) {
-      // A message about how two fields fit (종료 시간, 후발, 투표 마감) goes when either one or 투표 열기 changes.
-      for (const key of ['deadline','deadlineTime','time','endTime','earlyTime','lateTime','date']) input.form.elements.namedItem(key)?.setCustomValidity('');
-    }
+    // How two fields fit (종료 시간, 선발·후발, 투표 마감) is platform/form-pickers.js 일정 시간 (the live app's too); the
+    // other messages of the 일정 창 go when their field changes.
+    if (['event','repeat'].includes(input.form?.dataset.form) && ['time','date','capacity'].includes(input.name)) input.setCustomValidity('');
     const filter = {'stats-month':'statsMonth', 'stats-gender':'statsGender'}[input.dataset.filter];
     if (filter) {
       ui[filter] = input.value;
@@ -942,26 +943,14 @@
     for (const key of required[type] || []) {
       if (!value(key)) return fieldError(form,key,'이 항목을 입력해 주세요.');
     }
-    if ((type === 'event' || type === 'repeat') && value('endTime') && value('endTime') <= value('time')) {
-      return fieldError(form,'endTime','종료 시간은 시작 시간보다 늦어야 해요.');
-    }
-    if ((type === 'event' || type === 'repeat') && value('lateTime') <= value('earlyTime')) {
-      return fieldError(form,'lateTime','후발 시간은 선발 시간보다 늦어야 해요.');
-    }
     let message;
     let target;
     let stepBack = false;
     let copyAfter = '';
     if (type === 'event') {
-      if (value('deadline') && value('deadline') > value('date')) return fieldError(form,'deadline','투표 마감은 일정 날짜 이전으로 정해 주세요.');
       let event = state.events.find(item => item.id === id);
       // 새 일정은 지금 이후로만 (the live addEvent); 일정 수정 keeps a past record editable.
       if (!event && `${value('date')}T${value('time')}` <= model.demoNow) return fieldError(form, 'time', '일정은 지금 이후 시각으로만 만들 수 있어요.');
-      const changedDeadline = event?.deadline !== value('deadline') || event?.deadlineTime !== value('deadlineTime');
-      if (formData.has('pollOpen') && (!event?.pollOpen || changedDeadline)
-        && deadlinePassed({deadline:value('deadline'), deadlineTime:value('deadlineTime')})) {
-        return fieldError(form, 'deadlineTime', '투표 마감은 투표를 여는 시각보다 늦어야 해요.');
-      }
       const capacity = value('capacity') === '' ? null : Number(value('capacity'));
       if (capacity != null && (!Number.isInteger(capacity) || capacity < 1 || capacity > 10000)) return fieldError(form, 'capacity', '정원을 확인해 주세요.');
       const date = value('date');
@@ -1042,7 +1031,7 @@
         }
         const saved = event.guests.find(item => item.id === value('guest'));
         const guest = saved ?? {id:idFor('guest')};
-        Object.assign(guest, {name:value('guestName'), arrived:event.date <= today && formData.has('arrived'), paid:formData.has('paid'),
+        Object.assign(guest, {name:value('guestName'), level:value('level'), arrived:event.date <= today && formData.has('arrived'), paid:formData.has('paid'),
           transferWon:amount('transferWon'), receivedShuttles:amount('receivedShuttles')});
         // A member's 신청 (게스트 신청) stays one until the organisers confirm it or it arrives.
         if (guest.status === 'pending' && (formData.has('confirm') || guest.arrived)) guest.status = 'confirmed';
