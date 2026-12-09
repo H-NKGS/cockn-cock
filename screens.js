@@ -222,7 +222,7 @@
         // (출석 + 미출석); the guests apart in the details.
         const arrived = event.guests.filter(guest => guest.arrived).length;
         const summary = `<section class="vote-box" id="att-summary" aria-label="출석 현황"><p class="vote-total">출석 ${here} / ${going.length}명</p>
-            <p class="muted">미출석 ${missing} · 게스트 도착 ${arrived} / ${event.guests.length}</p>
+            <p class="muted">미출석 ${missing} · 게스트 도착 ${arrived} / ${event.guests.filter(guest => guest.status !== 'cancelled').length}</p>
             <svg class="now-meter" viewBox="0 0 ${Math.max(going.length, here, 1)} 1" preserveAspectRatio="none" role="img" aria-label="출석 ${here}/${going.length}명"><rect width="${here}" height="1"/></svg></section>`;
         return `<section id="attendance" class="att" aria-label="출석 체크"${helpers.onlyUnmarked() ? ' data-only="unmarked"' : ''}>
             ${summary}
