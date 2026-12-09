@@ -52,3 +52,60 @@ export function whenLabel(date, time = '') {
 export function eventWhen(date, time) {
   return `<time class="event-when" datetime="${date}T${time}">${whenLabel(date, time)}</time>`;
 }
+
+// 마감 한 줄 (사용자 결정 2026-12-09): under the vote card's buttons, "20명 참여 · 마감 3시간 전 ›" in grey, which opens 투표
+// 현황 (voteStatusBody). How long is left, in Korean time: 24시간 이상 "마감 n일 전" (whole days, rounded down), 1–24시간
+// "마감 n시간 전", under an hour "마감 n분 전" (never 0분), and once it has passed "투표 마감". Within 24 hours (soon) the
+// 마감 part is the text colour at 600, never red. deadline is "YYYY-MM-DDTHH:MM" in Asia/Seoul; now is epoch ms.
+export function deadlineLeft(deadline, now = Date.now()) {
+  const at = Date.parse(`${String(deadline ?? '').slice(0, 16)}:00+09:00`);
+  const minutes = Math.floor((at - now) / 60000);
+  if (!Number.isFinite(at) || at <= now) return { text: '투표 마감', soon: false };
+  if (minutes < 60) return { text: `마감 ${Math.max(minutes, 1)}분 전`, soon: true };
+  if (minutes < 24 * 60) return { text: `마감 ${Math.floor(minutes / 60)}시간 전`, soon: true };
+  return { text: `마감 ${Math.floor(minutes / (24 * 60))}일 전`, soon: false };
+}
+
+// The line itself, a text button like the 응답 명단's "미응답 n명 ›" (arrow: the chevron icon). open: the vote still takes
+// answers; a closed or cancelled vote says 투표 마감 whatever its deadline. While it is open the 마감 part carries its
+// deadline, so refreshDeadlines can say it again every minute. action: the 가상 체험 opens its dialogs as open-….
+export function voteStatusLine(id, answered, deadline, open, now, arrow, escape, action = 'vote-status') {
+  const left = open ? deadlineLeft(deadline, now) : { text: '투표 마감', soon: false };
+  const live = open && left.text !== '투표 마감' ? ` data-deadline="${escape(deadline)}"${left.soon ? ' data-soon' : ''}` : '';
+  return `<button type="button" class="vote-status" data-action="${action}" data-id="${escape(id)}" aria-haspopup="dialog"><span>${answered}명 참여</span><span aria-hidden="true">·</span><span class="vote-left"${live}>${left.text}</span>${arrow}</button>`;
+}
+
+// Every minute the page is shown, and at once when it comes back from hidden (worker/public/app.mjs).
+export function refreshDeadlines(root, now = Date.now()) {
+  for (const node of root.querySelectorAll('.vote-left[data-deadline]')) {
+    const left = deadlineLeft(node.dataset.deadline, now);
+    if (node.textContent !== left.text) node.textContent = left.text;
+    node.toggleAttribute('data-soon', left.soon);
+    if (left.text === '투표 마감') node.removeAttribute('data-deadline');
+  }
+}
+
+// The notes beside a name in a 명단 (점심, 비활성, 대기 n번), one grey pill each (사용자 결정 2026-12-09, styles.css .name-note).
+export function nameNotes(notes, escape) {
+  const shown = notes.filter(Boolean);
+  return shown.length ? `<span class="name-notes">${shown.map(note => `<small class="name-note">${escape(note)}</small>`).join('')}</span>` : '';
+}
+
+// One group of a 명단 창 (선발 n명, 아직 안 함 n명, or the whole 미응답 list): a pale box of its own, the title at its top,
+// then the names (사용자 결정 2026-12-09, styles.css .name-box). A dialog with one list has no title in the box.
+export function nameBox(title, names = '') {
+  return `<section class="name-box">${title ? `<h3 class="name-group">${title}</h3>` : ''}${names}</section>`;
+}
+
+// 투표 현황 (사용자 결정 2026-12-09), the members' twin of the organisers' "응답한 n명" dialog: "선발 10명" and the name tags
+// under it (점심 beside a name), 후발, 불참 and 대기 the same, then "아직 안 함 n명", each group in its box (nameBox), and the exact deadline below them.
+// The names are words, not buttons (no 응답 변경 here). people is absent for someone not signed in to this club
+// (worker/api.mjs voteResponses): then each group is its number alone. 아직 안 함 is always a number.
+const slotNames = { early: '선발', late: '후발', no: '불참', waiting: '대기' };
+export function voteStatusBody({ groups, silent, deadline }, escape) {
+  const notes = person => [person.waitingPosition ? `대기 ${person.waitingPosition}번` : '', person.lunch ? '점심' : '', person.inactive ? '비활성' : ''];
+  const chip = person => `<li><span class="name-chip">${memberNameTag(person, escape)}${nameNotes(notes(person), escape)}</span></li>`;
+  const block = group => nameBox(`${slotNames[group.slot]} ${group.count}명`, group.people?.length ? `<ul class="name-chips">${group.people.map(chip).join('')}</ul>` : '');
+  return `<div class="roster-names vote-status-names">${groups.map(block).join('')}${nameBox(`아직 안 함 ${silent}명`)}
+    <p class="vote-status-deadline">마감 ${escape(whenLabel(deadline.slice(0, 10), deadline.slice(11, 16)))}</p></div>`;
+}

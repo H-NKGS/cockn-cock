@@ -19,15 +19,24 @@
     return `${day.getUTCMonth() + 1}월 ${day.getUTCDate()}일 (${weekdays[day.getUTCDay()]})`;
   }
 
+  // Made-up people for the 가상 체험 (사용자 결정 2026-12-09): the demo club shares 썬콕19's name, so these are uncommon
+  // pairings, no famous names, matched to demoGenders, every surname once, one two-syllable name (변솔) and one
+  // four-syllable 복성 name (제갈윤슬) to check the screens with. Like a real club nearly everyone is 남성 or 여성: one 기타
+  // (변솔) and two 미기재 (여한결, 계누리), the neutral names; the two 운영진 and 표은솔 (나) are female, male, female.
+  const demoNames = ['진나경', '엄태건', '변솔', '여한결', '표은솔', '길도형', '도하늘', '마지원', '석다솜', '반재욱', '구새봄', '천승호', '육채윤', '소민혁', '국지혁', '맹이안', '제갈윤슬', '금유찬', '염다온', '용시우', '봉예린', '하경모', '피건우', '계누리', '탁보미'];
+  const demoGenders = ['female', 'male', 'other', '', 'female', 'male', 'female', 'female', 'female', 'male', 'female', 'male', 'female',
+    'male', 'male', 'male', 'female', 'male', 'female', 'male', 'female', 'male', 'male', '', 'female'];
+  const demoGuests = ['나도겸', '오세린'];
+
   function seed() {
     // Fictional people and events for the design preview.
     const members = Array.from({length: 25}, (_, index) => ({
       id: `m${index + 1}`,
-      name: `예시 회원 ${String(index + 1).padStart(2, '0')}`,
+      name: demoNames[index],
       role: index < 2 ? '운영진' : '회원',
       status: index === 24 ? 'inactive' : 'active',
       joined: index === 23 ? '2026-11-22' : addDays('2026-02-07', index * 9),
-      gender: ['female', 'male', 'other', ''][index % 4],
+      gender: demoGenders[index],
       // 급수와 출생연도 (사용자 결정 2026-11-29): made-up values; every seventh member has neither, as an unfilled record.
       grade: index % 7 === 6 ? '' : ['A', 'B', 'C', 'D', 'B', 'C'][index % 6],
       birthYear: index % 7 === 6 ? null : 1958 + (index * 7) % 30,
@@ -122,8 +131,8 @@
       roster.slice(0, -2).map((id, index) => [id, index < 16 ? 'present' : 'absent'])
     );
     practice.guests = [
-      {id: 'g1', name: '예시 게스트 01', arrived: true, paid: true},
-      {id: 'g2', name: '예시 게스트 02', arrived: false, paid: false}
+      {id: 'g1', name: demoGuests[0], arrived: true, paid: true},
+      {id: 'g2', name: demoGuests[1], arrived: false, paid: false}
     ];
     practice.settlement = {priorSingles: 21, priorTubes: 4, remainingSingles: 6, courtDonation: 3000};
 
@@ -206,6 +215,23 @@
     // The weekday 번개 is on Thursday 11월 26일: a saved demo still named 수요 번개 takes the day's name (2026-12-08).
     for (const event of state.events) {
       if (event.id === 'e-nov26-flash' && event.date === '2026-11-26' && event.title === '수요 번개') event.title = '목요 번개';
+    }
+    // A saved demo still showing 예시 회원 NN · 예시 게스트 NN, or the first made-up names with 기타·미기재 every four
+    // (2026-12-09), takes today's names and genders; a name or gender the visitor changed stays.
+    const earlier = {m11: '천은재', m15: '국가온', m23: '피라온'};
+    for (const member of state.members) {
+      const index = Number(/^m(\d+)$/.exec(member.id)?.[1]) - 1;
+      if (!demoNames[index]) continue;
+      const seeded = member.name === `예시 회원 ${String(index + 1).padStart(2, '0')}` || member.name === (earlier[member.id] ?? demoNames[index]);
+      if (!seeded) continue;
+      member.name = demoNames[index];
+      if (member.gender === ['female', 'male', 'other', ''][index % 4]) member.gender = demoGenders[index];
+    }
+    for (const event of state.events) {
+      for (const guest of event.guests ?? []) {
+        const number = /^예시 게스트 (\d\d)$/.exec(guest.name)?.[1];
+        if (number && demoGuests[number - 1]) guest.name = demoGuests[number - 1];
+      }
     }
     // 상단 고정 by time (FLOW.md): a notice pinned with the old check box keeps its place.
     state.notices = state.notices.map(({pinned, ...notice}) => ({pinnedAt: pinned ? 1 : null, ...notice}));
@@ -354,5 +380,5 @@
   }
 
   window.clubModel = {load, save, counts, waitingPosition, saveResponse, attendanceCounts, stats, settlement, qualification, deadlinePassed,
-    dateLabel, addDays, today, demoNow, storageKey};
+    dateLabel, addDays, today, demoNow, storageKey, demoMe: 'm5'};
 })();

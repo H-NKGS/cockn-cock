@@ -216,10 +216,32 @@ p { line-height: 1.58; }
 .roster-open { display: inline-flex; align-items: center; gap: var(--space-4); min-height: var(--touch-target); padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t3); font-weight: 600; cursor: pointer; }
 .roster-empty { display: flex; align-items: center; min-height: var(--touch-target); margin: 0; font-size: var(--t3); }
 @media (hover: hover) { .roster-open:hover { color: var(--ink); } }
-/* In the dialog the names wrap on its white face: no sheet of their own (no card in a card). */
-.roster-names .name-chips { padding: 0; border-radius: 0; background: none; }
-.roster-names .name-group { margin: var(--space-8) 0 0; color: var(--muted); font-size: var(--t3); font-weight: 400; }
-.roster-names .name-group:first-child { margin-top: 0; }
+/* 명단 창 (응답 명단 미응답·대기·응답한, 회원의 투표 현황; 사용자 결정 2026-12-09): each group (선발 n명, 후발, 점심,
+   아직 안 함, or a dialog's one list) is a pale box of its own, --gray-100, no edge, 12px corners, 16px sides, 12px between
+   boxes; its title small and grey at the top, then one name a line, never tags side by side. The name tag on the left,
+   its notes (점심, 비활성, 대기 순번) as white pills on the right, about 44px a line, no lines between them. Where a name
+   opens 응답 변경 the whole line is the button, and its hover and press show as a darker grey face on the box. A note
+   under the boxes (the exact deadline) stays outside them. The dialog's head stays and only this body scrolls
+   (.dialog[open] below). */
+.roster-names, .dialog-body.roster-names { display: grid; align-content: start; gap: var(--space-12); }
+.name-box { padding: var(--space-4) var(--space-16); border-radius: 12px; background: var(--gray-100); }
+.name-box .name-note { background: var(--surface); }
+.name-box button.name-chip { width: calc(100% + var(--space-16)); margin-inline: calc(-1 * var(--space-8)); padding-inline: var(--space-8); border-radius: var(--control-radius); }
+@media (hover: hover) {
+  .name-box button.name-chip:hover { background: var(--gray-200); }
+  .name-box button.name-chip:hover .member-label { text-decoration: none; }
+}
+.name-box button.name-chip:active { background: var(--gray-300); }
+.roster-names .name-chips { display: grid; gap: 0; padding: 0; border-radius: 0; background: none; }
+.roster-names .name-chips > li { min-width: 0; }
+.roster-names .name-chip { display: flex; justify-content: space-between; gap: var(--space-12); width: 100%; min-height: var(--touch-target); }
+.roster-names .name-chip .member-label { min-width: 0; overflow-wrap: anywhere; }
+.roster-names .name-notes { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-4); }
+/* A note beside a name in a 명단 (점심, 비활성, 대기 n번; 사용자 결정 2026-12-09): a pill, --gray-100 face, dark grey 16px
+   words, no edge. */
+.name-note { padding: 0 var(--space-8); border-radius: 6px; background: var(--gray-100); color: var(--gray-700); font-size: var(--t3); font-weight: 400; line-height: 1.5; white-space: nowrap; }
+.roster-names .name-group { margin: var(--space-8) 0 var(--space-4); color: var(--muted); font-size: var(--t3); font-weight: 400; }
+.name-box > .name-group:only-child { margin-bottom: var(--space-8); }
 /* 내 응답: one line that unfolds the members' own vote form (share.css .public-form). */
 .event-page .my-vote { margin-top: var(--space-12); }
 .my-vote summary { justify-content: space-between; color: var(--ink); }
@@ -436,17 +458,20 @@ button.name-chip { cursor: pointer; }
   padding: var(--space-4) 0; border-radius: 6px; background: none; color: var(--neutral-ink);
   font-size: var(--t3); line-height: 1.45; white-space: normal; overflow-wrap: anywhere;
 }
-/* 성별 표시 (사용자 결정 2026-12-09): one small grey sign after the name — ♂ 남성, ♀ 여성 — and nothing for 미기재 or 기타
-   (2026-12-09 검증: ⚲ read as ♀ at 13px).
-   No face, edge or lime (lime means "chosen", 2026-11-28) and no word (2026-11-27); the 회원 탭's "나" is a lime dot before
-   the name, so the two never look alike. Readers hear the word from the .sr-only text. */
-.member-label[data-gender="male"]::after, .member-label[data-gender="female"]::after {
-  content: ""; display: inline-block; width: 13px; height: 13px; margin-inline-start: var(--space-4); vertical-align: -1px;
-  background: var(--member-mark); -webkit-mask: var(--gender-sign) center / contain no-repeat; mask: var(--gender-sign) center / contain no-repeat;
+/* 성별 표시 (사용자 결정 2026-12-09, 같은 날의 이름 뒤 회색 ♂♀를 바꿈): an 8px dot 6px before the name, 남성
+   --gender-male blue, 여성 --gender-female pink; 미기재·기타 no dot. No word (2026-11-27) and no lime (2026-11-28): the
+   "나" is a lime pill after the name (.me-pill), so the two never look alike. Readers hear the word from the .sr-only
+   text. In a list of names one under another (명단 창, 투표 현황, 출석 체크, 회원 목록, 집계 표) a name without a dot keeps
+   the dot's room, so every name starts on one line; inside a sentence it does not. */
+.member-label { --gender-dot: transparent; }
+.member-label[data-gender="male"] { --gender-dot: var(--gender-male); }
+.member-label[data-gender="female"] { --gender-dot: var(--gender-female); }
+.member-label[data-gender="male"]::before, .member-label[data-gender="female"]::before,
+:is(.roster-names, .att-name, .member-rows, .data-table) .member-label::before {
+  content: ""; display: inline-block; width: 8px; height: 8px; margin-inline-end: calc(var(--space-4) + var(--space-2)); border-radius: 50%;
+  background: var(--gender-dot); vertical-align: 2px;
 }
-.member-label[data-gender="male"] { --gender-sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6.5' cy='9.5' r='4.2'/%3E%3Cpath d='M9.6 6.4 14 2M10 2h4v4'/%3E%3C/svg%3E"); }
-.member-label[data-gender="female"] { --gender-sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='8' cy='5.8' r='4.2'/%3E%3Cpath d='M8 10v5.2M5.4 12.8h5.2'/%3E%3C/svg%3E"); }
-@media (forced-colors: active) { .member-label::after { background: CanvasText; forced-color-adjust: none; } }
+@media (forced-colors: active) { .member-label[data-gender="male"]::before, .member-label[data-gender="female"]::before { background: CanvasText; forced-color-adjust: none; } }
 .data-table .member-label { white-space: nowrap; }
 .progress-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8); width: min(100%, 20rem); }
 .progress-filters > :is(label, .form-picker) { min-width: 0; }
@@ -944,31 +969,9 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
   .picker-days { gap: 0; margin-inline: calc(-1 * var(--space-12)); }
 }
 
-/* 일정 모달: empty text fields carry their hints, and each picker names itself next to its current value. */
-.dialog [data-form="event"] { --focus: var(--neutral-ink); }
-.dialog [data-form="event"] .form-group > legend, .dialog [data-form="event"] .form-group .form-note { color: var(--neutral-muted); }
-.dialog [data-form="event"] :is(.form-field, legend, .form-note, .picker-caption, .picker-value, .picker-heading strong, .picker-clock-group strong) { font-weight: 400; }
-.dialog [data-form="event"] .form-field:has(> :is(input, textarea)[placeholder], > .form-picker) > span:first-child {
-  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
-}
-.dialog [data-form="event"] :is(input, textarea)[placeholder] {
-  min-height: 52px; padding: var(--space-12); font-size: var(--t3);
-}
-.dialog [data-form="event"] :is(input, textarea)[placeholder]:not(:focus, [aria-invalid="true"]) { border-color: var(--neutral-muted); }
-.dialog [data-form="event"] :is(input, textarea)::placeholder { color: var(--neutral-muted); opacity: 1; }
-.dialog [data-form="event"] .form-field textarea { min-height: 86px; }
-.dialog [data-form="event"] .picker-trigger {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-12); row-gap: var(--space-4); min-height: 60px;
-  margin: 0; padding: var(--space-8) var(--space-12); background: var(--neutral-soft); color: var(--neutral-ink);
-}
-.dialog [data-form="event"] .picker-trigger::after { grid-column: 2; grid-row: 1 / span 2; width: 8px; height: 8px; margin-inline-end: var(--space-2); border-color: var(--neutral-muted); }
-.dialog [data-form="event"] .picker-caption { grid-column: 1; color: var(--neutral-muted); font-size: var(--t3); line-height: 1.25; }
-.dialog [data-form="event"] .picker-value { grid-column: 1; font-size: var(--t2); line-height: 1.5; overflow-wrap: anywhere; }
-.dialog [data-form="event"] .picker-popup :is(.picker-option, .picker-days button):not([aria-pressed="true"]) { background: var(--neutral-soft); }
-.dialog [data-form="event"] .picker-popup :is(.picker-option, .picker-days button) { min-height: var(--touch-target); }
-.dialog [data-form="event"] .picker-popup .picker-clock-options button { font-size: var(--t2); }
-.dialog [data-form="event"] .picker-popup [aria-pressed="true"] { background: var(--neutral-ink); color: var(--surface); }
-.dialog [data-form="event"] .picker-popup .picker-clock + .btn { min-height: var(--touch-target); background: var(--neutral-ink); border-color: var(--neutral-ink); color: var(--surface); }
+/* 일정 모달 (시안 v1): the 일정 창 no longer has its own field look (hidden labels, hints in the box, two-line grey
+   pickers); it uses the one field box at the end of this file, labels above like every other form. */
+.dialog [data-form="event"] :is(.picker-heading strong, .picker-clock-group strong) { font-weight: 400; }
 @media (forced-colors: active) {
   .picker-trigger:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
 }
@@ -1011,14 +1014,12 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 .today-more { display: inline-flex; align-items: center; min-height: var(--touch-target); padding: 0; border: 0; background: none; color: var(--muted); font-size: var(--t3); font-weight: 400; text-decoration: none; cursor: pointer; }
 .today-more:not(:disabled):hover { background: none; text-decoration: underline; text-underline-offset: 3px; }
 .today-card .today-more { justify-self: end; margin-bottom: calc(-1 * var(--space-12)); }
-/* 회원 관리 names (사용자 결정 2026-11-29): a plain lime dot before my own name (no ring, 사용자 지적: the ring was too
-   much; 12px so the light lime still reads on white), a quiet grey Staff pill after an organiser's (muted text at the
-   normal weight, below the name in the order of the line), both on the name's line instead of a line of their own. */
+/* 회원 관리 names: my own name has a small lime "나" pill after it (사용자 결정 2026-12-09: the lime dot before it, 2026-11-29,
+   now read as a 성별 dot), then a quiet grey Staff pill after an organiser's, all on the name's line. */
 .name-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
-.me-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--lime); }
 .role-pill { padding: 0 var(--space-8); border-radius: 6px; background: var(--gray-100); color: var(--muted); font-size: var(--t3); font-weight: 400; line-height: 1.5; }
-/* On my own page the lime dot becomes a 내 정보 pill after the name (사용자 결정 2026-11-29): the dot's lime as the face,
-   black words on it (lime is the one colour for "me / now"). */
+/* "나" in a list and 내 정보 on my own page, after the name (사용자 결정 2026-11-29, 2026-12-09): lime face, black words
+   (lime is the one colour for "me / now"). */
 .me-pill { padding: 0 var(--space-8); border-radius: 6px; background: var(--lime); color: var(--ink); font-size: var(--t3); font-weight: 400; line-height: 1.5; white-space: nowrap; }
 /* A member's page (#members/:id): the name as the page's title, room before the form (사용자 결정 2026-11-29). */
 .member-page-title { margin: var(--space-8) 0 var(--space-16); font-size: var(--t1); }
@@ -1047,3 +1048,114 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 .gender-pick span { display: flex; align-items: center; justify-content: center; min-height: var(--touch-target); border: 1px solid var(--field-line); border-radius: var(--control-radius); background: var(--surface); font-size: var(--t3); }
 .gender-pick input:checked + span { border-color: var(--ink); background: var(--lime); font-weight: 600; }
 .gender-pick input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ── 입력칸 시안 v1 (그리팅 방식 → 콕콕콕, 2026-12-09 검토) ──────────────────────────────────────────────────────────
+   Every field is one box: text, several lines, 고르기 칸 (.picker-trigger), 둘·셋 중 고르기 (.form-segment, 성별), search.
+   44px (--touch-target), 12px each side, 6px corners, a pale 1px edge, no shadow; the label above it (8px), 16px between
+   fields, a reason under a field that fails (8px). Text 16px at 400, labels 600. The 로그인 창 keeps its own (live.css). */
+.form-grid { gap: var(--space-16) var(--space-12); }
+.form-field { gap: var(--space-8); }
+.form-field > span:first-child { color: var(--ink); font-weight: 600; }
+.field-aside { color: var(--muted); font-weight: 400; }
+.form-field > .form-note { font-weight: 400; }
+/* 구역 제목 (기본 정보, 날짜와 시간, 공개 설정) a step above the labels: 18px, 600, ink; 32px between groups. */
+.form-group > legend { margin-bottom: var(--space-16); color: var(--ink); font-size: var(--t2); font-weight: 600; }
+.form-group + .form-group { margin-top: var(--space-32); }
+:is(.form-field, .search-field) :is(input:not([type=checkbox], [type=radio], [type=hidden]), select, textarea):not(.picker-native),
+.picker-trigger, .form-segment, .gender-pick > div {
+  box-sizing: border-box; width: 100%; min-height: var(--touch-target); margin: 0; padding: 0 var(--space-12);
+  border: 1px solid var(--field-edge); border-radius: var(--control-radius); background-color: var(--field-face); box-shadow: none;
+  color: var(--ink); font-size: var(--t3); font-weight: 400; line-height: 1.5;
+  transition: border-color var(--dur-quick) linear, box-shadow var(--dur-quick) linear, background-color var(--dur-quick) linear;
+}
+.search-field input:not([type=checkbox]):not(.picker-native) { padding-left: 35px; }
+/* :not([type]) only lifts this over the box rule above (a textarea has no type): several lines start at 96px. */
+:is(.form-field, .search-field) textarea:not(.picker-native):not([type]) { min-height: 96px; padding-block: var(--space-12); }
+:is(.form-field, .search-field) :is(input, textarea)::placeholder { color: var(--field-placeholder); opacity: 1; }
+:is(.form-field, .search-field) :is(input:not([type=checkbox], [type=radio], [type=hidden]), select, textarea):not(.picker-native):hover:not(:focus, :disabled, [aria-invalid="true"]),
+.picker-trigger:hover:not(:focus-visible, :disabled, [aria-invalid="true"], [aria-expanded="true"]),
+:is(.form-segment, .gender-pick > div):hover:not([aria-invalid="true"]) { border-color: var(--field-edge-hover); }
+/* Focus, the same on every field: the edge turns dark grey and doubles inside (2px, the box keeps its size). No ring outside
+   (a pale ring was 1.26:1 on white) and no lime (a lime line on white is 1.19:1, DESIGN.md 1). A segment keeps its edge and
+   draws the line inside the focused cell only (below). */
+:is(.form-field, .search-field) :is(input:not([type=checkbox], [type=radio], [type=hidden]), select, textarea):not(.picker-native):focus,
+.picker-trigger:focus-visible {
+  border-color: var(--field-edge-focus);
+  box-shadow: inset 0 0 0 1px var(--field-edge-focus);
+  outline: none;
+}
+/* A field that fails: red edge and the reason under it, nothing else red (DESIGN.md 1 오류만 빨강); the label stays. */
+:is(.form-field, .search-field) :is(input, select, textarea)[aria-invalid="true"]:not(.picker-native),
+.picker-trigger[aria-invalid="true"], .form-segment[aria-invalid="true"], .gender-pick > div:has([aria-invalid="true"]) { border-color: var(--error); }
+:is(.form-field, .search-field) :is(input, select, textarea)[aria-invalid="true"]:not(.picker-native):focus,
+.picker-trigger[aria-invalid="true"]:focus-visible {
+  border-color: var(--error);
+  box-shadow: inset 0 0 0 1px var(--error);
+  outline: none;
+}
+.field-error, .picker-problem:not(:empty) {
+  display: flex; align-items: flex-start; gap: var(--space-4); margin: 0; color: var(--error); font-size: var(--t3); font-weight: 400; line-height: 1.5;
+}
+.field-error::before, .picker-problem:not(:empty)::before {
+  --info: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='M12 11v6M12 7.5v.5'/%3E%3C/svg%3E");
+  content: ''; flex: none; width: 16px; height: 16px; margin-top: var(--space-4); background: currentColor;
+  -webkit-mask: var(--info) center / contain no-repeat; mask: var(--info) center / contain no-repeat;
+}
+.form-picker .picker-problem:not(:empty) { margin-top: var(--space-8); }
+.rule-choices > .field-error, .gender-pick > .field-error { margin-top: var(--space-8); }
+/* 고르기 칸: the same box with the value on one line (its name is the label above); an empty one reads like a hint. */
+.picker-trigger { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); text-align: left; cursor: pointer; }
+.picker-trigger[data-empty] { color: var(--field-placeholder); }
+.picker-trigger::after { border-color: var(--muted); }
+/* Half a row at 360px is 130px: "11월 24일 (화)" (93px) stays on one line with the arrow 4px away and 8px from the edge. */
+.form-field-pair .picker-trigger { gap: var(--space-4); padding-inline-end: var(--space-8); }
+/* Inside the list the keyboard ring is dark grey like a field's focus, not black (검정 테두리 줄이기, 2026-12-09). */
+.picker-popup { --focus: var(--field-edge-focus); }
+/* 펼친 고르기 칸 (그리팅 방식, 3차): no dark frame around field and list. The field keeps its own gray-300 edge
+   and turns dark grey only for keys; the list, 4px apart (form-pickers.js positionPopup), lifts on a faint 1px ring and
+   soft layered shadows. Dates and hours open the same way. The list keeps its corners. */
+.form-picker[data-side] .picker-trigger[aria-expanded=true] { border-color: var(--field-edge); border-radius: var(--control-radius); box-shadow: none; }
+.form-picker[data-side] .picker-trigger[aria-expanded=true]:focus-visible { border-color: var(--field-edge-focus); box-shadow: inset 0 0 0 1px var(--field-edge-focus); }
+.form-picker[data-side] .picker-trigger[aria-expanded=true][aria-invalid="true"] { border-color: var(--error); }
+.form-picker[data-side] .picker-trigger[aria-expanded=true][aria-invalid="true"]:focus-visible { box-shadow: inset 0 0 0 1px var(--error); }
+.form-picker[data-side] .picker-popup, .picker-popup:popover-open {
+  border: 1px solid transparent; border-radius: var(--control-radius);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / .06), 0 6px 20px rgb(0 0 0 / .05), 0 4px 14px rgb(0 0 0 / .04), 0 1px 6px rgb(0 0 0 / .06);
+}
+/* The list and the calendar (기준 8): plain rows on white, --gray-100 under the pointer; the chosen row is the pale lime of a
+   chosen vote row with a dark grey check (no black face), the chosen date the lime of the 일정 달력. */
+.picker-popup :is(.picker-option, .picker-days button) { background: transparent; }
+.picker-popup :is(.picker-option, .picker-days button, .picker-clock-options button) { font-weight: 400; }
+.picker-popup :is(.picker-option, .picker-days button, .picker-clock-options button):hover:not(:disabled, [aria-pressed="true"]) { background: var(--gray-100); }
+.picker-option { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
+.picker-popup :is(.picker-option, .picker-clock-options button)[aria-pressed="true"] { background: var(--field-picked); color: var(--gray-800); font-weight: 600; }
+.picker-popup .picker-days button[aria-pressed="true"] { background: var(--calendar-selected); color: var(--ink); font-weight: 600; }
+.picker-option[aria-pressed="true"]::after, .form-segment > button[aria-checked="true"]::before, .gender-pick input:checked + span::before {
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E");
+  content: ''; flex: none; width: 16px; height: 16px; background: var(--gray-700);
+  -webkit-mask: var(--tick) center / contain no-repeat; mask: var(--tick) center / contain no-repeat;
+}
+/* Keys inside the list: the same 2px dark grey line inside the row, date or hour, not a 3px outline around it. */
+.picker-popup button:not(.picker-close, .btn):focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--field-edge-focus); }
+/* 둘·셋 중 고르기 (기준 7): two or three short choices are one box of joined cells instead of a list to open (역할, 상태,
+   실제 출석, 기간; form-pickers.js), and 성별's two buttons join the same way. The chosen cell is pale lime with a dark grey
+   check, so it is not told by colour alone. Four choices or more (종류, 급수) stay a list. */
+.form-segment, .gender-pick > div { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; padding: 0; overflow: hidden; }
+.form-segment > button, .gender-pick span {
+  display: flex; align-items: center; justify-content: center; gap: var(--space-4); min-height: calc(var(--touch-target) - 2px);
+  padding: 0 var(--space-8); border: 0; border-radius: 0; background: transparent; color: var(--ink); font: inherit; font-weight: 400; cursor: pointer;
+}
+.form-segment > button + button, .gender-pick label + label span { border-inline-start: 1px solid var(--field-edge); }
+.form-segment > button[aria-checked="true"], .gender-pick input:checked + span { border-color: var(--field-edge); background: var(--field-picked); color: var(--gray-800); font-weight: 600; }
+.form-segment > button:focus-visible, .gender-pick input:focus-visible + span { outline: none; box-shadow: inset 0 0 0 2px var(--field-edge-focus); }
+.form-segment > button:first-child, .gender-pick label:first-child span { border-start-start-radius: calc(var(--control-radius) - 1px); border-end-start-radius: calc(var(--control-radius) - 1px); }
+.form-segment > button:last-child, .gender-pick label:last-child span { border-start-end-radius: calc(var(--control-radius) - 1px); border-end-end-radius: calc(var(--control-radius) - 1px); }
+.form-segment > button:disabled { opacity: .5; cursor: default; }
+.gender-pick legend { margin-bottom: var(--space-8); }
+/* 짝이 있는 칸 (기준 9): start and end, 선발 and 후발, a deadline's day and time sit side by side on a phone too; the rest
+   take the full row. 360px: two cells of 142px in the 일정 창. */
+@media (max-width: 700px) {
+  .form-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .form-grid > :not(.form-field-pair) { grid-column: 1 / -1; }
+  .progress-period .form-grid > * { grid-column: auto; }
+}

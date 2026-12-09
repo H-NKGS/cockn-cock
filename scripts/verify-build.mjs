@@ -31,7 +31,7 @@ for (const view of ['#member', '#home']) {
   assert(catalog.includes(`href="${remote?.pathname ?? ''}${clubPath}${view}"`) ||
     (!remote && catalog.includes(`${clubPath}${view}"`)), `the demo try links open the club page at ${view}`);
 }
-assert.doesNotMatch(catalog, /CLUB_AUTH_PEPPER|CLUB_ADMIN_ID|CLUB_ADMIN_PIN|CLUB_ADMIN_PASSWORD|예시 회원|roster/);
+assert.doesNotMatch(catalog, /CLUB_AUTH_PEPPER|CLUB_ADMIN_ID|CLUB_ADMIN_PIN|CLUB_ADMIN_PASSWORD|표은솔|제갈윤슬|roster/);
 assert(home.includes(`<title>${club.name} · ${PLATFORM_NAME}</title>`));
 assert.match(moved, new RegExp(`location\\.replace\\("[^"]*/${clubPath}" \\+ location\\.search \\+ location\\.hash\\)`), 'the old 운영 화면 address moves to the club page');
 const basePath = /<meta name="platform-home" content="([^"]+)">/.exec(home)?.[1];

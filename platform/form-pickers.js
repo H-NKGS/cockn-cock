@@ -112,10 +112,13 @@
     popup.style.maxHeight = '';
     const naturalHeight = popup.offsetHeight;
     const flip = below < naturalHeight && above > below;
+    // The list floats 4px off the field as a box of its own (그리팅 방식, 입력칸 시안 3차): the field keeps its edge and the
+    // list lifts on a faint ring and soft shadows (styles.css), so the open picker is never one dark frame.
+    const gap = 4;
     wrapper.dataset.side = flip ? 'above' : 'below';
-    popup.style.maxHeight = Math.max(0, Math.min(naturalHeight, flip ? above : below)) + 'px';
+    popup.style.maxHeight = Math.max(0, Math.min(naturalHeight, (flip ? above : below) - gap)) + 'px';
     popup.style.left = Math.max(8, Math.min(field.left, viewport.clientWidth - width - 8)) + 'px';
-    popup.style.top = (flip ? field.top - popup.offsetHeight : field.bottom) + 'px';
+    popup.style.top = (flip ? field.top - popup.offsetHeight - gap : field.bottom + gap) + 'px';
   }
 
   // 날짜는 한 모양 (DESIGN.md 투표·공지 화면 규칙 2, 사용자 결정 2026-12-09, member-label.mjs whenLabel): a chosen date reads
@@ -162,10 +165,11 @@
   // the next turn, after the page's own change handlers ran.
   function settle() {
     setTimeout(() => {
-      for (const trigger of document.querySelectorAll('.picker-trigger[aria-invalid=true]')) {
+      for (const trigger of document.querySelectorAll('.form-picker > :is(.picker-trigger, .form-segment)[aria-invalid=true]')) {
         const wrapper = trigger.closest('.form-picker');
         if (!wrapper?.previousElementSibling?.validity?.valid) continue;
         trigger.removeAttribute('aria-invalid');
+        trigger.removeAttribute('aria-describedby');
         const problem = wrapper.querySelector('.picker-problem');
         if (problem) problem.textContent = '';
       }
@@ -174,16 +178,74 @@
   document.addEventListener('input', settle);
   document.addEventListener('change', settle);
 
+  // 둘·셋 중 고르기 (입력칸 시안 v1, 기준 7): a select in a labelled field with two or three short choices (역할, 상태, 실제
+  // 출석, 기간) is one box of joined cells, not a list to open. An empty first choice of a required select ("선택하세요") is
+  // not a cell. Four or more (종류, 급수, 요일) and longer words (09:30 선발) stay a list.
+  function segmentChoices(field) {
+    if (!(field instanceof HTMLSelectElement) || field.multiple || !field.closest('label.form-field')) return null;
+    const choices = [...field.options].filter(option => !option.hidden && !(field.required && option.value === ''));
+    const words = choices.map(option => option.label.trim());
+    return choices.length >= 2 && choices.length <= 3 && words.every(word => word.length <= 6) && words.join('').length <= 14 ? choices : null;
+  }
+
+  // The cells are radios (one tab stop, ←→↑↓ move and choose, Home and End); the select stays the form's value, so saving,
+  // its rules and the page's change handlers are as before.
+  function segment(field, name, choices) {
+    const group = make('span', '', { class: 'form-segment', role: 'radiogroup', 'aria-label': name });
+    const problem = make('span', '', { class: 'picker-problem', role: 'status' });
+    const wrapper = make('span', '', { class: 'form-picker' });
+    const cells = choices.map(option => button(option.label, { role: 'radio', 'data-value': option.value }));
+    group.append(...cells);
+    wrapper.append(group, problem);
+    field.after(wrapper);
+    field.classList.add('picker-native');
+    field.tabIndex = -1;
+    field.setAttribute('aria-hidden', 'true');
+    function refresh() {
+      const current = field.selectedIndex < 0 ? null : cells.find(cell => cell.dataset.value === field.value);
+      for (const cell of cells) {
+        cell.setAttribute('aria-checked', String(cell === current));
+        cell.tabIndex = cell === (current ?? cells[0]) ? 0 : -1;
+        cell.disabled = field.matches(':disabled');
+      }
+    }
+    function choose(cell) {
+      if (field.value !== cell.dataset.value || field.selectedIndex < 0) {
+        field.value = cell.dataset.value;
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      refresh();
+      cell.focus();
+    }
+    for (const cell of cells) cell.addEventListener('click', () => choose(cell));
+    group.addEventListener('keydown', event => {
+      const index = cells.indexOf(document.activeElement);
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+      if (index < 0 || event.ctrlKey || event.metaKey || event.altKey) return;
+      const next = step ? cells[(index + step + cells.length) % cells.length]
+        : event.key === 'Home' ? cells[0] : event.key === 'End' ? cells.at(-1) : null;
+      if (!next) return;
+      event.preventDefault();
+      choose(next);
+    });
+    field.addEventListener('focus', () => cells.find(cell => cell.tabIndex === 0)?.focus());
+    field.addEventListener('change', refresh);
+    refresh();
+  }
+
   function enhance(field) {
     if (field.nextElementSibling?.classList.contains('form-picker')) return;
     const select = field instanceof HTMLSelectElement;
     const date = field.type !== 'time';
     const time = field.type !== 'date';
     const name = field.getAttribute('aria-label') || field.labels?.[0]?.querySelector('span')?.textContent || '값 선택';
+    const choices = segmentChoices(field);
+    if (choices) return segment(field, name, choices);
+    // 입력칸 시안 v1: the 고르기 칸 is the same box as a text field, its name on the label above and only the value inside (it
+    // was "일정 종류 / 정기" on two lines in the 일정 창).
     const trigger = button('', { class: 'picker-trigger', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
-    const schedule = field.form?.dataset.form === 'event';
-    const display = schedule ? make('strong', '', { class: 'picker-value' }) : trigger;
-    if (schedule) trigger.append(make('span', name, { class: 'picker-caption' }), display);
+    const display = trigger;
     const popup = make('div', '', { class: 'picker-popup', popover: 'auto', role: 'dialog', 'aria-label': name });
     const wrapper = make('span', '', { class: 'form-picker' });
     const problem = make('span', '', { class: 'picker-problem', role: 'status' });
@@ -196,6 +258,7 @@
     function refresh() {
       const value = (select ? field.selectedOptions[0]?.label : pickedValue(field.value, field.type)) || '선택하세요';
       display.textContent = value;
+      trigger.toggleAttribute('data-empty', !field.value && (!select || field.required));
       trigger.setAttribute('aria-label', name + ' ' + value);
       trigger.disabled = field.matches(':disabled') || field.readOnly;
     }
@@ -203,6 +266,7 @@
       field.value = value;
       popup.hidePopover();
       trigger.removeAttribute('aria-invalid');
+      trigger.removeAttribute('aria-describedby');
       problem.textContent = '';
       refresh();
       trigger.focus({ preventScroll: true });
@@ -211,12 +275,6 @@
     }
     field.addEventListener('focus', () => trigger.focus());
     field.addEventListener('change', refresh);
-    field.addEventListener('invalid', event => {
-      event.preventDefault();
-      trigger.setAttribute('aria-invalid', 'true');
-      problem.textContent = field.validationMessage;
-      trigger.focus();
-    });
     const position = () => positionPopup(popup, trigger, wrapper);
     repositioners.set(popup, position);
     popup.addEventListener('beforetoggle', event => {
@@ -322,6 +380,144 @@
   new MutationObserver(records => {
     for (const record of records) record.addedNodes.forEach(scan);
   }).observe(document.body, { childList: true, subtree: true });
+})();
+
+// 입력칸 오류 문구 (입력칸 시안 v1, 기준 5): a field that fails says why under itself (ⓘ + a reason in --error, styles.css)
+// instead of the browser's bubble, and only its edge turns red. When: 저장 (every failing field at once, focus to the first)
+// and, for a value typed in the wrong form, leaving the field; an empty required field is called out only at 저장 (2026-12-09
+// 검토). The rules themselves (required, min, pattern, the page's own setCustomValidity) are the form's and do not change.
+// The 로그인 창 keeps its own messages (app.mjs, live.css).
+(() => {
+  const inScope = field => field instanceof HTMLElement && field.form && !field.closest('.login-form')
+    && (field.classList.contains('picker-native') || field.closest('.form-field, .gender-pick, .rule-choices'));
+  const group = field => (field.type === 'radio' || field.type === 'checkbox') && field.closest('.gender-pick, .rule-choices');
+  let serial = 0;
+
+  // 을/를 by the last letter (a digit as it is read: 0 영, 1 일, 3 삼, 6 육, 7 칠, 8 팔 end in a consonant).
+  function object(word) {
+    const code = word.charCodeAt(word.length - 1);
+    const closed = code >= 0xac00 && code <= 0xd7a3 ? (code - 0xac00) % 28 !== 0 : /[013678]$/.test(word);
+    return word + (closed ? '을' : '를');
+  }
+  function nameOf(field) {
+    const box = field.closest('.form-field, .gender-pick, .rule-choices');
+    const text = box?.querySelector(':scope > span, :scope > legend')?.textContent || field.getAttribute('aria-label') || '';
+    return text.replace(/\(.*?\)/g, '').replace(/\s+/g, ' ').trim();
+  }
+  function reason(field) {
+    const state = field.validity;
+    if (state.customError) return field.validationMessage;
+    const name = nameOf(field);
+    const chosen = field.matches('select, input:is([type=date], [type=time], [type=datetime-local], [type=radio], [type=checkbox])');
+    if (state.valueMissing) return `${name ? object(name) + ' ' : ''}${chosen ? '골라' : '입력해'} 주세요.`;
+    if (chosen && (state.rangeUnderflow || state.rangeOverflow)) return '선택할 수 있는 시각을 확인해 주세요.';
+    if (state.badInput) return '숫자만 입력해 주세요.';
+    if (state.rangeUnderflow || state.rangeOverflow) {
+      return field.min && field.max ? `${field.min}부터 ${field.max}까지 입력해 주세요.`
+        : state.rangeUnderflow ? `${field.min} 이상으로 입력해 주세요.` : `${field.max} 이하로 입력해 주세요.`;
+    }
+    if (state.stepMismatch) return '소수점 없이 입력해 주세요.';
+    if (state.tooLong) return `${field.maxLength}자까지 입력할 수 있어요.`;
+    if (state.tooShort) return `${field.minLength}자 이상 입력해 주세요.`;
+    if (state.patternMismatch && /^\[0-9\]\{6\}/.test(field.pattern)) return '숫자 6자리로 입력해 주세요.';
+    if (state.patternMismatch || state.typeMismatch) return '형식을 확인해 주세요.';
+    return field.validationMessage;
+  }
+  // What shows the state: the field itself, a picker's button or cells, or every radio of a group.
+  function controls(field) {
+    if (field.classList.contains('picker-native')) {
+      return [field.nextElementSibling?.querySelector(':scope > .picker-trigger, :scope > .form-segment')].filter(Boolean);
+    }
+    const box = group(field);
+    return box ? [...box.querySelectorAll('input')] : [field];
+  }
+  function slot(field, make) {
+    if (field.classList.contains('picker-native')) return field.nextElementSibling?.querySelector(':scope > .picker-problem');
+    const box = group(field);
+    let note = (box || field.parentElement)?.querySelector(':scope > .field-error');
+    if (!note && make) {
+      note = Object.assign(document.createElement('small'), { className: 'field-error', id: `field-error-${++serial}` });
+      if (box) box.append(note); else field.after(note);
+    }
+    return note;
+  }
+  const shown = field => controls(field)[0]?.getAttribute('aria-invalid') === 'true';
+  function show(field) {
+    const note = slot(field, true);
+    if (!note) return;
+    note.id ||= `field-error-${++serial}`;
+    note.textContent = reason(field);
+    for (const control of controls(field)) {
+      control.setAttribute('aria-invalid', 'true');
+      control.setAttribute('aria-describedby', note.id);
+    }
+  }
+  function clear(field) {
+    for (const control of controls(field)) {
+      control.removeAttribute('aria-invalid');
+      control.removeAttribute('aria-describedby');
+    }
+    const note = slot(field, false);
+    if (note?.matches('.field-error')) note.remove();
+    else if (note) note.textContent = '';
+  }
+  // 저장: the browser checks every field before the form's submit and sends invalid to each that fails; all of them show
+  // their reason, then the first in the form takes focus (a picker's button, a segment's cell) and scrolls to the middle.
+  const waiting = new Set();
+  function focusFirst(form) {
+    if (waiting.has(form)) return;
+    waiting.add(form);
+    setTimeout(() => {
+      waiting.delete(form);
+      const first = [...form.elements].find(element => inScope(element) && shown(element));
+      if (!first) return;
+      let target = controls(first)[0];
+      if (target?.matches('.form-segment')) target = target.querySelector('[tabindex="0"]');
+      if (!target) return;
+      target.focus({ preventScroll: true });
+      center(target);
+    });
+  }
+  // To the middle of what scrolls it (the 일정 창's body, or the page under its fixed bars), never moving the dialog itself.
+  function center(target) {
+    let box = target.parentElement;
+    while (box && box !== document.body && !(/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement;
+    const place = target.getBoundingClientRect();
+    if (box && box !== document.body) {
+      const frame = box.getBoundingClientRect();
+      box.scrollTop += place.top - frame.top - (frame.height - place.height) / 2;
+    } else {
+      window.scrollBy(0, place.top - (window.innerHeight - place.height) / 2);
+    }
+  }
+  document.addEventListener('invalid', event => {
+    const field = event.target;
+    if (!inScope(field)) return;
+    event.preventDefault();
+    show(field);
+    focusFirst(field.form);
+  }, true);
+  // Typing: a reason goes as soon as the value is right (after the page's own input handlers cleared their message).
+  const typed = new WeakSet();
+  const typable = field => (field instanceof HTMLInputElement && !['checkbox', 'radio', 'hidden'].includes(field.type)) || field instanceof HTMLTextAreaElement;
+  document.addEventListener('input', event => {
+    const field = event.target;
+    if (!inScope(field)) return;
+    if (typable(field)) typed.add(field);
+    setTimeout(() => { if (shown(field) && field.validity.valid) clear(field); });
+  });
+  document.addEventListener('change', event => {
+    const field = event.target;
+    if (inScope(field)) setTimeout(() => { if (shown(field) && field.validity.valid) clear(field); });
+  });
+  // Leaving a field that was typed in: a wrong form shows at once; an empty one waits for 저장 unless it already shows.
+  document.addEventListener('focusout', event => {
+    const field = event.target;
+    if (!inScope(field) || !typable(field) || !typed.has(field)) return;
+    if (field.validity.valid) return shown(field) && clear(field);
+    if (field.validity.valueMissing && !shown(field)) return;
+    show(field);
+  });
 })();
 
 // 입력 도우미 (사용자 요청 2026-11-29, DESIGN.md UX 점검표 18 포스텔의 법칙: 입력은 너그럽게, 결과는 깔끔하게). One listener

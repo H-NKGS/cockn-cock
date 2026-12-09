@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { deadlineLeft, refreshDeadlines, voteStatusBody, voteStatusLine } from './public/member-label.mjs';
+
+// 마감 한 줄 (사용자 결정 2026-12-09): how long is left, in Korean time, at each edge.
+test('the 마감 line says days, hours, minutes and 투표 마감 at their edges in Korean time', () => {
+  const deadline = '2026-11-28T15:30';
+  const at = Date.parse('2026-11-28T15:30:00+09:00');
+  const minute = 60_000;
+  const left = ms => deadlineLeft(deadline, at - ms);
+  assert.deepEqual(left(3 * 24 * 60 * minute + 5 * minute), { text: '마감 3일 전', soon: false });
+  assert.deepEqual(left(47 * 60 * minute), { text: '마감 1일 전', soon: false });
+  assert.deepEqual(left(24 * 60 * minute), { text: '마감 1일 전', soon: false });
+  assert.deepEqual(left(23 * 60 * minute + 59 * minute), { text: '마감 23시간 전', soon: true });
+  assert.deepEqual(left(60 * minute), { text: '마감 1시간 전', soon: true });
+  assert.deepEqual(left(59 * minute), { text: '마감 59분 전', soon: true });
+  assert.deepEqual(left(30_000), { text: '마감 1분 전', soon: true });
+  assert.deepEqual(left(0), { text: '투표 마감', soon: false });
+  assert.deepEqual(left(-minute), { text: '투표 마감', soon: false });
+  // 15:30 in Seoul is 06:30 UTC, whatever the device's own zone.
+  assert.equal(deadlineLeft(deadline, Date.parse('2026-11-28T06:00:00Z')).text, '마감 30분 전');
+});
+
+test('the 마감 line is a text button; a closed vote says 투표 마감 and is not refreshed', () => {
+  const escape = value => String(value);
+  const now = Date.parse('2026-11-28T12:30:00+09:00');
+  const open = voteStatusLine('e1', 20, '2026-11-28T15:30', true, now, '›', escape);
+  assert.match(open, /^<button type="button" class="vote-status" data-action="vote-status" data-id="e1"/);
+  assert.match(open, /<span>20명 참여<\/span><span aria-hidden="true">·<\/span><span class="vote-left" data-deadline="2026-11-28T15:30" data-soon>마감 3시간 전<\/span>›<\/button>$/);
+  const closed = voteStatusLine('e1', 3, '2026-11-30T15:30', false, now, '›', escape);
+  assert.match(closed, /<span class="vote-left">투표 마감<\/span>/);
+  // Every minute: the text moves on and, past the deadline, stops being refreshed.
+  const node = { textContent: '마감 3시간 전', dataset: { deadline: '2026-11-28T15:30' }, attributes: new Set(['data-soon', 'data-deadline']),
+    toggleAttribute(name, on) { if (on) this.attributes.add(name); else this.attributes.delete(name); },
+    removeAttribute(name) { this.attributes.delete(name); } };
+  const root = { querySelectorAll: () => (node.attributes.has('data-deadline') ? [node] : []) };
+  refreshDeadlines(root, Date.parse('2026-11-28T15:00:00+09:00'));
+  assert.equal(node.textContent, '마감 30분 전');
+  refreshDeadlines(root, Date.parse('2026-11-28T15:31:00+09:00'));
+  assert.equal(node.textContent, '투표 마감');
+  assert.deepEqual([...node.attributes], []);
+});
+
+test('투표 현황 shows names only when the server sent them, and the exact deadline', () => {
+  const escape = value => String(value);
+  const counts = voteStatusBody({ groups: [{ slot: 'early', count: 10 }, { slot: 'late', count: 0 }, { slot: 'no', count: 2 }], silent: 4, deadline: '2026-11-28T15:30' }, escape);
+  assert.match(counts, /<section class="name-box"><h3 class="name-group">선발 10명<\/h3><\/section><section class="name-box"><h3 class="name-group">후발 0명/);
+  assert.doesNotMatch(counts, /name-chip/);
+  assert.match(counts, /<section class="name-box"><h3 class="name-group">아직 안 함 4명<\/h3><\/section>\s*<p class="vote-status-deadline">/);
+  assert.match(counts, /<p class="vote-status-deadline">마감 11월 28일 \(토\) 15:30<\/p>/);
+  const named = voteStatusBody({ groups: [{ slot: 'early', count: 1, people: [{ name: '가상 회원', gender: 'male', lunch: true }] }], silent: 0, deadline: '2026-11-28T15:30' }, escape);
+  assert.match(named, /<span class="name-chip"><strong class="member-label" data-gender="male">가상 회원<span class="sr-only">, 남성<\/span><\/strong><span class="name-notes"><small class="name-note">점심<\/small><\/span><\/span>/);
+  assert.doesNotMatch(named, /<button/);
+});

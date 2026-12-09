@@ -527,17 +527,34 @@
   font-weight: 600;
 }
 
-.public-field select,
+/* The 체험's 회원 and 체험 번호 are the one field box (입력칸 A안, 사용자 결정 2026-12-09, styles.css): 44px, a white
+   face with a pale 1px edge, the value 16px at 400 under its 600 label; focus turns the edge dark grey, 2px inside. */
+.public-field select:not(.picker-native),
 .public-field input:not([type=checkbox]):not([type=radio]) {
+  box-sizing: border-box;
   width: 100%;
-  min-height: 46px;
-  padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--field-line);
+  min-height: var(--touch-target);
+  margin: 0;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--field-edge);
   border-radius: var(--control-radius);
-  background-color: #fff;
+  background-color: var(--field-face);
+  box-shadow: none;
   color: var(--ink);
   font: inherit;
+  font-size: var(--t3);
+  font-weight: 400;
+  line-height: 1.5;
+  transition: border-color var(--dur-quick) linear, box-shadow var(--dur-quick) linear;
 }
+.public-field input:not([type=checkbox]):not([type=radio]):hover:not(:focus) { border-color: var(--field-edge-hover); }
+.public-field input:not([type=checkbox]):not([type=radio]):focus,
+.public-field select:not(.picker-native):focus {
+  border-color: var(--field-edge-focus);
+  box-shadow: inset 0 0 0 1px var(--field-edge-focus);
+  outline: none;
+}
+.public-field input::placeholder { color: var(--field-placeholder); opacity: 1; }
 
 .public-choices {
   padding: 0;
@@ -658,9 +675,7 @@
    다시 투표하기 that opens the choices again (app.mjs revote). */
 .vote-card .public-story-head { justify-items: center; text-align: center; }
 .main-content .vote-card .public-share-type { justify-content: center; }
-.vote-when, .vote-meta { margin: var(--space-4) 0 0; font-size: var(--t3); }
-.vote-when { color: var(--ink); }
-.vote-meta { color: var(--muted); }
+.vote-when { margin: var(--space-4) 0 0; color: var(--ink); font-size: var(--t3); }
 .vote-when .member-locked { vertical-align: middle; }
 .vote-lock { display: grid; gap: var(--space-16); min-width: 0; margin: 0; padding: 0; border: 0; }
 .vote-form[data-mode="edit"] :is(.choice-bar, .public-choice small) { display: none; }
@@ -674,6 +689,18 @@
 .vote-again:hover { background: var(--gray-300); }
 .vote-form[data-mode="result"] :is(.vote-submit, .vote-cancel),
 .vote-form[data-mode="edit"] .vote-again { display: none; }
+/* 마감 한 줄 (사용자 결정 2026-12-09): "20명 참여 · 마감 3시간 전 ›" under the buttons on the right, grey 16px text that
+   opens 투표 현황, its › the 응답 명단's (.roster-open). Within 24 hours the 마감 part is ink at 600 (member-label.mjs
+   deadlineLeft; never red). Where the card has no form it sits at the foot of what shows (.vote-foot). */
+.vote-status { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; justify-self: end; gap: 0 var(--space-4); min-height: var(--touch-target); max-width: 100%; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t3); font-weight: 400; line-height: 1.5; text-align: right; cursor: pointer; }
+.vote-status svg { flex: none; }
+.vote-left[data-soon] { color: var(--ink); font-weight: 600; }
+@media (hover: hover) { .vote-status:hover { color: var(--ink); } }
+.vote-status:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--control-radius); }
+.vote-foot { display: flex; justify-content: flex-end; }
+/* 투표 현황: the groups in their boxes (styles.css .roster-names .name-box), 아직 안 함 n명 the last box, then the exact
+   deadline as a plain grey line outside the boxes. */
+.vote-status-deadline { margin: 0; padding: 0 var(--space-16); color: var(--muted); font-size: var(--t3); }
 .vote-cancel { justify-self: center; min-height: var(--touch-target); padding: 0 var(--space-12); border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t3); text-decoration: underline; cursor: pointer; }
 /* An organiser who came by the 카톡 vote link (views.mjs memberVoteScreen staff): one quiet link under the card. */
 .vote-staff { margin: var(--space-16) 0 0; text-align: center; }
@@ -695,7 +722,6 @@
 
 .share-button:focus-visible,
 .share-close:focus-visible,
-.public-field select:focus-visible,
 .public-choice input:focus-visible + span {
   outline: 2px solid var(--focus);
   outline-offset: 3px;

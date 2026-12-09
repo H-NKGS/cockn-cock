@@ -311,6 +311,19 @@ test('two clubs in the one database never read or change each other\'s records',
   assert.deepEqual(home.events.map(row => row.id), [b.event.id]);
   assert.deepEqual(home.notices.map(row => row.id), [b.notice.id]);
   assert.equal((await memberApi('/public/vote/' + a.event.id)).status, 404);
+  // 투표 현황 (사용자 결정 2026-12-09): a member signed in to the other club reads the first club's vote as anyone with
+  // the link does, numbers without names (forging the cookie's club name does not help); the first club's own member
+  // gets the names (who answered is checked with names in api.test.mjs).
+  const responsesA = '/public/vote/' + a.event.id + '/responses';
+  assert.equal((await memberApi(responsesA)).status, 404);
+  for (const cookie of [memberBCookie, memberBCookie.replace('__Host-second-club-member=', '__Host-first-club-member=')]) {
+    const shown = await (await request(first, responsesA, { cookie })).json();
+    assert.equal(shown.names, false);
+    assert.deepEqual(shown.groups.map(group => [group.slot, group.count, group.people]), [['early', 0, undefined], ['late', 0, undefined], ['no', 0, undefined]]);
+    assert.equal(shown.silent, 2);
+  }
+  const namedA = await (await request(first, responsesA, { cookie: memberACookie })).json();
+  assert.deepEqual([namedA.names, namedA.groups[0].people, namedA.silent], [true, [], 2]);
   assert.equal((await memberApi('/public/notice/' + a.notice.id)).status, 404);
   assert.equal((await memberApi('/votes/' + a.event.id, { method: 'PUT', body: { slot: 'early', lunch: false } })).status, 404);
   assert.equal((await memberApi('/votes/' + b.event.id, { method: 'PUT', body: { slot: 'early', lunch: false } })).status, 200);
