@@ -1228,3 +1228,29 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
   .form-grid > :not(.form-field-pair) { grid-column: 1 / -1; }
   .progress-period .form-grid > * { grid-column: auto; }
 }
+
+/* 참석 선택지 (환씨 결정 2026-12-09, FLOW.md 17): one row each — 이름, 시간 (선택), × — in the 일정 창's 투표 묶음, the
+   names over the columns once; "불참은 자동으로 붙어요" and + 선택지 추가 on one line under them. 360px: 이름 156px. */
+.vote-settings { min-width: 0; margin: var(--space-16) 0 0; padding: 0; border: 0; }
+.vote-settings[hidden] { display: none; }
+.vote-settings > .form-check { margin-top: var(--space-4); }
+.vote-off-note:not([hidden]), .vote-open-note { display: block; margin-top: var(--space-4); }
+.vote-option-head, .vote-option { display: grid; grid-template-columns: minmax(0, 1fr) 6.5rem var(--touch-target); gap: var(--space-8); align-items: center; }
+.vote-option-head > span:last-child { grid-column: 2 / -1; }
+.vote-option-list { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
+.vote-option .form-picker { min-width: 0; }
+/* 고정 불참 줄 (늘 자동으로 붙음): 다른 줄과 같은 칸에 이름만, 고칠 수 없는 회색 면. 시간·× 칸은 비운다. */
+.vote-option-none { display: grid; grid-template-columns: minmax(0, 1fr) 6.5rem var(--touch-target); gap: var(--space-8); margin-top: var(--space-8); }
+.form-field .vote-option-none input:disabled { background: var(--gray-100); color: var(--muted); border-color: var(--gray-100); cursor: default; -webkit-text-fill-color: var(--muted); opacity: 1; }
+/* 항목 줄의 오류 한 줄은 그 줄 아래 폭 전체에 (세 칸 사이에 끼지 않게). */
+.vote-option > .field-error { grid-column: 1 / -1; grid-row: 2; margin: 0; }
+.vote-option-remove { width: var(--touch-target); height: var(--touch-target); }
+.vote-option-remove:disabled { opacity: .35; }
+.vote-option-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); font-weight: 400; }
+.vote-options [data-vote-note] { font-weight: 400; }
+/* 방식 빠르게 고르기: three words of five letters on one line at 360px (cells of 92px); there the picked cell is told by
+   its lime and weight alone, the tick (16px) leaves room. */
+.vote-settings .form-segment > button { padding-inline: var(--space-4); white-space: nowrap; }
+@media (max-width: 400px) { .vote-settings .form-segment > button[aria-checked="true"]::before { display: none; } }
+/* 투표 없는 일정의 안내 (FLOW.md 17): words kept whole, as the other notes of the 일정 화면. */
+.vote-box .muted, .att .home-empty { word-break: keep-all; }

@@ -70,8 +70,9 @@
         date,
         time: repeat.time,
         endTime: repeat.endTime,
-        earlyTime: repeat.earlyTime,
-        lateTime: repeat.lateTime,
+        // 투표 선택지 (환씨 결정 2026-12-09, FLOW.md 17): 정기 is 선발·후발 at the 반복 설정's times; 불참 comes by itself.
+        voteEnabled: true,
+        voteOptions: [{key: 'o1', label: '선발', time: repeat.earlyTime}, {key: 'o2', label: '후발', time: repeat.lateTime}],
         place: repeat.place,
         deadline: addDays(date, -repeat.deadlineDays),
         deadlineTime: repeat.deadlineTime,
@@ -98,7 +99,7 @@
     const featured = regularEvent('e-nov28', '2026-11-29', roster);
     featured.pollOpen = true;
     featured.votes = Object.fromEntries(
-      roster.slice(0, 20).map((id, index) => [id, index < 10 ? 'early' : index < 16 ? 'late' : 'no'])
+      roster.slice(0, 20).map((id, index) => [id, index < 10 ? 'o1' : index < 16 ? 'o2' : 'no'])
     );
     featured.lunch = Object.fromEntries(roster.slice(3, 8).map(id => [id, true]));
     featured.guests = [{...invitedGuest}];
@@ -123,11 +124,11 @@
       event.votes = Object.fromEntries(
         pastRoster.slice(0, -1).map((memberId, index) => {
           const slot = (index + startAt + 2) % pastRoster.length;
-          return [memberId, slot < present ? (slot % 3 === 0 ? 'late' : 'early') : 'no'];
+          return [memberId, slot < present ? (slot % 3 === 0 ? 'o2' : 'o1') : 'no'];
         })
       );
       event.recognized = Object.fromEntries(
-        attendance.filter(([id, status]) => status === 'present' && event.votes[id] === 'early')
+        attendance.filter(([id, status]) => status === 'present' && event.votes[id] === 'o1')
           .map(([id]) => [id, 'direct'])
       );
       return event;
@@ -136,7 +137,7 @@
     practice.title = '연습 모임 · 마무리 예시';
     practice.mealVote = false;
     // Those checked in had said they come (선발 10, 후발 8), so 출석 체크's "출석 n / m명" reads as a real day (2026-12-09).
-    practice.votes = Object.fromEntries(roster.slice(0, -2).map((id, index) => [id, index < 10 ? 'early' : 'late']));
+    practice.votes = Object.fromEntries(roster.slice(0, -2).map((id, index) => [id, index < 10 ? 'o1' : 'o2']));
     practice.attendance = Object.fromEntries(
       roster.slice(0, -2).map((id, index) => [id, index < 16 ? 'present' : 'absent'])
     );
@@ -148,11 +149,12 @@
 
     // 여러 일정이 한 주에 겹치는 흐름 (FLOW.md 7): 마감이 하루 안에 다가오는 평일 번개와, 아직 투표를 열지 않은 송년 모임.
     const flash = regularEvent('e-nov26-flash', '2026-11-26', roster);
-    Object.assign(flash, {title: '목요 번개', kind: 'flash', time: '19:00', endTime: '21:00', earlyTime: '18:30', lateTime: '18:50',
+    // 번개 and 모임 ask 참석 or 불참 (FLOW.md 17: the kind's own method); the 대회 example takes no vote at all.
+    Object.assign(flash, {title: '목요 번개', kind: 'flash', time: '19:00', endTime: '21:00', voteOptions: [{key: 'o1', label: '참석', time: ''}],
       deadline: '2026-11-25', deadlineTime: '10:00', notes: '평일 저녁 번개예요. 오실 수 있는 분만 응답해 주세요.', pollOpen: true, mealVote: false});
-    flash.votes = Object.fromEntries(roster.slice(0, 6).map((id, index) => [id, index < 4 ? 'early' : 'late']));
+    flash.votes = Object.fromEntries(roster.slice(0, 6).map((id, index) => [id, index < 4 ? 'o1' : 'no']));
     const yearEnd = regularEvent('e-dec20-social', '2026-12-20', roster);
-    Object.assign(yearEnd, {title: '송년 모임', kind: 'social', time: '18:00', endTime: '21:00', earlyTime: '17:30', lateTime: '17:50',
+    Object.assign(yearEnd, {title: '송년 모임', kind: 'social', time: '18:00', endTime: '21:00', voteOptions: [{key: 'o1', label: '참석', time: ''}],
       place: '예시 식당', deadline: '2026-12-13', deadlineTime: '15:30', notes: '운동 없이 저녁만 함께해요.', mealVote: false});
 
     return {
@@ -165,7 +167,7 @@
         {
           id: 'n-schedule',
           title: '일요모임 이용 안내',
-          body: '일요 정기 운동과 참석 투표를 체험해 보세요. 선발·후발을 고르고 식사 여부를 따로 알려 주세요.',
+          body: '일요 정기 운동과 참석 투표를 체험해 보세요. 참석 선택지(선발·후발 등)를 고르고 식사 여부를 따로 알려 주세요.',
           date: '2026-11-20',
           pinnedAt: 1
         },
@@ -218,11 +220,22 @@
     return saved;
   }
 
+  // 투표 선택지 (FLOW.md 17), as the live 0022 moves a saved club: an event saved before keeps its 선발·후발 as the first and
+  // second options, and each answer moves with it (early → o1, late → o2; the old 참석 · 시간 미정 joins o1).
+  const legacySlots = {early: 'o1', late: 'o2', yes: 'o1'};
+  function voteDefaults(event) {
+    const {earlyTime = '09:30', lateTime = '09:50', ...rest} = event;
+    const options = Array.isArray(rest.voteOptions) && rest.voteOptions.length ? rest.voteOptions
+      : [{key: 'o1', label: '선발', time: earlyTime}, {key: 'o2', label: '후발', time: lateTime}];
+    const votes = Object.fromEntries(Object.entries(rest.votes ?? {}).map(([id, slot]) => [id, legacySlots[slot] ?? slot]));
+    return {...rest, voteEnabled: rest.voteEnabled ?? true, voteOptions: options, votes};
+  }
+
   function addDefaults(state) {
     const slots = {earlyTime:'09:30', lateTime:'09:50', deadlineTime:'15:30'};
     state.repeat = {...slots, ...state.repeat};
-    state.events = state.events.map(event => ({
-      ...slots, lunch:{}, recognized:{}, shuttles:{}, guests:[], settlement:{}, kind:'regular', pinnedAt:null, cancelled:false, ...event
+    state.events = state.events.map(event => voteDefaults({
+      deadlineTime:'15:30', lunch:{}, recognized:{}, shuttles:{}, guests:[], settlement:{}, kind:'regular', pinnedAt:null, cancelled:false, ...event
     }));
     // 식사 옵션 (FLOW.md 16): a saved demo from before it asks 식사 where the seed does (일요 정기 운동), as saved events
     // keep their 점심 answers in the live 0021; the seeded 번개·연습·송년 and the visitor's own events do not.
@@ -301,7 +314,9 @@
     return summary;
   }
 
-  const participates = slot => ['early', 'late', 'yes'].includes(slot);
+  // 참석 is any 참석 선택지 (o1~o4), 불참 'no' (FLOW.md 17).
+  const optionKeys = ['o1', 'o2', 'o3', 'o4'];
+  const participates = slot => Boolean(slot) && slot !== 'no';
   const signupOrder = event => event.signupOrder ?? Object.keys(event.votes).filter(id => participates(event.votes[id]));
   function waitingPosition(event, id) {
     return event.capacity ? Math.max(0, signupOrder(event).indexOf(id) + 1 - event.capacity) : 0;
@@ -315,12 +330,13 @@
   }
 
   function counts(event) {
-    const report = {early: 0, late: 0, yes: 0, no: 0, pending: 0, total: event.roster.length, lunch: 0, waiting: 0};
+    // o1~o4 per option, yes everyone coming, no, pending, lunch and waiting (the live readCounts).
+    const report = {o1: 0, o2: 0, o3: 0, o4: 0, yes: 0, no: 0, pending: 0, total: event.roster.length, lunch: 0, waiting: 0};
     for (const id of event.roster) {
       const response = event.votes[id];
       if (waitingPosition(event, id)) { report.waiting++; continue; }
-      if (response === 'early' || response === 'late') report[response]++;
-      if (response === 'early' || response === 'late' || response === 'yes') report.yes++;
+      if (optionKeys.includes(response)) report[response]++;
+      if (participates(response)) report.yes++;
       else if (response === 'no') report.no++;
       else report.pending++;
       if (event.mealVote && event.lunch?.[id]) report.lunch++;
@@ -402,6 +418,6 @@
     return { sessions: byEvent.length, present, total, rate: rate(present, total), byEvent, byMember };
   }
 
-  window.clubModel = {load, save, counts, waitingPosition, saveResponse, attendanceCounts, stats, settlement, qualification, deadlinePassed,
+  window.clubModel = {load, save, counts, voteDefaults, participates, waitingPosition, saveResponse, attendanceCounts, stats, settlement, qualification, deadlinePassed,
     dateLabel, addDays, today, demoNow, storageKey, demoMe: 'm5'};
 })();

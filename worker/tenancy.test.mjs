@@ -319,7 +319,7 @@ test('two clubs in the one database never read or change each other\'s records',
   for (const cookie of [memberBCookie, memberBCookie.replace('__Host-second-club-member=', '__Host-first-club-member=')]) {
     const shown = await (await request(first, responsesA, { cookie })).json();
     assert.equal(shown.names, false);
-    assert.deepEqual(shown.groups.map(group => [group.slot, group.count, group.people]), [['early', 0, undefined], ['late', 0, undefined], ['no', 0, undefined]]);
+    assert.deepEqual(shown.groups.map(group => [group.slot, group.count, group.people]), [['o1', 0, undefined], ['o2', 0, undefined], ['no', 0, undefined]]);
     assert.equal(shown.silent, 2);
   }
   const namedA = await (await request(first, responsesA, { cookie: memberACookie })).json();
@@ -450,9 +450,9 @@ test('member overview opens without sign-in for when and deadlines, and limits r
   assert.match(list.headers.get('Cache-Control'), /no-store/);
   assert.equal(list.headers.get('Set-Cookie'), null);
   const result = await list.json();
-  const shown = events => events.map(({ id, title, date, time, endTime, place, deadline, earlyTime, lateTime, open, pinnedAt }) =>
-    ({ id, title, date, time, endTime, place, deadline, earlyTime, lateTime, canVote: open, kind: 'regular', pinnedAt, cancelled: false, open, eligible: true, mySlot: null, mealVote: false,
-      counts: { early: 0, late: 0, no: 0, lunch: 0 } }));
+  const shown = events => events.map(({ id, title, date, time, endTime, place, deadline, voteEnabled, voteOptions, open, pinnedAt }) =>
+    ({ id, title, date, time, endTime, place, deadline, voteEnabled, voteOptions, canVote: open, kind: 'regular', pinnedAt, cancelled: false, open, eligible: true, mySlot: null, mealVote: false,
+      counts: { o1: 0, o2: 0, o3: 0, o4: 0, no: 0, lunch: 0 } }));
   assert.deepEqual(result.events, shown([...published.slice(0, 12), ...published.slice(13)]));
   // Lunch shows only as the counts' total (응답 현황), never as anyone's own choice.
   assert.doesNotMatch(JSON.stringify(result.events.map(({ counts, ...event }) => event)), /lunch|roster|가상 첫 모임 회원/);

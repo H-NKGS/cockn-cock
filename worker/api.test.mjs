@@ -153,7 +153,7 @@ test('birthday sign-in opens the vote and PIN or reset rotates the member creden
   const anonymousEvent = (await visitor.request('/api/public/vote/' + event.id)).event;
   assert.deepEqual([anonymousEvent.date, anonymousEvent.canVote, anonymousEvent.place, anonymousEvent.notes], [event.date, true, null, null]);
   await visitor.request('/api/votes/' + event.id, {expect:401});
-  await visitor.request('/api/votes/' + event.id, {method:'PUT', body:{slot:'early', lunch:false}, expect:401});
+  await visitor.request('/api/votes/' + event.id, {method:'PUT', body:{slot:'o1', lunch:false}, expect:401});
   const name = member.member.name;
   assert.equal((await visitor.login(name.normalize('NFD'), '19880517')).user.mustChange, true);
   const publicEvent = (await visitor.request('/api/public/vote/' + event.id)).event;
@@ -162,14 +162,14 @@ test('birthday sign-in opens the vote and PIN or reset rotates the member creden
   assert.deepEqual([publicEvent.place, publicEvent.notes], [event.place, event.notes]);
   // Lunch shows only as the counts' total (응답 현황), never as anyone's own choice.
   const {counts, ...shownEvent} = publicEvent;
-  assert.deepEqual(Object.keys(counts), ['early', 'late', 'no', 'lunch']);
+  assert.deepEqual(Object.keys(counts), ['o1', 'o2', 'o3', 'o4', 'no', 'lunch']);
   assert.doesNotMatch(JSON.stringify(shownEvent), /가상 회원|19880517|memberCode|roster|lunch/);
   assert.equal((await visitor.request('/api/votes/' + event.id)).vote, null);
-  await visitor.request('/api/votes/' + event.id, {method:'PUT', body:{slot:'late', lunch:true}});
+  await visitor.request('/api/votes/' + event.id, {method:'PUT', body:{slot:'o2', lunch:true}});
   const listed = (await visitor.request('/api/public')).events.find(item => item.id === event.id);
-  assert.deepEqual([listed.open, listed.eligible, listed.mySlot], [true, true, 'late']);
+  assert.deepEqual([listed.open, listed.eligible, listed.mySlot], [true, true, 'o2']);
   const {counts: listedCounts, ...listedEvent} = listed;
-  assert.deepEqual(listedCounts, {early:0, late:1, no:0, lunch:1});
+  assert.deepEqual(listedCounts, {o1:0, o2:1, o3:0, o4:0, no:0, lunch:1});
   assert.doesNotMatch(JSON.stringify(listedEvent), /가상 회원|lunch|roster/);
   await visitor.request('/api/pin', {method:'POST', body:{currentPin:'19880517', newPin:'19880517'}, expect:400});
   await visitor.request('/api/pin', {method:'POST', body:{currentPin:'000537', newPin:'684270'}, expect:400});
@@ -184,26 +184,26 @@ test('birthday sign-in opens the vote and PIN or reset rotates the member creden
   // Signed in as a member without the 운영 권한 (ROLES.md 1단계).
   await visitor.request('/api/admin', {expect:403});
 
-  assert.deepEqual((await visitor.request('/api/votes/' + event.id)).vote, { slot:'late', lunch:true });
+  assert.deepEqual((await visitor.request('/api/votes/' + event.id)).vote, { slot:'o2', lunch:true });
   await visitor.request('/api/votes/' + event.id, {
-    method:'PUT', body:{slot:'early', lunch:true}, requestOrigin:'https://unrelated.test', expect:403
+    method:'PUT', body:{slot:'o1', lunch:true}, requestOrigin:'https://unrelated.test', expect:403
   });
-  await visitor.request('/api/votes/' + event.id, {method:'PUT', body:{slot:'early', lunch:true}});
-  await visitor.request('/api/votes/' + event.id, {method:'PUT', body:{slot:'late', lunch:false}});
+  await visitor.request('/api/votes/' + event.id, {method:'PUT', body:{slot:'o1', lunch:true}});
+  await visitor.request('/api/votes/' + event.id, {method:'PUT', body:{slot:'o2', lunch:false}});
   const details = await admin.request('/api/admin/events/' + event.id);
   // The organiser is on the roster too: a member with the 운영 권한 (ROLES.md 1단계).
   assert.equal(details.roster.length, 2);
   const answered = details.roster.find(row => row.id === member.member.id);
-  assert.equal(answered.slot, 'late');
+  assert.equal(answered.slot, 'o2');
   assert.equal(answered.lunch, false);
   assert.equal((await DB.prepare('SELECT COUNT(*) AS count FROM votes').first()).count, 1);
 
   await admin.request('/api/admin/events/' + event.id, {method:'PATCH', body:{open:false}});
-  await visitor.request('/api/votes/' + event.id, {method:'PUT', body:{slot:'early', lunch:true}, expect:409});
+  await visitor.request('/api/votes/' + event.id, {method:'PUT', body:{slot:'o1', lunch:true}, expect:409});
   await admin.request('/api/admin/events/' + event.id + '/votes/' + member.member.id, {
-    method:'PUT', body:{slot:'early', lunch:true}
+    method:'PUT', body:{slot:'o1', lunch:true}
   });
-  assert.deepEqual((await visitor.request('/api/votes/' + event.id)).vote, {slot:'early', lunch:true});
+  assert.deepEqual((await visitor.request('/api/votes/' + event.id)).vote, {slot:'o1', lunch:true});
 
   // An organiser cannot reset their own number (it would lock them out); 번호 바꾸기 is the way.
   const me = (await admin.request('/api/session')).user;
@@ -384,10 +384,10 @@ test('organisers are members with the 운영 권한: they vote, and share a name
   // An organiser joins the roster of open events and answers like any member, in the same session.
   const {event} = await admin.request('/api/admin/events', {method:'POST', expect:201, body:futureEvent()});
   const votePath = '/api/votes/' + event.id;
-  assert.deepEqual((await admin.request(votePath, {method:'PUT', body:{slot:'early', lunch:false}})).vote, {slot:'early', lunch:false});
+  assert.deepEqual((await admin.request(votePath, {method:'PUT', body:{slot:'o1', lunch:false}})).vote, {slot:'o1', lunch:false});
   const roster = (await admin.request('/api/admin/events/' + event.id)).roster;
   const {user: me} = await admin.request('/api/admin/session');
-  assert.equal(roster.find(row => row.id === me.id).slot, 'early');
+  assert.equal(roster.find(row => row.id === me.id).slot, 'o1');
 });
 
 // ROLES.md 2단계: an organiser turns the 운영 권한 on for someone already on the 회원 명단 — the same account and PIN.
@@ -743,29 +743,29 @@ test('members see vote counts without names and their own half-year record', asy
   const waiting = async () => (await admin.request('/api/admin')).events.find(item => item.id === event.id).waiting;
   // Three on the roster: the two members and the organiser, who is a member too (ROLES.md 1단계).
   assert.equal(await waiting(), 3);
-  assert.deepEqual((await first.request(votePath, {method:'PUT', body:{slot:'early', lunch:true}})).counts, {early:1, late:0, no:0, lunch:1});
+  assert.deepEqual((await first.request(votePath, {method:'PUT', body:{slot:'o1', lunch:true}})).counts, {o1:1, o2:0, o3:0, o4:0, no:0, lunch:1});
   // Members answer 불참 too (사용자 결정 2026-11-27): it is an answer, so they leave 미응답, but it is not counted as coming.
-  assert.deepEqual((await second.request(votePath, {method:'PUT', body:{slot:'no', lunch:false}})).counts, {early:1, late:0, no:1, lunch:1});
+  assert.deepEqual((await second.request(votePath, {method:'PUT', body:{slot:'no', lunch:false}})).counts, {o1:1, o2:0, o3:0, o4:0, no:1, lunch:1});
   assert.equal(await waiting(), 1);
-  assert.deepEqual((await second.request(votePath, {method:'PUT', body:{slot:'late', lunch:false}})).counts, {early:1, late:1, no:0, lunch:1});
+  assert.deepEqual((await second.request(votePath, {method:'PUT', body:{slot:'o2', lunch:false}})).counts, {o1:1, o2:1, o3:0, o4:0, no:0, lunch:1});
   assert.equal(await waiting(), 1);
 
   const home = await first.request('/api/public');
   const listed = home.events.find(item => item.id === event.id);
-  assert.deepEqual(listed.counts, {early:1, late:1, no:0, lunch:1});
-  assert.deepEqual([listed.earlyTime, listed.lateTime], [event.earlyTime, event.lateTime]);
+  assert.deepEqual(listed.counts, {o1:1, o2:1, o3:0, o4:0, no:0, lunch:1});
+  assert.deepEqual(listed.voteOptions, event.voteOptions);
   const shown = await first.request('/api/public/vote/' + event.id);
-  assert.deepEqual(shown.event.counts, {early:1, late:1, no:0, lunch:1});
+  assert.deepEqual(shown.event.counts, {o1:1, o2:1, o3:0, o4:0, no:0, lunch:1});
   assert.doesNotMatch(JSON.stringify([home, shown]), /가상 회원 나/);
   // 응답 취소 removes the answer; cancelling again is harmless, and after the deadline the answer stays.
-  assert.deepEqual(await second.request(votePath, {method:'PUT', body:{slot:null, lunch:false}}), {vote:null, counts:{early:1, late:0, no:0, lunch:1}});
+  assert.deepEqual(await second.request(votePath, {method:'PUT', body:{slot:null, lunch:false}}), {vote:null, counts:{o1:1, o2:0, o3:0, o4:0, no:0, lunch:1}});
   assert.equal((await second.request(votePath)).vote, null);
   assert.equal(await waiting(), 2);
   assert.equal((await second.request(votePath, {method:'PUT', body:{slot:null, lunch:false}})).vote, null);
   await second.request(votePath, {method:'PUT', body:{slot:null, lunch:true}, expect:400});
   await admin.request('/api/admin/events/' + event.id, {method:'PATCH', body:{open:false}});
   await first.request(votePath, {method:'PUT', body:{slot:null, lunch:false}, expect:409});
-  assert.deepEqual((await first.request(votePath)).vote, {slot:'early', lunch:true});
+  assert.deepEqual((await first.request(votePath)).vote, {slot:'o1', lunch:true});
   await admin.request('/api/admin/events/' + event.id, {method:'PATCH', body:{open:true}});
 
   // 내 기록 is this member's row of this half's 반기 집계: an event today, finalized with a recognition.
@@ -834,9 +834,9 @@ test('투표 현황: names go to signed-in members of the club only, and who has
     voters.push(voter);
   }
   const votePath = '/api/votes/' + event.id;
-  await voters[0].request(votePath, {method:'PUT', body:{slot:'early', lunch:true}});
+  await voters[0].request(votePath, {method:'PUT', body:{slot:'o1', lunch:true}});
   await voters[1].request(votePath, {method:'PUT', body:{slot:'no', lunch:false}});
-  await voters[2].request(votePath, {method:'PUT', body:{slot:'late', lunch:false}});
+  await voters[2].request(votePath, {method:'PUT', body:{slot:'o2', lunch:false}});
   // An inactive member's answer stays in its group, as in the organisers' 응답 명단, marked 비활성.
   await admin.request('/api/admin/members/' + members[2].id, {method:'PATCH', body:{active:false}});
   const path = '/api/public/vote/' + event.id + '/responses';
@@ -844,7 +844,7 @@ test('투표 현황: names go to signed-in members of the club only, and who has
   // Before sign-in (a 카톡 link): how many each way, no names anywhere in the answer.
   const outsider = await client('203.0.113.40').request(path);
   assert.equal(outsider.names, false);
-  assert.deepEqual(outsider.groups, [{slot:'early', count:1}, {slot:'late', count:1}, {slot:'no', count:1}]);
+  assert.deepEqual(outsider.groups, [{slot:'o1', label:'선발', count:1}, {slot:'o2', label:'후발', count:1}, {slot:'no', label:'불참', count:1}]);
   // 투표 미참여: the active on the roster without an answer (가상 회원 라 and the organiser).
   assert.equal(outsider.silent, 2);
   assert.equal(outsider.deadline, event.deadline);
@@ -853,9 +853,9 @@ test('투표 현황: names go to signed-in members of the club only, and who has
   const member = await voters[0].request(path);
   assert.equal(member.names, true);
   assert.deepEqual(member.groups, [
-    {slot:'early', count:1, people:[{name:'가상 회원 가', gender:'female', lunch:true}]},
-    {slot:'late', count:1, people:[{name:'가상 회원 다', gender:'', inactive:true}]},
-    {slot:'no', count:1, people:[{name:'가상 회원 나', gender:''}]},
+    {slot:'o1', label:'선발', count:1, people:[{name:'가상 회원 가', gender:'female', lunch:true}]},
+    {slot:'o2', label:'후발', count:1, people:[{name:'가상 회원 다', gender:'', inactive:true}]},
+    {slot:'no', label:'불참', count:1, people:[{name:'가상 회원 나', gender:''}]},
   ]);
   assert.equal(member.silent, 2);
   assert.doesNotMatch(JSON.stringify(member), /가상 회원 라|fixture-organizer|"id"/);
@@ -951,16 +951,18 @@ test('event times say which field is wrong and spare an older event until its ti
   const base = futureEvent();
   const refused = async (body, pattern) => assert.match((await admin.request('/api/admin/events', {method:'POST', expect:400, body:{...base, ...body}})).error, pattern);
   await refused({endTime:'09:00'}, /^종료 시간이 시작 시간보다 빨라요/);
-  await refused({earlyTime:'10:00', lateTime:'10:00'}, /^선발 모임은 시작 시간보다 빨라야 해요/);
-  await refused({lateTime:'10:30'}, /^후발 모임은 선발 모임과 시작 시간 사이여야 해요/);
-  await refused({lateTime:'09:20'}, /^후발 모임은 선발 모임과 시작 시간 사이여야 해요/);
-  await refused({deadline:base.date + 'T09:40'}, /^투표 마감은 선발 모임 전이어야 해요/);
-  const {event} = await admin.request('/api/admin/events', {method:'POST', expect:201, body:{...base, lateTime:'10:00'}});
+  // 투표 선택지 (FLOW.md 17): times go down the list in order, none after the start, 마감 by the earliest.
+  await refused({lateTime:'10:30'}, /^항목 시간은 시작 시간과 같거나 빨라야 해요/);
+  await refused({lateTime:'09:20'}, /^항목 시간은 위에서 아래로 빠른 순서여야 해요/);
+  await refused({deadline:base.date + 'T09:40'}, /^투표 마감은 첫 항목 시간 전이어야 해요/);
+  await refused({voteOptions:[{label:'참석', time:''}], deadline:base.date + 'T10:30'}, /^투표 마감은 시작 시간 전이어야 해요/);
+  const {event} = await admin.request('/api/admin/events', {method:'POST', expect:201, body:{...base, earlyTime:'10:00', lateTime:'10:00'}});
   // An event saved with 후발 after the start (before this rule): its notes still save, a time change meets the rule.
-  await DB.prepare("UPDATE events SET late_time = '10:30' WHERE id = ?").bind(event.id).run();
+  await DB.prepare(`UPDATE events SET vote_options = json_array(json_object('key', 'o1', 'label', '선발', 'time', '10:00'),
+    json_object('key', 'o2', 'label', '후발', 'time', '10:30')) WHERE id = ?`).bind(event.id).run();
   const path = '/api/admin/events/' + event.id;
   await admin.request(path, {method:'PATCH', body:{notes:'안내만 고침'}});
-  assert.match((await admin.request(path, {method:'PATCH', expect:400, body:{endTime:'12:00'}})).error, /^후발 모임은 선발 모임과 시작 시간 사이여야 해요/);
+  assert.match((await admin.request(path, {method:'PATCH', expect:400, body:{endTime:'12:00'}})).error, /^항목 시간은 시작 시간과 같거나 빨라야 해요/);
 });
 
 test('concurrent schedule patches do not silently overwrite one another', async t => {
@@ -1111,7 +1113,7 @@ test('organisers cancel an event and undo it; a cancelled event keeps its answer
   assert.equal(event.cancelled, false);
   const member = client();
   await member.login('가상 취소 회원', '19860606');
-  await member.request('/api/votes/' + event.id, {method:'PUT', body:{slot:'early', lunch:false}});
+  await member.request('/api/votes/' + event.id, {method:'PUT', body:{slot:'o1', lunch:false}});
   await admin.request(path, {method:'PATCH', body:{pinned:true}});
 
   await admin.request(path, {method:'PATCH', body:{cancelled:true, notes:'우천'}, expect:400});
@@ -1119,11 +1121,11 @@ test('organisers cancel an event and undo it; a cancelled event keeps its answer
   assert.deepEqual([cancelled.cancelled, cancelled.open, cancelled.canVote, cancelled.pinnedAt], [true, false, false, null]);
   assert.equal(cancelled.voteClosed, true, 'cancelling records that the vote was closed, as 일정 수정 does');
   // Answers stay; members see the event as cancelled and cannot answer.
-  assert.equal((await admin.request(path)).roster.find(row => row.slot).slot, 'early');
+  assert.equal((await admin.request(path)).roster.find(row => row.slot).slot, 'o1');
   const listed = (await member.request('/api/public')).events.find(item => item.id === event.id);
-  assert.deepEqual([listed.cancelled, listed.canVote, listed.mySlot], [true, false, 'early']);
+  assert.deepEqual([listed.cancelled, listed.canVote, listed.mySlot], [true, false, 'o1']);
   assert.equal((await member.request('/api/public/vote/' + event.id)).event.cancelled, true);
-  await member.request('/api/votes/' + event.id, {method:'PUT', body:{slot:'late', lunch:false}, expect:[403, 404, 409]});
+  await member.request('/api/votes/' + event.id, {method:'PUT', body:{slot:'o2', lunch:false}, expect:[403, 404, 409]});
   // No vote and no 마무리 until the cancel is undone; other edits still save.
   assert.match((await admin.request(path, {method:'PATCH', body:{open:true}, expect:409})).error, /취소를 풀어/);
   await admin.request(path, {method:'PATCH', body:{notes:'우천으로 취소해요'}});
@@ -1238,28 +1240,28 @@ test('optional capacity admits in order and promotes the first waiting member wi
   const edit = '/api/admin/events/' + event.id;
   const answer = (client, slot, lunch = false) => client.request(vote, {method:'PUT', body:{slot, lunch}});
   const read = async client => (await client.request(vote)).vote;
-  assert.equal((await answer(one, 'early')).vote.waitingPosition, undefined);
-  await Promise.all([answer(two, 'late', true), answer(three, 'early', true)]);
+  assert.equal((await answer(one, 'o1')).vote.waitingPosition, undefined);
+  await Promise.all([answer(two, 'o2', true), answer(three, 'o1', true)]);
   const spots = await Promise.all([read(two), read(three)]);
   const [confirmed, waiting] = spots[0].waitingPosition ? [three, two] : [two, three];
   assert.equal((await read(waiting)).waitingPosition, 1);
-  const later = await answer(four, 'late', true);
+  const later = await answer(four, 'o2', true);
   assert.equal(later.vote.waitingPosition, 2);
-  assert.equal(later.counts.early + later.counts.late, 2);
+  assert.equal(later.counts.o1 + later.counts.o2, 2);
   assert.equal(later.counts.waiting, 2);
   assert.equal(later.counts.lunch, 1);
   const roster = (await admin.request(edit)).roster;
   assert.deepEqual(roster.filter(row => row.waitingPosition).map(row => row.waitingPosition).sort(), [1, 2]);
-  await answer(waiting, 'late', true);
+  await answer(waiting, 'o2', true);
   assert.equal((await read(waiting)).waitingPosition, 1, 'slot changes retain queue position');
   await answer(one, 'no');
   assert.equal((await read(waiting)).waitingPosition, undefined, 'first waiting member is now confirmed');
   assert.equal((await read(four)).waitingPosition, 1);
-  assert.equal((await answer(one, 'early')).vote.waitingPosition, 2, 'returning from no joins last');
+  assert.equal((await answer(one, 'o1')).vote.waitingPosition, 2, 'returning from no joins last');
   await answer(confirmed, null);
   const listing = (await four.request('/api/public')).events.find(item => item.id === event.id);
   assert.equal(listing.myWaitingPosition, undefined);
-  assert.equal(listing.counts.early + listing.counts.late, 2);
+  assert.equal(listing.counts.o1 + listing.counts.o2, 2);
   assert.equal(listing.counts.waiting, 1);
   const own = (await one.request('/api/public')).events.find(item => item.id === event.id);
   assert.equal(own.myWaitingPosition, 1);
@@ -1274,25 +1276,25 @@ test('optional capacity admits in order and promotes the first waiting member wi
   await admin.request(edit, {method:'PATCH', body:{capacity:3}});
   assert.equal((await read(one)).waitingPosition, undefined);
   await admin.request(edit, {method:'PATCH', body:{capacity:null}});
-  assert.deepEqual((await read(one)), {slot:'early', lunch:false});
+  assert.deepEqual((await read(one)), {slot:'o1', lunch:false});
 
   const unlimited = (await admin.request('/api/admin/events', {method:'POST', expect:201, body:futureEvent()})).event;
   const unlimitedVote = '/api/votes/' + unlimited.id;
-  await one.request(unlimitedVote, {method:'PUT', body:{slot:'early', lunch:false}});
+  await one.request(unlimitedVote, {method:'PUT', body:{slot:'o1', lunch:false}});
   await admin.request('/api/admin/members/' + ids[0], {method:'PATCH', body:{active:false}});
   await admin.request('/api/admin/events/' + unlimited.id, {method:'PATCH', body:{capacity:1}});
-  const admitted = await two.request(unlimitedVote, {method:'PUT', body:{slot:'early', lunch:false}});
+  const admitted = await two.request(unlimitedVote, {method:'PUT', body:{slot:'o1', lunch:false}});
   assert.equal(admitted.vote.waitingPosition, undefined, 'a previously inactive member does not hold a newly limited spot');
 
   const rescheduled = (await admin.request('/api/admin/events', {method:'POST', expect:201, body:{...futureEvent(), capacity:1}})).event;
   const rescheduledVote = '/api/votes/' + rescheduled.id;
   const rescheduledPath = '/api/admin/events/' + rescheduled.id;
-  await two.request(rescheduledVote, {method:'PUT', body:{slot:'late', lunch:false}});
+  await two.request(rescheduledVote, {method:'PUT', body:{slot:'o2', lunch:false}});
   await DB.prepare("UPDATE events SET date=date('now','-2 days'), open=0 WHERE id=?").bind(rescheduled.id).run();
   await admin.request('/api/admin/members/' + ids[1], {method:'PATCH', body:{active:false}});
-  assert.equal((await admin.request(rescheduledPath)).roster.find(row => row.id === ids[1]).slot, 'late');
+  assert.equal((await admin.request(rescheduledPath)).roster.find(row => row.id === ids[1]).slot, 'o2');
   await admin.request(rescheduledPath, {method:'PATCH', body:{date:rescheduled.date, open:true}});
-  const newlyAdmitted = await three.request(rescheduledVote, {method:'PUT', body:{slot:'early', lunch:false}});
+  const newlyAdmitted = await three.request(rescheduledVote, {method:'PUT', body:{slot:'o1', lunch:false}});
   assert.equal(newlyAdmitted.vote.waitingPosition, undefined, 'a rescheduled event releases an inactive member’s spot');
 });
 
@@ -1314,7 +1316,7 @@ test('deactivating a member keeps the answers of a limited event that ended earl
   }
   const {event} = await admin.request('/api/admin/events', {method:'POST', expect:201, body:{...futureEvent(), capacity:1}});
   const path = '/api/admin/events/' + event.id;
-  for (const {session} of people) await session.request('/api/votes/' + event.id, {method:'PUT', body:{slot:'early', lunch:false}});
+  for (const {session} of people) await session.request('/api/votes/' + event.id, {method:'PUT', body:{slot:'o1', lunch:false}});
   const today = local.toISOString().slice(0, 10);
   await admin.request(path, {method:'PATCH', body:{date:today, time:'00:02', endTime:'00:03', earlyTime:'00:00', lateTime:'00:01', deadline:today + 'T00:00', open:false}});
   const before = (await admin.request(path)).roster.map(row => [row.id, row.slot, row.waitingPosition ?? null]);
@@ -1324,7 +1326,7 @@ test('deactivating a member keeps the answers of a limited event that ended earl
 
   // An event still to come releases the place as before.
   const {event: coming} = await admin.request('/api/admin/events', {method:'POST', expect:201, body:{...futureEvent(), capacity:1}});
-  await people[1].session.request('/api/votes/' + coming.id, {method:'PUT', body:{slot:'early', lunch:false}});
+  await people[1].session.request('/api/votes/' + coming.id, {method:'PUT', body:{slot:'o1', lunch:false}});
   await admin.request('/api/admin/members/' + people[1].id, {method:'PATCH', body:{active:false}});
   assert.equal((await admin.request('/api/admin/events/' + coming.id)).roster.find(row => row.id === people[1].id)?.slot ?? null, null);
 });
@@ -1540,7 +1542,7 @@ test('게스트 신청: members add up to two guests while coming and the vote i
   await add(host, {name:'가상 게스트', level:''}, 409);
   await host.request(votePath, {method:'PUT', body:{slot:'no', lunch:false}});
   await add(host, {name:'가상 게스트', level:''}, 409);
-  await host.request(votePath, {method:'PUT', body:{slot:'late', lunch:false}});
+  await host.request(votePath, {method:'PUT', body:{slot:'o2', lunch:false}});
 
   // 이름 1~20자, 급수 from the members' list.
   await add(host, {name:'', level:''}, 400);
@@ -1567,7 +1569,7 @@ test('게스트 신청: members add up to two guests while coming and the vote i
   ]);
 
   // Only one's own 신청: another member is refused, an unknown guest is not there.
-  await other.request(votePath, {method:'PUT', body:{slot:'early', lunch:false}});
+  await other.request(votePath, {method:'PUT', body:{slot:'o1', lunch:false}});
   await cancel(other, first.guest.id, 403);
   await cancel(host, '00000000-0000-4000-8000-000000000000', 404);
   assert.deepEqual((await cancel(host, second.guest.id)).guests.map(guest => guest.name), ['가상 게스트 하나']);
@@ -1599,7 +1601,7 @@ test('게스트 신청: members add up to two guests while coming and the vote i
   assert.equal((await DB.prepare('SELECT status FROM guests WHERE id = ?').bind(mine.guest.id).first()).status, 'cancelled');
 
   // Closed, past the deadline or cancelled: no adding or taking back, and nothing changes.
-  await other.request(votePath, {method:'PUT', body:{slot:'early', lunch:false}});
+  await other.request(votePath, {method:'PUT', body:{slot:'o1', lunch:false}});
   const kept = await add(other, {name:'가상 손님 둘', level:''});
   const eventPath = '/api/admin/events/' + event.id;
   await admin.request(eventPath, {method:'PATCH', body:{open:false}});
@@ -1661,19 +1663,19 @@ test('식사 여부 묻기: off by default, lunch saved as 0 where it is off, an
 
   // lunch true on an event that does not ask: saved as 0, from the member and from the organisers' 대신 응답.
   const vote = '/api/votes/' + event.id;
-  const answered = await voter.request(vote, {method:'PUT', body:{slot:'early', lunch:true}});
+  const answered = await voter.request(vote, {method:'PUT', body:{slot:'o1', lunch:true}});
   assert.equal(answered.vote.lunch, false);
   assert.equal(answered.counts.lunch, 0);
   assert.equal(await stored(event.id), 0);
-  const override = await admin.request(`${edit}/votes/${member.id}`, {method:'PUT', body:{slot:'late', lunch:true}});
-  assert.deepEqual(override.vote, {slot:'late', lunch:false});
+  const override = await admin.request(`${edit}/votes/${member.id}`, {method:'PUT', body:{slot:'o2', lunch:true}});
+  assert.deepEqual(override.vote, {slot:'o2', lunch:false});
   assert.equal(await stored(event.id), 0);
 
   // A member session cannot turn it on or off; the organisers can.
   await voter.request(edit, {method:'PATCH', body:{mealVote:true}, expect:403});
   assert.equal((await admin.request(edit)).event.mealVote, false);
   assert.equal((await admin.request(edit, {method:'PATCH', body:{mealVote:true}})).event.mealVote, true);
-  assert.equal((await voter.request(vote, {method:'PUT', body:{slot:'early', lunch:true}})).vote.lunch, true);
+  assert.equal((await voter.request(vote, {method:'PUT', body:{slot:'o1', lunch:true}})).vote.lunch, true);
   assert.equal(await stored(event.id), 1);
 
   // Turned off again: the answer stays saved but shows nowhere (counts, 응답 명단, 투표 현황, one's own answer).
@@ -1690,4 +1692,89 @@ test('식사 여부 묻기: off by default, lunch saved as 0 where it is off, an
   await admin.request(edit, {method:'PATCH', body:{mealVote:true}});
   assert.equal((await voter.request(vote)).vote.lunch, true);
   assert.equal((await voter.request('/api/public/vote/' + event.id)).event.counts.lunch, 1);
+});
+
+// 투표 선택지 (환씨 결정 2026-12-09, FLOW.md 17): an event takes 1~4 참석 선택지 (name, optional time) and 불참; counts,
+// 투표 현황 and answers go by the option's key; an answered option cannot be removed (its name and time can change); with
+// 투표 받기 off there is no vote, no deadline, no 정원 or 식사, and no answer is taken.
+test('vote options: names and times of its own, answered options kept, and an event without a vote', async t => {
+  const {client} = setup(t);
+  const admin = client();
+  await admin.adminLogin();
+  const profile = {name:'가상 선택지 회원', birthday:'19750505'};
+  const {member} = await admin.request('/api/admin/members', {method:'POST', expect:201, body:profile});
+  const voter = client('203.0.113.71');
+  await voter.login(profile.name, '750505');
+  const {earlyTime, lateTime, ...base} = futureEvent();
+  assert.ok(earlyTime && lateTime);
+  const options = [{label:'오전', time:'09:00'}, {label:'시간 미정', time:''}, {label:'오후', time:'09:40'}];
+  const {event} = await admin.request('/api/admin/events', {method:'POST', expect:201, body:{...base, deadline:base.date + 'T08:30', voteOptions:options}});
+  assert.deepEqual(event.voteOptions, [{key:'o1', label:'오전', time:'09:00'}, {key:'o2', label:'시간 미정', time:''}, {key:'o3', label:'오후', time:'09:40'}]);
+  assert.equal(event.voteEnabled, true);
+
+  const vote = '/api/votes/' + event.id;
+  const answered = await voter.request(vote, {method:'PUT', body:{slot:'o3', lunch:false}});
+  assert.deepEqual([answered.counts.o1, answered.counts.o2, answered.counts.o3, answered.counts.o4, answered.counts.no], [0, 0, 1, 0, 0]);
+  await voter.request(vote, {method:'PUT', body:{slot:'o4', lunch:false}, expect:400});
+  const status = await voter.request('/api/public/vote/' + event.id + '/responses');
+  assert.deepEqual(status.groups.map(group => [group.slot, group.count]), [['o1', 0], ['o2', 0], ['o3', 1], ['no', 0]]);
+
+  // The answered 오후 renamed and moved keeps its answers; removing it is refused with its name; 시간 미정 goes.
+  const edit = '/api/admin/events/' + event.id;
+  const kept = [{key:'o1', label:'오전', time:'09:00'}, {key:'o3', label:'늦게', time:'09:50'}];
+  const changed = await admin.request(edit, {method:'PATCH', body:{voteOptions:kept}});
+  assert.deepEqual(changed.event.voteOptions, kept);
+  assert.equal((await admin.request(edit)).roster.find(row => row.id === member.id).slot, 'o3');
+  assert.match((await admin.request(edit, {method:'PATCH', expect:409, body:{voteOptions:[kept[0]]}})).error, /^"늦게"에 응답이 있어 지울 수 없어요/);
+  // A new option takes the first free key; 불참 is never one.
+  const grown = await admin.request(edit, {method:'PATCH', body:{voteOptions:[...kept, {label:'참관', time:''}]}});
+  assert.deepEqual(grown.event.voteOptions.map(option => option.key), ['o1', 'o3', 'o2']);
+  await admin.request(edit, {method:'PATCH', expect:400, body:{voteOptions:[...kept, {label:'불참', time:''}]}});
+  await admin.request(edit, {method:'PATCH', expect:400, body:{voteOptions:[]}});
+
+  // 투표 받기 off: no vote, deadline at the start, 정원·식사 off; answers stay in place but none is taken.
+  const {event: plain} = await admin.request('/api/admin/events', {method:'POST', expect:201, body:{
+    ...base, voteEnabled:false, deadline:undefined, capacity:10, voteOptions:[{label:'참석', time:''}]
+  }});
+  assert.deepEqual([plain.voteEnabled, plain.open, plain.canVote, plain.capacity, plain.mealVote, plain.deadline],
+    [false, false, false, undefined, false, `${base.date}T${base.time}`]);
+  assert.match((await voter.request('/api/votes/' + plain.id, {method:'PUT', expect:409, body:{slot:'o1', lunch:false}})).error, /투표를 받지 않아요/);
+  assert.equal((await voter.request('/api/public')).events.find(item => item.id === plain.id).voteEnabled, false);
+});
+
+// 투표 선택지의 안전장치 (적대적 검증 M1·M2·L3, 2026-12-09): a new option never takes the key of an answered one, so an
+// answer to an option taken out meanwhile is refused as answered, not moved; a vote with 참석 answers cannot be turned
+// off; and an answer is saved only to an option the event has at that moment.
+test('vote options: an answered key is not reused, a vote with 참석 answers stays on, and answers follow the options of the moment', async t => {
+  const {DB, client} = setup(t);
+  const admin = client();
+  await admin.adminLogin();
+  const profile = {name:'가상 열쇠 회원', birthday:'19700707'};
+  await admin.request('/api/admin/members', {method:'POST', expect:201, body:profile});
+  const voter = client('203.0.113.72');
+  await voter.login(profile.name, '700707');
+  const {earlyTime, lateTime, ...base} = futureEvent();
+  assert.ok(earlyTime && lateTime);
+  const {event} = await admin.request('/api/admin/events', {method:'POST', expect:201, body:{...base, deadline:base.date + 'T08:30',
+    voteOptions:[{label:'선발', time:'09:30'}, {label:'후발', time:'09:50'}]}});
+  const edit = '/api/admin/events/' + event.id;
+  // The organiser's window was opened while 후발 had no answers; a member answers 후발 before it is saved.
+  await voter.request('/api/votes/' + event.id, {method:'PUT', body:{slot:'o2', lunch:false}});
+  const swap = {voteOptions:[{key:'o1', label:'선발', time:'09:30'}, {label:'새 선택지', time:''}]};
+  assert.match((await admin.request(edit, {method:'PATCH', expect:409, body:swap})).error, /^"후발"에 응답이 있어 지울 수 없어요/);
+  assert.equal((await DB.prepare('SELECT slot FROM votes WHERE event_id = ?').bind(event.id).first()).slot, 'o2');
+  // With the answer still there the new option is given o3, never o2.
+  const grown = await admin.request(edit, {method:'PATCH', body:{voteOptions:[...swap.voteOptions.slice(0, 1), {key:'o2', label:'후발', time:'09:50'}, swap.voteOptions[1]]}});
+  assert.deepEqual(grown.event.voteOptions.map(option => option.key), ['o1', 'o2', 'o3']);
+
+  // 투표 끄기: refused while someone comes, the event as it was; 불참 alone does not hold it.
+  assert.match((await admin.request(edit, {method:'PATCH', expect:409, body:{voteEnabled:false}})).error, /참석 응답이 있어 투표를 끌 수 없어요/);
+  assert.equal((await admin.request(edit)).event.voteEnabled, true);
+  await voter.request('/api/votes/' + event.id, {method:'PUT', body:{slot:'no', lunch:false}});
+  assert.equal((await admin.request(edit, {method:'PATCH', body:{voteEnabled:false}})).event.voteEnabled, false);
+  // No answer goes to an event without a vote, from the member or in their place.
+  await voter.request('/api/votes/' + event.id, {method:'PUT', expect:409, body:{slot:'o1', lunch:false}});
+  const memberId = (await admin.request(edit)).roster.find(row => row.name === profile.name).id;
+  assert.match((await admin.request(`${edit}/votes/${memberId}`, {method:'PUT', expect:409, body:{slot:'o1', lunch:false}})).error, /투표를 받지 않아요/);
+  assert.equal((await DB.prepare('SELECT slot FROM votes WHERE event_id = ?').bind(event.id).first()).slot, 'no');
 });

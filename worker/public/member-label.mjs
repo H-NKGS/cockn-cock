@@ -110,15 +110,112 @@ export function nameBox(title, names = '') {
   return `<section class="name-box">${title ? `<h3 class="name-group">${title}</h3>` : ''}${names}</section>`;
 }
 
+// 투표 선택지 (환씨 결정 2026-12-09, FLOW.md 17): an event with 투표 받기 has 1~4 참석 선택지, each a short name and an
+// optional time, and 불참 always after them. The slots are the options' keys (o1~o4) and 'no'; a key stays with its option
+// for good, so a renamed option keeps its answers. 참석 is any option, 불참 is 'no': 정원·대기, 게스트, 출석, 마무리 and the
+// 반기 집계 only ever ask which of the two. 빠르게 고르기 fills the list: 참석·불참 one 참석, 직접 입력 one empty option to
+// add to (+ 선택지 추가, up to four). Every new event starts as 참석·불참, whatever its kind; 선발·후발 is no set method — the
+// times change too often — but an event saved with them (0022 included) keeps them and reads as 직접 입력 (사용자 결정
+// 2026-12-09). The live screens and the 가상 체험 both use these.
+export const optionKeys = ['o1', 'o2', 'o3', 'o4'];
+export const optionLimit = 4;
+export const optionLabelLimit = 12;
+export const votePresets = {
+  attend: { label: '참석·불참', options: [{ label: '참석', time: '' }] },
+  custom: { label: '직접 입력', options: [{ label: '', time: '' }] },
+};
+// A new event's options (any kind): 참석·불참.
+export function newVoteOptions() {
+  return votePresets.attend.options.map((option, index) => ({ key: optionKeys[index], ...option }));
+}
+// The preset a list of options still is, or 'custom' once a name or time was changed.
+export function presetOf(options) {
+  const same = (a, b) => a.length === b.length && a.every((option, index) => option.label === b[index].label && (option.time ?? '') === b[index].time);
+  return Object.keys(votePresets).find(name => name !== 'custom' && same(options, votePresets[name].options)) ?? 'custom';
+}
+// An event's options, keyed; one saved before 2026-12-09 in the 가상 체험 (earlyTime·lateTime) reads as 선발·후발.
+export function voteOptions(event) {
+  if (Array.isArray(event?.voteOptions) && event.voteOptions.length) return event.voteOptions;
+  if (event?.earlyTime || event?.lateTime) return [{ key: 'o1', label: '선발', time: event.earlyTime ?? '' }, { key: 'o2', label: '후발', time: event.lateTime ?? '' }];
+  return [{ key: 'o1', label: '참석', time: '' }];
+}
+export function voteSlots(event) {
+  return [...voteOptions(event).map(option => option.key), 'no'];
+}
+// What a choice reads as: "09:30 선발" with a time, "참석" without; 불참 and 미응답 as they are.
+export function optionLabel(event, slot) {
+  if (slot === 'no') return '불참';
+  if (!slot) return '미응답';
+  const option = voteOptions(event).find(item => item.key === slot);
+  return option ? (option.time ? `${option.time} ${option.label}` : option.label) : '참석';
+}
+// The option's name alone ("선발"), for counts and the 출석 명단.
+export function optionName(event, slot) {
+  if (slot === 'no') return '불참';
+  return voteOptions(event).find(item => item.key === slot)?.label ?? '참석';
+}
+export function attending(slot) {
+  return Boolean(slot) && slot !== 'no';
+}
+// Everyone coming (every option, waiting aside) from counts {o1..o4, no, …}.
+export function comingCount(counts) {
+  return optionKeys.reduce((sum, key) => sum + (counts?.[key] ?? 0), 0);
+}
+
+// 일정 창의 투표 묶음 (FLOW.md 17): 방식 빠르게 고르기 (two joined cells, form-pickers.js segment), then the 참석 선택지
+// one row each — 이름 (필수, 12자), 시간 (선택), × to take it out — "+ 항목 추가" up to four (new rows go in above it), then a fixed
+// 불참 row (사용자 지적 2026-12-09: shown, since 불참 always comes; no name, so it is never sent, and no time or ×), and the
+// line that whoever picks any option counts as 참석 (정원·출석·불참 처리, 적대적 검증 U3). answered: how many answered each key; a row with answers keeps its × but says why it stays (form-pickers.js
+// 투표 선택지 편집). The rows are numbered in order (optionKey-0, optionLabel-0, optionTime-0 …); the live app and the
+// 가상 체험 read them the same way (voteOptionsFrom).
+export function voteOptionRow(option, index, answered, escape, x) {
+  const n = answered?.[option.key] ?? 0;
+  const name = option.label ? `${option.label} 항목` : `${index + 1}번째 항목`;
+  return `<li class="vote-option" data-key="${escape(option.key ?? '')}" data-answered="${n}">
+    <input type="hidden" name="optionKey-${index}" value="${escape(option.key ?? '')}">
+    <input name="optionLabel-${index}" value="${escape(option.label ?? '')}" required maxlength="${optionLabelLimit}" autocomplete="off" aria-label="${index + 1}번째 항목 이름" data-option-label>
+    <input name="optionTime-${index}" type="time" value="${escape(option.time ?? '')}" aria-label="${index + 1}번째 항목 시간 (선택)" data-option-time>
+    <button type="button" class="icon-btn vote-option-remove" data-vote-edit="remove" aria-label="${escape(name)} 빼기">${x}</button></li>`;
+}
+export function voteOptionsEditor(options, { escape, answered = {}, x = '×' }) {
+  const preset = presetOf(options);
+  return `<label class="form-field form-field-full"><span>방식 빠르게 고르기</span><select name="votePreset" data-segment>${Object.entries(votePresets)
+    .map(([value, { label }]) => `<option value="${value}"${value === preset ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
+    <div class="form-field form-field-full vote-options" data-vote-presets="${escape(JSON.stringify({ presets: Object.fromEntries(Object.entries(votePresets).map(([key, value]) => [key, value.options])) }))}"><div class="vote-option-head" aria-hidden="true"><span>항목</span><span>시간 <span class="field-aside">(선택)</span></span></div>
+    <ol class="vote-option-list" data-vote-options>${options.map((option, index) => voteOptionRow(option, index, answered, escape, x)).join('')}</ol>
+    <div class="vote-option-none"><input value="불참" disabled aria-label="불참 (늘 자동으로 붙어요, 고칠 수 없어요)"></div>
+    <p class="form-note" data-vote-note role="status" hidden></p>
+    <div class="vote-option-foot"><small class="form-note aux-note">불참 말고 어떤 항목을 골라도 참석으로 세요.</small><button type="button" class="btn btn-text btn-small" data-vote-edit="add"${options.length >= optionLimit ? ' hidden' : ''}>+ 항목 추가</button></div></div>`;
+}
+// 투표 열기 in the 일정 창 (적대적 검증 U1, 2026-12-09): not to be read as 투표 받기. A new event says what happens at 만들기;
+// 일정 수정 says how the vote stands now and what the check changes.
+export function voteOpenWords(editing, open) {
+  if (!editing) return ['만들면 바로 투표 열기', '끄면 일정 메뉴에서 나중에 열어요.'];
+  return open ? ['투표 열림', '끄면 투표를 닫아요. 일정 메뉴에서 다시 열 수 있어요.'] : ['투표 열기', '켜면 저장할 때 투표가 열려요.'];
+}
+// 일정 단계의 첫 탭 (U2): 참석 투표, or 일정 안내 for an event without a vote.
+export function firstTabLabel(event) {
+  return event?.voteEnabled === false ? '일정 안내' : '참석 투표';
+}
+
+// The options as the form has them now, in order (empty time is ''); keys kept, a new row's key '' (the server gives one).
+export function voteOptionsFrom(form) {
+  return [...form.querySelectorAll('.vote-option')].map(row => ({
+    ...(row.dataset.key ? { key: row.dataset.key } : {}),
+    label: row.querySelector('[data-option-label]').value.trim(),
+    time: row.querySelector('[data-option-time]').value,
+  }));
+}
+
 // 투표 현황 (사용자 결정 2026-12-09), the members' twin of the organisers' "응답한 n명" dialog: "선발 10명" and the name tags
 // under it (식사 beside a name, only on an event that asks it: the server sends no lunch otherwise), 후발, 불참 and 대기 the same, then "투표 미참여 n명", each group in its box (nameBox), and the exact deadline below them, right-aligned "마감기한: 11월 28일 (토) 15:30" whether or not it has passed.
 // The names are words, not buttons (no 응답 변경 here). people is absent for someone not signed in to this club
 // (worker/api.mjs voteResponses): then each group is its number alone. 투표 미참여 is always a number.
-const slotNames = { early: '선발', late: '후발', no: '불참', waiting: '대기' };
+const slotNames = { no: '불참', waiting: '대기' };
 export function voteStatusBody({ groups, silent, deadline, guests = 0 }, escape) {
   const notes = person => [person.waitingPosition ? `대기 ${person.waitingPosition}번` : '', person.lunch ? '식사' : '', person.inactive ? '비활성' : ''];
   const chip = person => `<li><span class="name-chip">${memberNameTag(person, escape)}${nameNotes(notes(person), escape)}</span></li>`;
-  const block = group => nameBox(`${slotNames[group.slot]} ${group.count}명`, group.people?.length ? `<ul class="name-chips">${group.people.map(chip).join('')}</ul>` : '');
+  const block = group => nameBox(`${escape(group.label ?? slotNames[group.slot] ?? '')} ${group.count}명`, group.people?.length ? `<ul class="name-chips">${group.people.map(chip).join('')}</ul>` : '');
   // 게스트 (FLOW.md 14): a number for everyone, never names; members' 정원 apart.
   return `<div class="roster-names vote-status-names">${groups.map(block).join('')}${guests ? nameBox(`게스트 ${guests}명`) : ''}${nameBox(`투표 미참여 ${silent}명`)}
     <p class="vote-status-deadline">마감기한: ${escape(whenLabel(deadline.slice(0, 10), deadline.slice(11, 16)))}</p></div>`;

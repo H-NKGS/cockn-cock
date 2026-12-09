@@ -185,6 +185,8 @@
     if (!(field instanceof HTMLSelectElement) || field.multiple || !field.closest('label.form-field')) return null;
     const choices = [...field.options].filter(option => !option.hidden && !(field.required && option.value === ''));
     const words = choices.map(option => option.label.trim());
+    // 방식 빠르게 고르기 (FLOW.md 17): three words of five letters, asked for as cells (data-segment).
+    if (field.hasAttribute('data-segment')) return choices;
     return choices.length >= 2 && choices.length <= 3 && words.every(word => word.length <= 6) && words.join('').length <= 14 ? choices : null;
   }
 
@@ -256,7 +258,8 @@
     field.setAttribute('aria-hidden', 'true');
 
     function refresh() {
-      const value = (select ? field.selectedOptions[0]?.label : pickedValue(field.value, field.type)) || '선택하세요';
+      // An optional time (참석 선택지의 시간) left empty reads 없음, grey.
+      const value = (select ? field.selectedOptions[0]?.label : pickedValue(field.value, field.type)) || (field.type === 'time' && !field.required ? '없음' : '선택하세요');
       display.textContent = value;
       trigger.toggleAttribute('data-empty', !field.value && (!select || field.required));
       trigger.setAttribute('aria-label', name + ' ' + value);
@@ -338,6 +341,12 @@
           row.append(hours, minutes);
           refreshClock();
           popup.append(row, apply, error);
+          // 시간 (선택) of a 참석 선택지 (FLOW.md 17): an optional time can be emptied again.
+          if (!date && !field.required) {
+            const none = button('시간 없음', { class: 'btn btn-text' });
+            none.addEventListener('click', () => commit(''));
+            apply.after(none);
+          }
           apply.addEventListener('click', () => {
             if ((date && !day) || !hour || !minute) {
               error.textContent = date ? '날짜와 시간을 골라 주세요.' : '시와 분을 골라 주세요.';
@@ -554,8 +563,11 @@
 // 일정 시간이 따라온다 (50대 사용자 점검, 사용자 결정 2026-12-09): one set of rules for the 새 일정·일정 수정 창 of the 가상 체험
 // (date + deadline + deadlineTime) and of the live app (date + deadline as datetime-local), and the demo's 반복 설정 (times
 // only). The server keeps the same rules (worker/api.mjs validateEvent).
-// - 날짜를 바꾸면 투표 마감도 같은 일수만큼 옮긴다. 시작 시간을 바꾸면 종료·선발·후발이 원래 간격을 지키며 옮긴다(23:50까지).
-// - 투표 마감이 선발 모임보다 늦거나 이미 지났으면 선발 모임 1시간 전으로(그것도 지났으면 지금 이후 가장 가까운 10분),
+// - 날짜를 바꾸면 투표 마감도 같은 일수만큼 옮긴다. 시작 시간을 바꾸면 종료와 참석 선택지의 시간(선발·후발 …)이 원래
+//   간격을 지키며 옮긴다(23:50까지).
+// - 선택지 시간은 위에서 아래로 빠른 순서, 모두 시작 시간 이하(환씨 결정 2026-12-09, FLOW.md 17).
+// - 투표 마감이 가장 이른 선택지 시간(시간이 없으면 시작 시간)보다 늦거나 이미 지났으면 그 1시간 전으로(그것도 지났으면 지금
+//   이후 가장 가까운 10분),
 //   그 칸 아래 "마감을 12월 13일 15:30로 맞췄어요".
 // - 투표 마감 달력은 일정 날짜 뒤를 고르지 못한다. 저장이 막히면 문제 칸 아래와 버튼 위에 같은 한 줄.
 (() => {
@@ -601,11 +613,20 @@
   }
 
   const start = new WeakMap();
-  // How far 종료·선발·후발 sit from 시작, kept while 시작 moves: one pushed to 23:50 comes back to its place when 시작 does.
-  const gaps = form => Object.fromEntries(['endTime', 'earlyTime', 'lateTime'].filter(name => value(form, name) && value(form, 'time'))
-    .map(name => [name, minutes(value(form, name)) - minutes(value(form, 'time'))]));
+  // 투표 (FLOW.md 17): the 참석 선택지' time fields in order (the 일정 창), or 선발·후발 (the demo's 반복 설정); none while
+  // 투표 받기 is off (the 투표 묶음 is a disabled fieldset), when 마감 has no rule either.
+  const voteOff = form => Boolean(form.querySelector('[data-vote-settings]')?.disabled);
+  const slotNames = form => voteOff(form) ? []
+    : form.querySelector('[data-option-time]') ? [...form.querySelectorAll('[data-option-time]')].map(input => input.name)
+      : ['earlyTime', 'lateTime'].filter(name => field(form, name));
+  // How far 종료 and the option times sit from 시작, kept while 시작 moves: one pushed to 23:50 comes back to its place when
+  // 시작 does. An option keeps its gap by its key (a row taken out above it does not move it).
+  const keyOf = (form, name) => field(form, name)?.closest('.vote-option')?.dataset.row ?? name;
+  const gaps = form => Object.fromEntries(['endTime', ...slotNames(form)].filter(name => value(form, name) && value(form, 'time'))
+    .map(name => [keyOf(form, name), minutes(value(form, name)) - minutes(value(form, 'time'))]));
+  const nameOf = (form, key) => form.querySelector(`.vote-option[data-row="${key}"] [data-option-time]`)?.name ?? key;
   const remember = form => start.set(form, { date: value(form, 'date'), time: value(form, 'time'), saved: times(form), gaps: gaps(form) });
-  const times = form => ['date', 'time', 'endTime', 'earlyTime', 'lateTime'].map(name => value(form, name)).join('|') + '|' + deadline(form);
+  const times = form => ['date', 'time', 'endTime', ...slotNames(form)].map(name => value(form, name)).join('|') + '|' + deadline(form);
   // A saved event made before these rules (후발 after the start, say) can still have its notes fixed: the rules that came
   // with them apply to a new event, or once a time of it is changed (the server does the same).
   const strict = form => !form.dataset.id || form.dataset.form !== 'event' || start.get(form)?.saved !== times(form);
@@ -616,26 +637,27 @@
     const say = (name, text) => { found[name] ??= text; };
     const time = value(form, 'time');
     const end = value(form, 'endTime');
-    const early = value(form, 'earlyTime');
-    const late = value(form, 'lateTime');
     if (time && end && end <= time) say('endTime', '종료 시간이 시작 시간보다 빨라요.');
-    if (strict(form)) {
-      if (time && early && early >= time) say('earlyTime', '선발 모임은 시작 시간보다 빨라야 해요.');
-      if (early && late && time && (late <= early || late > time)) say('lateTime', '후발 모임은 선발 모임과 시작 시간 사이여야 해요.');
-    } else if (early && late && late <= early) say('lateTime', '후발 모임은 선발 모임보다 늦어야 해요.');
+    // The server's words (worker/api.mjs validateEvent): order always, the start only for a new or retimed event.
+    const timed = slotNames(form).map(name => [name, value(form, name)]).filter(([, clock]) => clock);
+    timed.forEach(([name, clock], index) => {
+      if (index && clock < timed[index - 1][1]) say(name, '항목 시간은 위에서 아래로 빠른 순서여야 해요.');
+      else if (strict(form) && time && clock > time) say(name, '항목 시간은 시작 시간과 같거나 빨라야 해요.');
+    });
+    const first = timed[0]?.[1] ?? '';
     const date = value(form, 'date');
-    const due = form.dataset.form === 'event' ? deadline(form) : '';
+    const due = form.dataset.form === 'event' && !voteOff(form) ? deadline(form) : '';
     if (due && date) {
-      const limit = strict(form) && early ? `${date}T${early}` : `${date}T${time}`;
-      if (due > limit) say(deadlineField(form, due), strict(form) && early ? '투표 마감은 선발 모임 전이어야 해요.' : '투표 마감은 시작 시간 전이어야 해요.');
+      const limit = strict(form) && first ? `${date}T${first}` : `${date}T${time}`;
+      if (due > limit) say(deadlineField(form, due), strict(form) && first ? '투표 마감은 첫 항목 시간 전이어야 해요.' : '투표 마감은 시작 시간 전이어야 해요.');
       else if (openBox(form)?.checked && strict(form) && due <= now(form)) say(deadlineField(form, due), '투표 마감이 이미 지났어요. 지금 이후로 정해 주세요.');
     }
     return found;
   }
-  const ruled = ['endTime', 'earlyTime', 'lateTime', 'deadline', 'deadlineTime'];
+  const ruled = form => ['endTime', 'earlyTime', 'lateTime', 'deadline', 'deadlineTime', ...[...form.querySelectorAll('[data-option-time]')].map(input => input.name)];
   function check(form) {
     const found = problems(form);
-    for (const name of ruled) {
+    for (const name of ruled(form)) {
       const target = field(form, name);
       if (!target) continue;
       const text = found[name] ?? '';
@@ -661,15 +683,16 @@
     }
     line.textContent = text;
   }
-  // 마감 that is after 선발 모임 or already gone moves to an hour before 선발 (or the next 10 minutes from now). Nothing moves
-  // when even that would not come before 선발 (an event about to start): the rule then says so at 저장.
+  // 마감 that is after the earliest option time (or the start, with none timed) or already gone moves to an hour before it
+  // (or the next 10 minutes from now). Nothing moves when even that would not come before it (an event about to start):
+  // the rule then says so at 저장.
   function fitDeadline(form, quiet = false) {
-    if (form.dataset.form !== 'event' || !strict(form)) return;
+    if (form.dataset.form !== 'event' || !strict(form) || voteOff(form)) return;
     const date = value(form, 'date');
-    const early = value(form, 'earlyTime');
+    const first = slotNames(form).map(name => value(form, name)).find(Boolean) || value(form, 'time');
     const due = deadline(form);
-    if (!date || !early || !due) return;
-    const gate = `${date}T${early}`;
+    if (!date || !first || !due) return;
+    const gate = `${date}T${first}`;
     const current = now(form);
     const passed = due <= current && (!form.dataset.id || openBox(form)?.checked);
     if (due <= gate && !passed) return;
@@ -704,19 +727,169 @@
     let kept = name === 'time' ? was.gaps : gaps(form);
     if (name === 'time' && was.time && value(form, 'time') && value(form, 'time') !== was.time) {
       for (const [other, gap] of Object.entries(was.gaps ?? {})) {
-        put(form, other, clock(Math.min(Math.max(minutes(value(form, 'time')) + gap, 0), 23 * 60 + 50)));
+        put(form, nameOf(form, other), clock(Math.min(Math.max(minutes(value(form, 'time')) + gap, 0), 23 * 60 + 50)));
       }
     }
     if (!kept || !value(form, 'time')) kept = gaps(form);
-    if (['date', 'time', 'endTime', 'earlyTime', 'lateTime', 'deadline', 'deadlineTime', 'pollOpen', 'open'].includes(name)) fitDeadline(form);
+    if (['date', 'time', 'endTime', 'earlyTime', 'lateTime', 'deadline', 'deadlineTime', 'pollOpen', 'open', 'voteEnabled'].includes(name)
+      || event.target.matches('[data-option-time]')) fitDeadline(form);
     start.set(form, { date: value(form, 'date'), time: value(form, 'time'), saved: was.saved, gaps: kept });
     limit(form);
     check(form);
   }
   document.addEventListener('change', follow);
 
+  // 투표 선택지 편집 (환씨 결정 2026-12-09, FLOW.md 17; the markup is worker/public/member-label.mjs voteOptionsEditor).
+  // 투표 받기 shows or hides (and sends or not) the 투표 묶음. 방식 빠르게 고르기 puts its options in the list, each row
+  // keeping the key of the row it replaces (참석·불참 or 직접 입력's one empty row; 일정 종류 changes nothing, 사용자 결정
+  // 2026-12-09). + 선택지 추가 up to four, × takes a row out unless it is the last or has answers, which say so.
+  // Changing a name or a time turns the method to 직접 입력. Rows are renumbered (optionLabel-0 …) after each change.
+  const editor = form => form.querySelector('[data-vote-presets]');
+  const presetData = form => JSON.parse(editor(form).dataset.votePresets);
+  const rows = form => [...form.querySelectorAll('.vote-option')];
+  const optionsNow = form => rows(form).map(row => ({ label: row.querySelector('[data-option-label]').value.trim(), time: row.querySelector('[data-option-time]').value }));
+  const same = (a, b) => a.length === b.length && a.every((option, index) => option.label === b[index].label && option.time === b[index].time);
+  const presetNow = form => Object.entries(presetData(form).presets).find(([name, list]) => name !== 'custom' && same(optionsNow(form), list))?.[0] ?? 'custom';
+  let rowId = 0;
+  function renumber(form) {
+    const list = rows(form);
+    list.forEach((row, index) => {
+      row.dataset.row ??= `r${rowId++}`;
+      row.querySelector('input[type="hidden"]').name = `optionKey-${index}`;
+      row.querySelector('[data-option-label]').name = `optionLabel-${index}`;
+      row.querySelector('[data-option-label]').setAttribute('aria-label', `${index + 1}번째 항목 이름`);
+      row.querySelector('[data-option-time]').name = `optionTime-${index}`;
+      row.querySelector('[data-option-time]').setAttribute('aria-label', `${index + 1}번째 항목 시간 (선택)`);
+      row.querySelector('[data-vote-edit="remove"]').setAttribute('aria-label', `${row.querySelector('[data-option-label]').value.trim() ? `${row.querySelector('[data-option-label]').value.trim()} 항목` : `${index + 1}번째 항목`} 빼기`);
+      row.querySelector('[data-vote-edit="remove"]').disabled = list.length === 1;
+    });
+    const add = form.querySelector('[data-vote-edit="add"]');
+    if (add) add.hidden = list.length >= 4;
+  }
+  function sayVote(form, text) {
+    const line = form.querySelector('[data-vote-note]');
+    if (!line) return;
+    line.textContent = text;
+    line.hidden = !text;
+  }
+  function showPreset(form) {
+    const select = field(form, 'votePreset');
+    const next = presetNow(form);
+    if (select && select.value !== next) put(form, 'votePreset', next);
+  }
+  function blank(form) {
+    const row = rows(form)[0].cloneNode(true);
+    delete row.dataset.row;
+    row.dataset.key = '';
+    row.dataset.answered = '0';
+    row.querySelector('input[type="hidden"]').value = '';
+    for (const input of row.querySelectorAll('[data-option-label], [data-option-time]')) {
+      input.value = '';
+      input.setCustomValidity('');
+      input.removeAttribute('aria-invalid');
+      input.removeAttribute('aria-describedby');
+    }
+    row.querySelectorAll('.field-problem, .field-error, [data-input-hint]').forEach(node => node.remove());
+    // The copied 고르기 칸 has no listeners: it goes, and the time field is made one again as the row is added.
+    row.querySelectorAll('.form-picker').forEach(node => node.remove());
+    for (const input of row.querySelectorAll('.picker-native')) {
+      input.classList.remove('picker-native');
+      input.removeAttribute('tabindex');
+      input.removeAttribute('aria-hidden');
+    }
+    return row;
+  }
+  // The list becomes these options; the rows that stay keep their keys, answered rows may not go.
+  function fill(form, options) {
+    const list = rows(form);
+    const lost = list.slice(options.length).filter(row => Number(row.dataset.answered) > 0);
+    if (lost.length) return refuse(form, lost);
+    list.slice(options.length).forEach(row => row.remove());
+    const holder = form.querySelector('[data-vote-options]');
+    options.forEach((option, index) => {
+      if (!rows(form)[index]) holder.appendChild(blank(form));
+    });
+    renumber(form);
+    options.forEach((option, index) => {
+      put(form, `optionLabel-${index}`, option.label);
+      put(form, `optionTime-${index}`, option.time);
+    });
+    start.set(form, { ...start.get(form), gaps: gaps(form) });
+    fitDeadline(form);
+    check(form);
+    return true;
+  }
+  function refuse(form, answered) {
+    const names = answered.map(row => `"${row.querySelector('[data-option-label]').value.trim() || '이름 없는 항목'}"`).join(', ');
+    sayVote(form, `${names}에 응답이 있어 지울 수 없어요. 이름과 시간만 고칠 수 있어요.`);
+    return false;
+  }
+  function voteEdit(event) {
+    const form = event.target.form ?? event.target.closest?.('form');
+    if (!managed(form) || !editor(form)) return;
+    const name = event.target.name ?? '';
+    if (name === 'voteEnabled') {
+      // 참석 응답이 있는 투표는 끌 수 없다 (적대적 검증 M2; the server refuses it too): the check comes back on and says why.
+      if (!event.target.checked && rows(form).some(row => Number(row.dataset.answered) > 0)) {
+        event.target.checked = true;
+        sayVote(form, '참석 응답이 있어 투표를 끌 수 없어요. 투표를 그만 받으려면 투표 닫기나 투표 마감을 쓰세요.');
+        form.querySelector('[data-vote-note]')?.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      const settings = form.querySelector('[data-vote-settings]');
+      settings.disabled = settings.hidden = !event.target.checked;
+      const off = form.querySelector('.vote-off-note');
+      if (off) off.hidden = event.target.checked;
+      sayVote(form, '');
+      // The method's cells read the fieldset's state again (segment refresh).
+      setting = true;
+      try { field(form, 'votePreset')?.dispatchEvent(new Event('change', { bubbles: true })); } finally { setting = false; }
+      if (event.target.checked) { fitDeadline(form); check(form); }
+      return;
+    }
+    if (name === 'votePreset' && !setting) {
+      sayVote(form, '');
+      const options = presetData(form).presets[event.target.value];
+      if (!fill(form, options)) showPreset(form);
+      if (event.target.value === 'custom') rows(form)[0]?.querySelector('[data-option-label]').focus();
+      return;
+    }
+    if (event.target.matches?.('[data-option-label], [data-option-time]') && !setting) {
+      sayVote(form, '');
+      showPreset(form);
+      renumber(form);
+    }
+  }
+  document.addEventListener('change', voteEdit);
+  document.addEventListener('click', event => {
+    const control = event.target.closest?.('[data-vote-edit]');
+    const form = control?.form ?? control?.closest('form');
+    if (!control || !managed(form)) return;
+    sayVote(form, '');
+    if (control.dataset.voteEdit === 'add') {
+      if (rows(form).length >= 4) return;
+      const row = form.querySelector('[data-vote-options]').appendChild(blank(form));
+      renumber(form);
+      showPreset(form);
+      row.querySelector('[data-option-label]').focus();
+      return;
+    }
+    const row = control.closest('.vote-option');
+    if (rows(form).length === 1) return;
+    if (Number(row.dataset.answered) > 0) return refuse(form, [row]);
+    const next = row.nextElementSibling ?? row.previousElementSibling;
+    row.remove();
+    renumber(form);
+    showPreset(form);
+    start.set(form, { ...start.get(form), gaps: gaps(form) });
+    fitDeadline(form);
+    check(form);
+    (next?.querySelector('[data-option-label]') ?? form.querySelector('[data-vote-edit="add"]'))?.focus();
+  });
+
   function prepare(form) {
     if (!managed(form) || start.has(form)) return;
+    if (editor(form)) renumber(form);
     remember(form);
     limit(form);
     // A new event opens with a 마감 that fits (the default day-before 15:30 can be gone on a Saturday evening).
@@ -733,11 +906,13 @@
   }, true);
 
   // A refusal from the server names its field by its words (worker/api.mjs validateEvent and friends).
-  const words = [[/투표 마감/, 'deadline'], [/종료 시간/, 'endTime'], [/후발/, 'lateTime'], [/선발/, 'earlyTime'],
+  const words = [[/투표를 끌 수/, 'voteEnabled'], [/투표 마감/, 'deadline'], [/종료 시간/, 'endTime'], [/항목 시간/, 'optionTime'], [/항목|불참/, 'optionLabel'], [/후발/, 'lateTime'], [/선발/, 'earlyTime'],
     [/지금 이후|시작 시간/, 'time'], [/날짜/, 'date'], [/정원/, 'capacity'], [/제목/, 'title'], [/장소/, 'place'], [/종류/, 'kind']];
   window.clubEventTimes = {
     fieldFor(form, message) {
       const name = words.find(([pattern]) => pattern.test(message))?.[1];
+      if (name === 'optionTime') return [...form.querySelectorAll('[data-option-time]')].find(input => input.value)?.name ?? 'time';
+      if (name === 'optionLabel') return form.querySelector('[data-option-label]')?.name;
       return name === 'deadline' ? deadlineField(form) : name;
     },
   };

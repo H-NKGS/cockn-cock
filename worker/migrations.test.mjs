@@ -255,3 +255,41 @@ test('0021 adds 식사 여부 묻기 as on for every saved event without rewriti
     db.close();
   }
 });
+
+// 투표 선택지 (환씨 결정 2026-12-09, FLOW.md 17): 선발·후발 become the event's first two 참석 선택지, and every answer
+// moves with them (early → o1, late → o2, no stays), keeping its rowid and 정원 order, and the 0012 triggers still work.
+test('0022 moves 선발·후발 into vote options and each answer onto its option without losing order', () => {
+  const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: true });
+  try {
+    db.exec(sources[files[0]]);
+    db.exec(sources[files[1]]);
+    seedSingleClub(db);
+    const migration = '0022_vote_options.sql';
+    for (const file of files.slice(2, files.indexOf(migration))) db.exec(sources[file]);
+    db.prepare("UPDATE votes SET signup_order = 7 WHERE event_id = 'e1' AND member_id = 'm2'").run();
+    const saved = snapshot(db);
+    db.exec(sources[migration]);
+    const current = snapshot(db);
+    const moved = { early: 'o1', late: 'o2', no: 'no' };
+    assert.deepEqual(current.votes, saved.votes.map(vote => ({ ...vote, slot: moved[vote.slot] })), 'same rows, rowids and order');
+    assert.deepEqual(current.events.map(({ vote_enabled, vote_options, ...row }) => {
+      assert.equal(vote_enabled, 1);
+      assert.deepEqual(JSON.parse(vote_options), [{ key: 'o1', label: '선발', time: row.early_time }, { key: 'o2', label: '후발', time: row.late_time }]);
+      return row;
+    }), saved.events, 'the rest of each event, early_time and late_time included, stays');
+    for (const table of tables.filter(table => !['events', 'votes'].includes(table))) assert.deepEqual(current[table], saved[table], table);
+    assert.throws(() => db.prepare("UPDATE votes SET slot = 'early'").run(), /CHECK/);
+    assert.throws(() => db.prepare("UPDATE events SET vote_options = 'not json'").run(), /CHECK/);
+    // 0012 still numbers a new 참석 answer after the others and drops an inactive one when a 정원 is set.
+    db.prepare("INSERT INTO roster VALUES ('e2', 'm3')").run();
+    db.prepare("INSERT INTO votes (event_id, member_id, slot, lunch) VALUES ('e2', 'm2', 'o3', 0)").run();
+    assert.ok(db.prepare("SELECT signup_order FROM votes WHERE event_id = 'e2' AND member_id = 'm2'").get().signup_order > 0, 'numbered by the trigger');
+    db.prepare("INSERT INTO votes (event_id, member_id, slot, lunch) VALUES ('e2', 'm3', 'o1', 0)").run();
+    db.prepare("UPDATE events SET date = '2999-01-01', capacity = 5 WHERE id = 'e2'").run();
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM votes WHERE event_id = 'e2' AND member_id = 'm3'").get().n, 0, 'inactive signup removed');
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+    assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+  } finally {
+    db.close();
+  }
+});

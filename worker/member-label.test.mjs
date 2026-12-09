@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { deadlineLeft, refreshDeadlines, voteStatusBody, voteStatusLine } from './public/member-label.mjs';
+import { deadlineLeft, refreshDeadlines, voteStatusBody, voteStatusLine, votePresets, presetOf, newVoteOptions, voteOptionsEditor } from './public/member-label.mjs';
 
 // 마감 한 줄 (사용자 결정 2026-12-09): how long is left, in Korean time, at each edge.
 test('the 마감 line says days, hours, minutes and 투표 마감 at their edges in Korean time', () => {
@@ -43,12 +43,12 @@ test('the 마감 line is a text button; a closed vote says 투표 마감 and is 
 
 test('투표 현황 shows names only when the server sent them, and the exact deadline', () => {
   const escape = value => String(value);
-  const counts = voteStatusBody({ groups: [{ slot: 'early', count: 10 }, { slot: 'late', count: 0 }, { slot: 'no', count: 2 }], silent: 4, deadline: '2026-11-28T15:30' }, escape);
+  const counts = voteStatusBody({ groups: [{ slot: 'o1', label: '선발', count: 10 }, { slot: 'o2', label: '후발', count: 0 }, { slot: 'no', count: 2 }], silent: 4, deadline: '2026-11-28T15:30' }, escape);
   assert.match(counts, /<section class="name-box"><h3 class="name-group">선발 10명<\/h3><\/section><section class="name-box"><h3 class="name-group">후발 0명/);
   assert.doesNotMatch(counts, /name-chip/);
   assert.match(counts, /<section class="name-box"><h3 class="name-group">투표 미참여 4명<\/h3><\/section>\s*<p class="vote-status-deadline">/);
   assert.match(counts, /<p class="vote-status-deadline">마감기한: 11월 28일 \(토\) 15:30<\/p>/);
-  const named = voteStatusBody({ groups: [{ slot: 'early', count: 1, people: [{ name: '가상 회원', gender: 'male', lunch: true }] }], silent: 0, deadline: '2026-11-28T15:30' }, escape);
+  const named = voteStatusBody({ groups: [{ slot: 'o1', label: '선발', count: 1, people: [{ name: '가상 회원', gender: 'male', lunch: true }] }], silent: 0, deadline: '2026-11-28T15:30' }, escape);
   assert.match(named, /<span class="name-chip"><strong class="member-label" data-gender="male">가상 회원<span class="sr-only">, 남성<\/span><\/strong><span class="name-notes"><small class="name-note">식사<\/small><\/span><\/span>/);
   assert.doesNotMatch(named, /<button/);
 });
@@ -82,4 +82,23 @@ test('a number field keeps only digits', async () => {
   const name = field('text');
   assert.equal(cleanNumberField(name), false);
   assert.equal(name.value, 'ㄱ가a1-2.3e');
+});
+
+// 방식 빠르게 고르기 (사용자 결정 2026-12-09): 참석·불참과 직접 입력 둘뿐. 새 일정은 종류와 상관없이 참석·불참이고,
+// 선발·후발로 저장된 일정은 이름·시간 그대로 직접 입력으로 보인다.
+test('the vote methods are 참석·불참 and 직접 입력; 선발·후발 reads as 직접 입력', () => {
+  assert.deepEqual(Object.keys(votePresets), ['attend', 'custom']);
+  assert.deepEqual(newVoteOptions(), [{ key: 'o1', label: '참석', time: '' }]);
+  assert.equal(presetOf(newVoteOptions()), 'attend');
+  const split = [{ key: 'o1', label: '선발', time: '09:30' }, { key: 'o2', label: '후발', time: '09:50' }];
+  assert.equal(presetOf(split), 'custom');
+  const html = voteOptionsEditor(split, { escape: value => String(value) });
+  assert.match(html, /<option value="custom" selected>직접 입력<\/option>/);
+  assert.doesNotMatch(html, /선발·후발|kinds/);
+  assert.match(html, /value="선발"/);
+  assert.match(html, /value="09:50"/);
+  // 고정 불참 줄 (사용자 지적 2026-12-09): shown after the list, disabled and nameless, so it is never sent.
+  assert.match(html, /<\/ol>\s*<div class="vote-option-none"><input value="불참" disabled aria-label="[^"]+"><\/div>/);
+  assert.equal((html.match(/value="불참"/g) ?? []).length, 1);
+  assert.match(html, /불참 말고 어떤 항목을 골라도 참석으로 세요\./);
 });
