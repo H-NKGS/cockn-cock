@@ -84,6 +84,18 @@ jobs:
             echo "none=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # 되돌릴 지점 (OPERATIONS.md 「D1 구조 변경」 되돌리기): D1 Time Travel 이 7일(D1 Free) 동안 언제로든 되돌릴 수 있다.
+      # 되돌리면 같은 D1을 쓰는 모든 모임의 데이터와 로그인이 함께 그 시점으로 돌아간다. 적용 직전 시각과 북마크를 로그에 남긴다 — 데이터는 Cloudflare 밖으로 나가지 않는다. 북마크를 못 읽어도 시각으로 되돌릴 수 있다.
+      - name: Record restore point (적용 직전 되돌릴 지점)
+        if: steps.pending.outputs.none != 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          echo "적용 직전 시각(UTC): $(date -u +%Y-%m-%dT%H:%M:%SZ)  — Time Travel 보존 7일(D1 Free). 되돌리면 모든 모임의 데이터·로그인이 이 시점으로 돌아가요."
+          npx wrangler d1 time-travel info DB --config worker/wrangler.production.local.json \
+            || echo "::warning::Time Travel 북마크를 읽지 못했어요. 위 시각으로 되돌릴 수 있어요(OPERATIONS.md 「D1 구조 변경」)."
+
       - name: Apply migrations (wrangler d1 migrations apply --remote)
         if: steps.pending.outputs.none != 'true'
         env:

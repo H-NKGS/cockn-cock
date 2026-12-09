@@ -11,7 +11,7 @@ import { shuttlecockMark, spinShuttlecocks } from './shuttlecock.mjs';
 import { loadingKind } from './skeleton.mjs';
 import { flowOrder, koreanNow, memberOrder } from './flow.mjs';
 import { calendarTarget } from './calendar.mjs';
-import { cleanNumberField, refreshDeadlines, voteStatusBody } from './member-label.mjs';
+import { cleanNumberField, refreshDeadlines, voteStatusBody, voteOptionsFrom } from './member-label.mjs';
 
 const main = document.querySelector('#main');
 const account = document.querySelector('#account');
@@ -1053,7 +1053,9 @@ async function doAction(action, itemId, tab, roster = '') {
     }
     case 'edit-event':
       eventSnapshot = { ...state.detail.event };
-      openDialog('일정 수정', eventForm(eventSnapshot, state.selectedEvent));
+      // 응답이 있는 선택지 (FLOW.md 17): its × says why it stays (platform/form-pickers.js), the server refuses it too.
+      openDialog('일정 수정', eventForm(eventSnapshot, state.selectedEvent, Object.fromEntries(state.detail.roster
+        .filter(row => row.slot && row.slot !== 'no').map(row => row.slot).reduce((map, slot) => map.set(slot, (map.get(slot) ?? 0) + 1), new Map()))));
       break;
     case 'publish-event': {
       const published = !state.detail.event.published;
@@ -1370,13 +1372,20 @@ async function doAction(action, itemId, tab, roster = '') {
 const raw = (data, key) => String(data.get(key) ?? '');
 const read = (data, key) => raw(data, key).trim();
 
-function buildEvent(data) {
-  const fields = ['title', 'kind', 'date', 'time', 'endTime', 'place', 'deadline', 'earlyTime', 'lateTime', 'notes'];
+// 투표 (FLOW.md 17): with 투표 받기 off the 투표 묶음 is a disabled fieldset, so 마감·정원·식사·투표 열기 are not in data;
+// the 참석 선택지 are still sent as they stand (so turning it on again finds them), unless one is left without a name.
+function buildEvent(data, form) {
+  const fields = ['title', 'kind', 'date', 'time', 'endTime', 'place', 'deadline', 'notes'];
   const event = Object.fromEntries(fields.map(key => [key, read(data, key)]));
+  event.voteEnabled = data.has('voteEnabled');
   event.capacity = read(data, 'capacity') === '' ? null : Number(read(data, 'capacity'));
   event.open = data.has('open');
   event.published = data.has('published');
   event.mealVote = data.has('mealVote');
+  const options = voteOptionsFrom(form);
+  if (event.voteEnabled || options.every(option => option.label)) event.voteOptions = options;
+  else if (!form.dataset.id) event.voteOptions = [{ label: '참석', time: '' }];
+  if (!event.voteEnabled) delete event.deadline;
   if (!event.published && event.open) throw new Error('웹 투표를 열려면 회원에게 일정을 공개해 주세요.');
   return event;
 }
@@ -1443,9 +1452,12 @@ async function doSubmit(kind, itemId, data, form) {
       break;
     }
     case 'event': {
-      const values = buildEvent(data);
+      const values = buildEvent(data, form);
+      const same = (key, value) => key === 'voteOptions'
+        ? JSON.stringify(value) === JSON.stringify(eventSnapshot.voteOptions.map(({ key: slot, label, time }) => ({ key: slot, label, time })))
+        : value === (key === 'capacity' ? eventSnapshot.capacity ?? null : eventSnapshot[key]);
       const changed = itemId && eventSnapshot?.id === itemId
-        ? Object.fromEntries(Object.entries(values).filter(([key, value]) => value !== (key === 'capacity' ? eventSnapshot.capacity ?? null : eventSnapshot[key])))
+        ? Object.fromEntries(Object.entries(values).filter(([key, value]) => !same(key, value)))
         : values;
       if (!Object.keys(changed).length) {
         closeDialog();

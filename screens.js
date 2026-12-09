@@ -1,12 +1,11 @@
 (() => {
   const weekdays = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
-  const voteLabels = { early: '선발', late: '후발', yes: '참석 · 시간 미정', no: '불참' };
   const recognitionLabels = {direct: '직접', substitute: '대타', approved: '별도 인정'};
 
   function makeView(helpers) {
     const { escape: e, icon, dateLabel, today, counts, stats, deadlinePassed, settlement, qualification,
       flowEvents, flowFacts, stageLine, finishedEvents, pinMark, kindPrefix, kindLabels, defaultTab, calendar, selectedCalendarDate, eventDone } = helpers;
-    const { genderChoices, gradeChoices, memberFacts, memberNameTag } = window.clubMemberLabel;
+    const { genderChoices, gradeChoices, memberFacts, memberNameTag, voteOptions, voteSlots, optionLabel, optionName, attending } = window.clubMemberLabel;
 
     function action(text, name, id, options = {}) {
       const { tone = 'secondary', symbol, extra = '' } = options;
@@ -101,7 +100,9 @@
     const rosterLabels = {silent: '미응답', waiting: '대기', answered: '응답한'};
     function rosterLists(event, state) {
       const members = event.roster.map(id => state.members.find(member => member.id === id)).filter(Boolean);
-      const order = {early: 0, late: 1, yes: 1, no: 2};
+      // 참석 선택지 in their order, then 불참 (FLOW.md 17).
+      const slots = voteSlots(event);
+      const order = Object.fromEntries(slots.map((slot, index) => [slot, index]));
       const position = member => window.clubModel.waitingPosition(event, member.id);
       return {members, position,
         silent: members.filter(member => !event.votes[member.id]),
@@ -127,9 +128,9 @@
       const {nameBox} = window.clubMemberLabel;
       const chips = items => nameBox('', `<ul class="name-chips">${items.join('')}</ul>`);
       const body = kind === 'answered'
-        ? [['early', '선발'], ['late', '후발'], ['yes', '참석'], ['no', '불참']]
+        ? voteSlots(event).map(slot => [slot, optionName(event, slot)])
           .map(([slot, label]) => [label, lists.answered.filter(member => event.votes[member.id] === slot)]).filter(([, people]) => people.length)
-          .map(([label, people]) => nameBox(`${label} ${people.length}명`, `<ul class="name-chips">${people.map(member => chip(member, event.mealVote && event.lunch[member.id] ? '식사' : '')).join('')}</ul>`)).join('')
+          .map(([label, people]) => nameBox(`${e(label)} ${people.length}명`, `<ul class="name-chips">${people.map(member => chip(member, event.mealVote && event.lunch[member.id] ? '식사' : '')).join('')}</ul>`)).join('')
         : kind === 'waiting' ? chips(lists.waiting.map(member => chip(member, `대기 ${lists.position(member)}번`)))
           : chips(lists.silent.map(member => chip(member)));
       return `<header class="dialog-head"><h2 id="dialog-title">${rosterLabels[kind]} ${lists[kind].length}명</h2><button class="icon-btn" type="button" data-action="close-dialog" aria-label="닫기">${icon('x')}</button></header>
@@ -145,8 +146,8 @@
       const lists = rosterLists(event, state);
       const person = member => ({name: member.name, gender: member.gender, ...(event.mealVote && event.lunch[member.id] && {lunch: true}),
         ...(member.status !== 'active' && {inactive: true}), ...(lists.position(member) && {waitingPosition: lists.position(member)})});
-      const group = (slot, people) => ({slot, count: people.length, people: people.map(person)});
-      const groups = ['early', 'late', 'no'].map(slot => group(slot, lists.answered.filter(member => event.votes[member.id] === slot)));
+      const group = (slot, people) => ({slot, label: slot === 'waiting' ? '대기' : optionName(event, slot), count: people.length, people: people.map(person)});
+      const groups = voteSlots(event).map(slot => group(slot, lists.answered.filter(member => event.votes[member.id] === slot)));
       if (lists.waiting.length) groups.push(group('waiting', lists.waiting));
       const silent = lists.silent.filter(member => member.status === 'active').length;
       return `<header class="dialog-head"><h2 id="dialog-title">투표 현황</h2><button class="icon-btn" type="button" data-action="close-dialog" aria-label="닫기">${icon('x')}</button></header>
@@ -158,24 +159,27 @@
       const event = state.events.find(item => item.id === route.id);
       if (!event) return heading('일정', '일정을 찾을 수 없어요.', routeLink('일정 목록', 'events', 'secondary btn-small'));
       const pollAvailable = event.pollOpen && !event.finalized && !deadlinePassed(event);
-      const nav = `<nav class="tabs" aria-label="일정 단계">${[['poll', '참석 투표'], ['attendance', '출석 체크'], ['settlement', '마무리']].map(([tab, label]) => {
+      const nav = `<nav class="tabs" aria-label="일정 단계">${[['poll', window.clubMemberLabel.firstTabLabel(event)], ['attendance', '출석 체크'], ['settlement', '마무리']].map(([tab, label]) => {
         const path = eventPath(event, tab);
         const active = tab === route.tab;
         return `<a href="#${path}" data-route="${path}"${active ? ' aria-current="page"' : ''}>${label}</a>`;
       }).join('')}</nav>`;
       const members = event.roster.map(id => state.members.find(member => member.id === id)).filter(Boolean);
-      const slotLabel = vote => vote === 'early' ? `${event.earlyTime} 선발` : vote === 'late' ? `${event.lateTime} 후발` : voteLabels[vote] || '미응답';
+      const slotLabel = vote => optionLabel(event, vote);
 
       // 참석 투표 (the live vote box and voteRoster): the numbers (투표 링크 복사 is the 일정 메뉴's first line since
       // 2026-12-09; 마감 안내 복사 stays once closed), then one line that opens who has not answered, who waits and who
       // has answered in a dialog (rosterLine, 2026-12-09).
       function poll() {
+        // 투표 없는 일정 (the live eventScreen, FLOW.md 17): no numbers or names; 출석 체크 takes everyone by 현장 참석.
+        if (event.voteEnabled === false) return `<section class="vote-box" aria-label="참석 투표"><p class="vote-total">투표 없음</p>
+          <p class="muted">투표 없이 진행하는 일정이에요. 출석은 출석 체크에서 현장 참석으로 기록해요.</p></section>`;
         const report = counts(event);
         const responded = report.yes + report.no + report.waiting;
         const closed = !event.cancelled && !pollAvailable && (event.voteClosed || deadlinePassed(event) || Object.values(event.votes).some(Boolean));
         return `<section class="vote-box" aria-label="참석 투표 현황"><div id="vote-counts"><p class="vote-total">응답 ${responded} / ${report.total}명</p>
             ${event.capacity ? `<p class="muted">정원 ${event.capacity}명 · 확정 ${report.yes}명${report.waiting ? ` · 대기 ${report.waiting}명` : ''}</p>` : ''}
-            <p class="muted">선발 ${report.early} · 후발 ${report.late} · 불참 ${report.no}${event.mealVote ? ` · 식사 ${report.lunch}` : ''}</p>
+            <p class="muted">${e([...voteOptions(event).map(option => `${option.label} ${report[option.key] ?? 0}`), `불참 ${report.no}`].join(' · '))}${event.mealVote ? ` · 식사 ${report.lunch}` : ''}</p>
             <svg class="now-meter" viewBox="0 0 ${Math.max(report.total, 1)} 1" preserveAspectRatio="none" role="img" aria-label="응답 ${responded}/${report.total}명"><rect width="${responded}" height="1"/></svg></div>
             ${closed ? `<div class="now-actions">${action('마감 안내 복사', 'copy-vote-closed', event.id, {tone: 'primary', extra: 'data-kind="vote"'})}</div>` : ''}
 </section>
@@ -189,7 +193,7 @@
       function attendance() {
         const actionAllowed = event.date <= today && !event.finalized && !event.cancelled;
         const present = member => event.attendance[member.id] === 'present';
-        const coming = member => ['early', 'late', 'yes'].includes(event.votes[member.id]) && !window.clubModel.waitingPosition(event, member.id);
+        const coming = member => attending(event.votes[member.id]) && !window.clubModel.waitingPosition(event, member.id);
         const listed = member => present(member) || coming(member);
         const answer = member => {
           const waiting = window.clubModel.waitingPosition(event, member.id);
@@ -209,7 +213,8 @@
             <div class="att-marks${listed(member) ? '' : ' att-marks-one'}">${marks}</div></li>`;
         };
         const list = people => `<ul class="att-list">${people.map(row).join('')}</ul>`;
-        const order = member => ({early: 0, late: 1}[event.votes[member.id]] ?? 2);
+        const slots = voteSlots(event);
+        const order = member => slots.includes(event.votes[member.id]) && attending(event.votes[member.id]) ? slots.indexOf(event.votes[member.id]) : slots.length;
         const going = members.filter(listed).sort((a, b) => order(a) - order(b));
         const others = members.filter(member => !listed(member));
         const here = going.filter(present).length;
@@ -228,7 +233,7 @@
             ${summary}
             ${note ? `<p class="form-note">${note}</p>` : ''}
             ${members.length ? '' : '<p class="muted home-empty">이 일정에 등록된 멤버가 없어요.</p>'}
-            ${going.length ? list(going) : members.length ? '<p class="muted home-empty">참석한다고 응답한 회원이 아직 없어요.</p>' : ''}
+            ${going.length ? list(going) : members.length ? `<p class="muted home-empty">${event.voteEnabled === false ? '투표 없는 일정이에요. 온 회원은 아래에서 현장 참석을 눌러 주세요.' : '참석한다고 응답한 회원이 아직 없어요.'}</p>` : ''}
             ${guests()}
             ${others.length ? `<details class="event-past att-others"${going.length && !helpers.othersOpen() ? '' : ' open'}><summary><span class="stage-title">참석 예정이 아닌 회원 ${others.length}명</span>${icon('chevron-right', 16)}</summary>${list(others)}</details>` : ''}
             <div class="att-foot"><strong id="att-count" role="status">출석 ${here}명 · 미출석 ${missing}명</strong>
@@ -277,9 +282,9 @@
           : '';
         const ready = event.finalized && report.recorded;
         // The bar: who came of those expected (members who said they come, the guests), as 출석 체크's.
-        const expected = members.filter(member => ['early', 'late', 'yes'].includes(event.votes[member.id]) && !window.clubModel.waitingPosition(event, member.id)).length + event.guests.length;
+        const expected = members.filter(member => attending(event.votes[member.id]) && !window.clubModel.waitingPosition(event, member.id)).length + event.guests.length;
         // 미출석 (the live settlementPanel): on the 참석 명단 and not checked in, now 불참.
-        const missing = members.filter(member => ['early', 'late', 'yes'].includes(event.votes[member.id]) && !window.clubModel.waitingPosition(event, member.id) && event.attendance[member.id] !== 'present').length;
+        const missing = members.filter(member => attending(event.votes[member.id]) && !window.clubModel.waitingPosition(event, member.id) && event.attendance[member.id] !== 'present').length;
         const paid = report.guestPaid ? `게스트 비용 확인 ${report.guestPaid}명${report.transferWon ? ` · 이체 ${report.transferWon.toLocaleString('ko-KR')}원` : ''}${report.receivedShuttles ? ` · 콕 ${report.receivedShuttles}개` : ''}` : '';
         const note = event.finalized ? (report.recorded ? '' : '출석을 다시 열어 콕과 찬조금 기록을 입력할 수 있어요.')
           : enabled ? '' : '출석 체크가 시작되면 마무리 기록을 입력할 수 있어요.';
@@ -446,6 +451,7 @@
       return `<label class="form-check form-field-full"><input name="${name}" type="checkbox"${on ? ' checked' : ''}> <span>${label}</span></label>`;
     }
 
+    // 반복 설정's 정기 events are 선발·후발 (FLOW.md 17); the 일정 창 has the whole 참석 선택지 list (eventDialog).
     function slotFields(event) {
       return field('선발 모임', input('earlyTime', event.earlyTime, 'type="time" required'), 'pair')
         + field('후발 모임', input('lateTime', event.lateTime, 'type="time" required'), 'pair');
@@ -465,23 +471,33 @@
       const event = state.events.find(event => event.id === dialog.id) || {
         ...state.repeat, title:'', date:firstDay, ...(dialog.onDate && {date:dialog.onDate, deadline:helpers.addDays(dialog.onDate, -1)})
       };
-      // Three groups, as the live eventForm (DESIGN.md 6 UX 점검표 16): what and where, when, what members see.
+      // 일정 (what and where, when, what members see) and the 투표 묶음, as the live eventForm (FLOW.md 17). A new event
+      // starts as 참석·불참 whatever its kind (사용자 결정 2026-12-09); an answered option keeps its ×'s reason.
+      const on = event.voteEnabled !== false;
+      const options = event.voteOptions?.length ? event.voteOptions : window.clubMemberLabel.newVoteOptions();
+      const answered = {};
+      for (const slot of Object.values(event.votes ?? {})) if (attending(slot)) answered[slot] = (answered[slot] ?? 0) + 1;
       const group = (legend, body) => `<fieldset class="form-group"><legend>${legend}</legend><div class="form-grid">${body}</div></fieldset>`;
       return form(dialog, dialog.id ? '일정 수정' : '새 일정',
         group('기본 정보', field('일정 제목', input('title', event.title, 'required maxlength="80"'), true)
           + field('장소', input('place', event.place, 'required maxlength="100"'), true)
-          + field('일정 종류', `<select name="kind">${Object.entries(kindLabels).map(([value, label]) => option(value, label, event.kind ?? 'regular')).join('')}</select>`)
-          + field('신청 정원 (선택)', input('capacity', event.capacity, 'inputmode="numeric" pattern="[0-9]*" maxlength="5" min="1" max="10000" autocomplete="off"') + '<small class="form-note aux-note">정원이 차면 대기로 등록돼요.</small>'))
+          + field('일정 종류', `<select name="kind">${Object.entries(kindLabels).map(([value, label]) => option(value, label, event.kind ?? 'regular')).join('')}</select>`))
         + group('날짜와 시간', field('날짜', input('date', event.date || today, 'type="date" required'), true)
           + field('시작 시간', input('time', event.time, 'type="time" required'), 'pair')
-          + field('종료 시간', input('endTime', event.endTime, 'type="time" required'), 'pair')
-          + slotFields(event)
-          + field('투표 마감일', input('deadline', event.deadline || today, 'type="date" required'), 'pair')
-          + field('투표 마감 시간', input('deadlineTime', event.deadlineTime, 'type="time" required'), 'pair'))
-        + group('공개 설정', field('안내 메모 (선택)', `<textarea name="notes" rows="3" maxlength="500" placeholder="준비물이나 안내를 적어 주세요">${e(event.notes || '')}</textarea>`, true)
-          + check('pollOpen', '참석 투표 열기', event.cancelled ? false : event.pollOpen ?? true)
-          // 식사 옵션 (the live eventForm): off for a new event, the saved value when editing.
-          + check('mealVote', '식사 여부도 묻기', Boolean(event.mealVote))));
+          + field('종료 시간', input('endTime', event.endTime, 'type="time" required'), 'pair'))
+        + group('공개 설정', field('안내 메모 (선택)', `<textarea name="notes" rows="3" maxlength="500" placeholder="준비물이나 안내를 적어 주세요">${e(event.notes || '')}</textarea>`, true))
+        // 투표 묶음 (the live eventForm, 환씨 결정 2026-12-09): 투표 받기, the 참석 선택지, 마감, 정원, 식사, 투표 열기; hidden
+        // and not sent with 투표 받기 off (platform/form-pickers.js 투표 선택지 편집).
+        + `<fieldset class="form-group"><legend>투표</legend>${check('voteEnabled', '투표 받기', on).replace(' form-field-full', '')}
+          <small class="form-note aux-note vote-off-note"${on ? ' hidden' : ''}>투표 없이 일정 안내만 보여요. 출석은 운영진이 현장 참석으로 체크해요.</small>
+          <fieldset class="vote-settings" data-vote-settings${on ? '' : ' disabled hidden'}><legend class="sr-only">투표 설정</legend><div class="form-grid">
+          ${window.clubMemberLabel.voteOptionsEditor(options, {escape: e, answered, x: icon('x', 18)})}
+          ${field('투표 마감일', input('deadline', event.deadline || today, 'type="date" required'), 'pair')}
+          ${field('투표 마감 시간', input('deadlineTime', event.deadlineTime, 'type="time" required'), 'pair')}
+          ${field('신청 정원 (선택)', input('capacity', event.capacity, 'inputmode="numeric" pattern="[0-9]*" maxlength="5" min="1" max="10000" autocomplete="off"') + '<small class="form-note aux-note">정원이 차면 대기로 등록돼요.</small>', true)}</div>
+          ${check('mealVote', '식사 여부도 묻기', Boolean(event.mealVote)).replace(' form-field-full', '')}
+          ${check('pollOpen', window.clubMemberLabel.voteOpenWords(Boolean(dialog.id), Boolean(event.pollOpen))[0], event.cancelled ? false : event.pollOpen ?? true).replace(' form-field-full', '')}
+          <small class="form-note aux-note vote-open-note">${window.clubMemberLabel.voteOpenWords(Boolean(dialog.id), Boolean(event.pollOpen))[1]}</small></fieldset></fieldset>`);
     }
 
     // A member's page (#members/:id), as the live memberDetailScreen: what the club keeps in order first, the form only
@@ -568,7 +584,7 @@
       return form(dialog, '예시 응답 조정',
         `<p class="form-note aux-note form-field-full">회원의 응답을 정정합니다. 저장하면 기존 응답 한 건이 갱신됩니다.</p>`
         + field('멤버', `<select name="member" required><option value="">선택하세요</option>${members.map(member => option(member.id, member.name, dialog.kind ?? '')).join('')}</select>`, true)
-        + field('응답', `<select name="vote" required><option value="">선택하세요</option>${option('early', `${event.earlyTime} 선발`, '')}${option('late', `${event.lateTime} 후발`, '')}${option('no', '불참', '')}</select>`, true)
+        + field('응답', `<select name="vote" required><option value="">선택하세요</option>${voteSlots(event).map(slot => option(slot, optionLabel(event, slot), '')).join('')}</select>`, true)
         + (event.mealVote ? check('lunch', '식사 함께해요', false) : ''),
         '응답 저장');
     }

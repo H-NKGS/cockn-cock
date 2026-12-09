@@ -55,8 +55,11 @@
 
     const isVote = kind === 'vote';
     const title = isVote ? '참석 투표 공유' : '공지 공유';
+    // 카톡 미리보기 (the live shareSummary, FLOW.md 17): the 참석 선택지 and 불참 the vote asks, or 일정 안내 without a vote.
+    const choices = item.voteEnabled === false ? '일정 안내'
+      : `${[...window.clubMemberLabel.voteOptions(item).map(option => option.label), '불참'].join('·')} 투표`;
     const description = isVote
-      ? `${summary(kind, item, helpers)} · ${item.place}`
+      ? `${summary(kind, item, helpers)} · ${item.place} · ${choices}`
       : summary(kind, item, helpers);
     const publicRoute = `public-${kind}/${id}`;
     const link = linkFor(kind, item);
@@ -133,13 +136,14 @@
     const receipt = helpers.publicReceipts?.[event.id];
     const receiptMember = receipt && names.find(member => member.id === receipt.member);
     const {escape} = helpers;
-    // 선발, 후발, 불참 (the live choiceFields; 사용자 결정 2026-11-27).
-    const slots = [['early', `${event.earlyTime} 선발`], ['late', `${event.lateTime} 후발`], ['no', '불참']];
+    // 참석 선택지 and 불참 (the live choiceFields; FLOW.md 17).
+    const {voteSlots, optionLabel, comingCount} = window.clubMemberLabel;
+    const slots = voteSlots(event).map(slot => [slot, optionLabel(event, slot)]);
     const ownVote = receiptMember ? event.votes[receiptMember.id] : null;
     const ownLunch = Boolean(event.mealVote && receiptMember && event.lunch[receiptMember.id]);
     const waiting = receiptMember && window.clubModel.waitingPosition(event, receiptMember.id);
     const counts = window.clubModel.counts(event);
-    const total = counts.early + counts.late + counts.no;
+    const total = comingCount(counts) + counts.no;
     // The checked row says one's own answer (2026-12-09: no "○○님의 … 응답입니다" line); only 대기 n번 or 참석 확정 under
     // a 정원 stays, as the live voteResponse.
     const said = waiting ? `대기 ${waiting}번` : event.capacity && ownVote && ownVote !== 'no' ? '참석 확정' : '';
@@ -196,9 +200,9 @@
   // 응답 현황, as the live countsBlock (worker/public/views.mjs) draws it: counts on the event's roster, never names.
   function countsBlock(event, escape) {
     const counts = window.clubModel.counts(event);
-    const coming = counts.early + counts.late;
+    const coming = window.clubMemberLabel.comingCount(counts);
     if (!coming && !counts.lunch && !counts.no && !counts.waiting) return '<div class="member-counts"><p class="member-counts-head"><strong>응답 현황</strong><span>아직 응답이 없어요</span></p></div>';
-    const rows = [[`${event.earlyTime} 선발`, counts.early, 'slot'], [`${event.lateTime} 후발`, counts.late, 'slot'], ...(event.mealVote ? [['식사 함께', counts.lunch, 'lunch']] : [])];
+    const rows = [...window.clubMemberLabel.voteOptions(event).map(option => [window.clubMemberLabel.optionLabel(event, option.key), counts[option.key] ?? 0, 'slot']), ...(event.mealVote ? [['식사 함께', counts.lunch, 'lunch']] : [])];
     return `<div class="member-counts"><p class="member-counts-head"><strong>응답 현황</strong><span>참석 ${coming}명${counts.waiting ? ` · 대기 ${counts.waiting}명` : ''}${counts.no ? ` · 불참 ${counts.no}명` : ''}</span></p>
     <ul>${rows.map(([label, n, tone]) => `<li><span>${escape(label)}</span><strong>${n}명</strong><svg class="member-count-bar" viewBox="0 0 ${Math.max(coming, counts.lunch, 1)} 1" preserveAspectRatio="none" aria-hidden="true"><rect class="member-count-${tone}" width="${n}" height="1"/></svg></li>`).join('')}</ul></div>`;
   }
@@ -284,10 +288,12 @@
     // under the buttons, and opens 투표 현황 (screens.js statusDialog); the 체험's clock stands at helpers.flowNow.
     const voteHead = `<p class="vote-when">${escape(helpers.dateLabel(item.date))} <span class="nowrap">${escape(item.time)}–${escape(item.endTime)}</span></p>
             <p class="vote-when">${escape(item.place)}</p>`;
-    const status = window.clubMemberLabel.voteStatusLine(item.id, voteCounts.early + voteCounts.late + voteCounts.no + (voteCounts.waiting ?? 0),
+    const status = window.clubMemberLabel.voteStatusLine(item.id, voteCounts.yes + voteCounts.no + (voteCounts.waiting ?? 0),
       `${item.deadline}T${item.deadlineTime}`, open, Date.parse(`${helpers.flowNow.minute}:00+09:00`), helpers.icon('chevron-right', 16), escape, 'open-status', guestCount(item));
-    const description = `${item.notes ? `<p class="public-share-body">${escape(item.notes)}</p>` : ''}
-        ${item.capacity ? (() => { const c = window.clubModel.counts(item); return `<p class="public-form-note">정원 ${item.capacity}명 · 확정 ${c.early + c.late}명${c.waiting ? ` · 대기 ${c.waiting}명` : ''}</p>`; })() : ''}
+    const description = item.voteEnabled === false ? `${item.notes ? `<p class="public-share-body">${escape(item.notes)}</p>` : ''}
+        <div class="public-form"><p class="public-status">${item.cancelled ? '<strong>이 일정은 취소됐어요.</strong>' : noVoteWords}</p></div>`
+      : `${item.notes ? `<p class="public-share-body">${escape(item.notes)}</p>` : ''}
+        ${item.capacity ? (() => { const c = window.clubModel.counts(item); return `<p class="public-form-note">정원 ${item.capacity}명 · 확정 ${c.yes}명${c.waiting ? ` · 대기 ${c.waiting}명` : ''}</p>`; })() : ''}
         ${voteForm(item, state, helpers, status)}
         ${open ? '' : countsBlock(item, escape)}`;
     // 취소된 일정 is a state and shows; 참석 투표 names the card for reading programs only (the live voteCard).
@@ -320,12 +326,15 @@
     return window.clubFlow.memberOrder(listed, now);
   }
 
-  const slotWords = { early: '선발', late: '후발' };
+  // 투표 없는 일정 (the live plainCard, FLOW.md 17).
+  const noVoteWords = '투표 없이 진행하는 일정이에요. 출석은 현장에서 운영진이 확인해요.';
+  const escapeText = text => String(text).replace(/[&<>"']/g, letter => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[letter]);
   // 투표하기 / 응답 변경 / 일정 확인 and the sentence that explains it (the live memberEventState).
   function eventState(event) {
     if (event.cancelled) return { action: '일정 확인', primary: false, row: '취소됨', note: '이 일정은 취소됐어요.' };
+    if (event.voteEnabled === false) return { action: '일정 확인', primary: false, row: '일정 안내', note: noVoteWords };
     if (event.myWaitingPosition) return { action: event.canVote ? '응답 변경' : '일정 확인', primary: false, row: `대기 ${event.myWaitingPosition}번`, note: `내 응답 <strong>대기 ${event.myWaitingPosition}번</strong>` };
-    if (event.canVote && event.mySlot) return { action: '응답 변경', primary: false, row: '응답 완료', note: `내 응답 <strong>${slotWords[event.mySlot]}</strong>` };
+    if (event.canVote && event.mySlot) return { action: '응답 변경', primary: false, row: '응답 완료', note: `내 응답 <strong>${escapeText(window.clubMemberLabel.optionName(event, event.mySlot))}</strong>` };
     if (event.canVote) return { action: '투표하기', primary: true, row: '투표하기', note: '' };
     return { action: '일정 확인', primary: false, row: '일정 확인', note: event.pollOpen ? '투표가 마감됐어요.' : '현재는 참석 투표를 받고 있지 않아요.' };
   }
