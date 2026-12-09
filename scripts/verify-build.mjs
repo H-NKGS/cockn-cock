@@ -115,6 +115,9 @@ const demoPoll = openDemo(() => '#event/e-nov28/poll').html;
 assert.match(demoPoll, /class="roster-open"[^>]*data-action="open-roster"[^>]*data-kind="silent"[^>]*>미응답 4명/);
 assert.match(demoPoll, /data-kind="answered"[^>]*>응답한 20명/);
 assert.doesNotMatch(demoPoll, /class="name-chips"|누르면 응답 변경/);
+// 일정 단계 화면 공통 뼈대 (사용자 결정 2026-12-09): no copy button in the poll tab, a summary atop the attendance.
+assert.doesNotMatch(demoPoll, /data-action="copy-link"[^>]*>투표 링크 복사/);
+assert.match(openDemo(() => '#event/e-nov23/attendance').html, /id="att-summary"[^>]*>[^]*?class="vote-total">출석 \d+ \/ \d+명/);
 // 성별 choices are 남성 and 여성 only (사용자 결정 2026-11-29).
 assert.match(openDemo(() => '#stats').html, /data-filter="stats-gender"[^]*?전체 성별[^]*?남성[^]*?여성<\/option>\s*<\/select>/);
 for (const label of ['홈', '일정', '공지', '회원 관리', '반기 집계']) {

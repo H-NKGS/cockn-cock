@@ -297,6 +297,16 @@ button.name-chip { cursor: pointer; }
 .settle-box .settlement-form { margin-top: var(--space-16); }
 .guest-list { margin-top: var(--space-24); }
 .guest-list > .form-note { margin: var(--space-8) 0 0; }
+/* 일정 단계 화면 공통 뼈대 (사용자 결정 2026-12-09): 참석 투표 · 출석 체크 · 마무리 open with the same numbers (.vote-box: the
+   bold line, the grey details, the bar). The titles of the parts below (게스트, 공개 안내, 참석 예정이 아닌 회원) are one shape,
+   16px 600 in the body colour, with only what follows ("· 도착 1명") grey 400. The main buttons are 48px; 마무리's save
+   runs the full width. */
+.settle-box > .vote-box { margin-top: 0; }
+#attendance > #att-summary { margin: 0 0 var(--space-8); }
+.event-detail .stage-title { color: var(--ink); font-size: var(--t3); font-weight: 600; }
+.event-detail .stage-title-meta { color: var(--muted); font-weight: 400; }
+.event-detail :is(.btn-primary, .att-actions .btn) { min-height: 48px; }
+.settle-box :is(.form-actions, .form-field-full) > .btn-primary { width: 100%; }
 /* 운영진 (단순화 8): name and state on the left, 번호 재발급 · 해지 on the right of the row. */
 .name-actions { display: flex; flex: none; gap: var(--space-2); margin-right: calc(-1 * var(--space-8)); }
 .name-list .name-actions .btn { margin-right: 0; }

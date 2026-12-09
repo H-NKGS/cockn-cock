@@ -1,6 +1,6 @@
 import './form-pickers.js';
 import {
-  accountActions, adminHome, adminMenu, adminShell, appSections, attendanceForm, attendanceRow, attendanceCount, brand, button,
+  accountActions, adminHome, adminMenu, adminShell, appSections, attendanceForm, attendanceRow, attendanceCount, attendanceSummary, brand, button,
   calendarScreen, countEvent, deadlinePassed, esc, eventDefaults, eventForm, eventMenu, eventScreen, noticeMenu,
   icon, loader, loadingPage, menuIcon, messagePage,
   guestForm, homeScreen, loginForm, loginTitle, memberEventsScreen, memberFilterMenu, memberNoticesScreen, memberRowMenu, memberDetailScreen, memberScreen, emptyMemberFilter, resetBirthdayForm, memberRecordScreen, membersScreen, peopleScreen, personScreen,
@@ -1053,6 +1053,8 @@ async function doAction(action, itemId, tab, roster = '') {
     // 박스 동작 (DESIGN.md 5): 카톡 공유 is the link, copied at once; 카톡 미리보기 (copy-vote, copy-notice) is in 더보기.
     case 'copy-vote-link':
       await copy(shareLink('vote', itemId || state.selectedEvent), '투표 링크를 복사했어요. 카톡 단체방에 붙여 넣으세요.');
+      // From the 일정 메뉴 (eventMenu's first line) the menu closes, as 공지 링크 복사 does.
+      if (dialog.classList.contains('action-menu-dialog')) closeDialog();
       break;
     case 'copy-vote-closed': {
       const event = state.section === 'home' ? state.upcoming?.event : state.detail?.event;
@@ -1640,6 +1642,8 @@ function refreshAttendanceRow(person, action = 'mark-present') {
   row.replaceWith(fresh);
   const count = main.querySelector('#att-count');
   if (count) count.textContent = attendanceCount(countEvent(roster, guests));
+  const summary = main.querySelector('#att-summary');
+  if (summary) summary.innerHTML = attendanceSummary(roster, guests);
   if (focusHere) fresh.querySelector(`[data-action="${action}"]`)?.focus({ preventScroll: true });
 }
 

@@ -944,11 +944,27 @@ function voteClosedForSharing(event, roster) {
   return event.published && !event.cancelled && !event.canVote && (event.voteClosed || deadlinePassed(event) || roster.some(person => person.slot));
 }
 
+// 일정 단계 화면 공통 뼈대 (사용자 결정 2026-12-09): 투표 링크 복사 is no longer a big button here but the first line of
+// the 일정 메뉴 (eventMenu), as 링크 복사 heads the 공지 메뉴; what stays is publishing and, once closed, 마감 안내 복사.
 export function voteShareAction(event, roster) {
   if (!event.published) return button('회원에게 공개하기', 'publish-event');
-  const closed = voteClosedForSharing(event, roster);
-  return button(closed ? '마감 안내 복사' : '투표 링크 복사', closed ? 'copy-vote-closed' : 'copy-vote-link',
-    { id: event.id, css: event.canVote || closed ? '' : 'secondary' });
+  return voteClosedForSharing(event, roster) ? button('마감 안내 복사', 'copy-vote-closed', { id: event.id }) : '';
+}
+
+// The bar under a stage's numbers (the 참석 투표 box's .now-meter): part of a whole, never past it.
+function stageMeter(part, whole, label) {
+  return `<svg class="now-meter" viewBox="0 0 ${Math.max(whole, part, 1)} 1" preserveAspectRatio="none" role="img" aria-label="${esc(label)}"><rect width="${part}" height="1"/></svg>`;
+}
+
+// 출석 체크's numbers at the top, the 참석 투표 box's shape: who is here of those expected (members who said they come,
+// guests not cancelled), then 미확인 and the guests come, and the bar. Redrawn after each tap (app.mjs refreshAttendanceRow).
+export function attendanceSummary(roster, guests, counts = countEvent(roster, guests)) {
+  const coming = roster.filter(row => !row.waitingPosition && (row.slot === 'early' || row.slot === 'late')).length;
+  const invited = guests.filter(guest => guest.status !== 'cancelled').length;
+  const present = counts.members + counts.guests;
+  return `<p class="vote-total">출석 ${present} / ${coming + invited}명</p>
+    <p class="muted">미확인 ${counts.unmarked} · 게스트 도착 ${counts.guests} / ${invited}</p>
+    ${stageMeter(present, coming + invited, `출석 ${present}/${coming + invited}명`)}`;
 }
 
 export function countEvent(roster, guests) {
@@ -1069,10 +1085,10 @@ export function eventScreen(events, detail, { tab = null, own = null, onlyUnmark
     <div class="now-actions" id="vote-share">${voteShareAction(event, roster)}</div></section>`;
   const poll = vote + mine + voteRoster(event, roster);
   // 공개 안내 is what members read with the vote: last on 참석 투표 (일정 섹션 정보 순서), not above the numbers.
-  const notes = event.notes ? `<section class="event-notes-box" aria-labelledby="event-notes-title"><header class="list-tools"><h2 id="event-notes-title">공개 안내</h2></header>
+  const notes = event.notes ? `<section class="event-notes-box" aria-labelledby="event-notes-title"><header class="list-tools"><h2 id="event-notes-title" class="stage-title">공개 안내</h2></header>
     <p class="event-notes">${esc(event.notes)}</p></section>` : '';
-  const content = current === 'attendance' ? attendancePanel(event, roster, counts, settlement?.confirmed, onlyUnmarked, guestList)
-    : current === 'settlement' ? settlementPanel(settlement, counts, detail.carryStock, guests) : poll + guestList + notes;
+  const content = current === 'attendance' ? attendancePanel(event, roster, counts, settlement?.confirmed, onlyUnmarked, guestList, guests)
+    : current === 'settlement' ? settlementPanel(settlement, counts, detail.carryStock, guests, roster) : poll + guestList + notes;
   return `<div class="event-page event-detail">${head}${nav}${content}</div>`;
 }
 
@@ -1138,6 +1154,8 @@ export function rosterList(event, roster, kind, locked = false) {
 export function eventMenu({ event, settlement }) {
   const open = !settlement?.confirmed && !event.cancelled;
   return `<div class="menu-actions action-menu">${[
+    // 투표 링크 복사 first, as 링크 복사 heads the 공지 메뉴 (사용자 결정 2026-12-09); only a published event has a link.
+    button('투표 링크 복사', 'copy-vote-link', { id: event.id, css: 'secondary', disabled: !event.published }),
     open ? button(event.pinnedAt ? '상단 고정 풀기' : '상단 고정', 'pin-event', { id: event.id, css: 'secondary' }) : '',
     button('일정 수정', 'edit-event', { css: 'secondary' }),
     button(event.published ? '공개 내리기' : '링크 공개', 'publish-event', { css: 'secondary' }),
@@ -1194,19 +1212,20 @@ export function attendanceCount(counts) {
 // 당일 출석: the names first (선발, then 후발), a tap each; then the 게스트, who come to the gym too (guestList,
 // 일정 섹션 정보 순서 2026-11-30: they were under every member); the members who said 불참 or nothing wait folded
 // below. The count stays in sight at the bottom with 미확인만 보기.
-function attendancePanel(event, roster, counts, confirmed, onlyUnmarked = false, guestList = '') {
+function attendancePanel(event, roster, counts, confirmed, onlyUnmarked = false, guestList = '', guests = []) {
   const favor = row => row.slot === 'early' ? 0 : 1;
   const byOrder = (a, b) => favor(a) - favor(b) || a.name.localeCompare(b.name, 'ko');
   const coming = roster.filter(row => !row.waitingPosition && (row.slot === 'early' || row.slot === 'late')).sort(byOrder);
   const others = roster.filter(row => !coming.includes(row)).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   const list = people => `<ul class="att-list">${people.map(person => attendanceRow(event, person, confirmed)).join('')}</ul>`;
   return `<section id="attendance" class="att" aria-label="출석 체크"${onlyUnmarked ? ' data-only="unmarked"' : ''}>
+    <section class="vote-box" id="att-summary" aria-label="출석 현황">${attendanceSummary(roster, guests, counts)}</section>
     <div class="list-tools">${search('attendance')}${button(`${icon('refresh', 16)} 새로고침`, 'refresh', { css: 'text small' })}</div>
     ${confirmed ? '<p class="form-note">마무리한 일정입니다. 출석을 고치려면 마무리 확인을 먼저 해제해 주세요.</p>' : ''}
     ${roster.length ? '' : '<p class="muted home-empty">이 일정에 등록된 회원이 없습니다.</p>'}
     ${coming.length ? list(coming) : roster.length ? '<p class="muted home-empty">참석한다고 응답한 회원이 아직 없어요.</p>' : ''}
     ${guestList}
-    ${others.length ? `<details class="event-past att-others"${coming.length ? '' : ' open'}><summary>참석 예정이 아닌 회원 ${others.length}명${icon('chevron-right', 16)}</summary>${list(others)}</details>` : ''}
+    ${others.length ? `<details class="event-past att-others"${coming.length ? '' : ' open'}><summary><span class="stage-title">참석 예정이 아닌 회원 ${others.length}명</span>${icon('chevron-right', 16)}</summary>${list(others)}</details>` : ''}
     <div class="att-foot"><strong id="att-count" role="status">${attendanceCount(counts)}</strong>
       <button type="button" class="btn btn-text btn-small" data-action="att-filter" aria-pressed="${onlyUnmarked}">미확인만 보기</button></div>
   </section>`;
@@ -1240,7 +1259,7 @@ function guestsPanel(guests, confirmed) {
   const rows = guests.map(guest => `<li><button type="button" class="event-link" data-action="edit-guest" data-id="${esc(guest.id)}" aria-label="${esc(guest.name)} 게스트 수정"${confirmed ? ' disabled' : ''}>
     <span><strong>${esc(guest.name)}</strong><small>${esc(facts(guest))}</small></span>${confirmed ? '' : icon('chevron-right', 18)}</button></li>`);
   const arrived = guests.filter(guest => guest.status === 'arrived').length;
-  return `<section id="guests" class="home-list guest-list" aria-labelledby="guests-title"><header class="list-tools"><h2 id="guests-title">게스트 ${guests.length}명${guests.length ? ` · 도착 ${arrived}명` : ''}</h2>
+  return `<section id="guests" class="home-list guest-list" aria-labelledby="guests-title"><header class="list-tools"><h2 id="guests-title" class="stage-title">게스트 ${guests.length}명${guests.length ? `<span class="stage-title-meta"> · 도착 ${arrived}명</span>` : ''}</h2>
       ${button(`${icon('plus', 16)} 게스트 추가`, 'new-guest', { css: 'secondary small', disabled: confirmed })}</header>
     ${rows.length ? `<ul class="event-list">${rows.join('')}</ul>` : ''}</section>`;
 }
@@ -1267,7 +1286,7 @@ function guestPaymentSummary(guests) {
   return paid.length ? `게스트 비용 확인 ${paid.length}명${won ? ` · 이체 ${won.toLocaleString('ko-KR')}원` : ''}${shuttles ? ` · 콕 ${shuttles}개` : ''}${unspecified ? ` · 세부 미기록 ${unspecified}명` : ''}` : '';
 }
 
-export function settlementPanel(value, counts, carry = null, guests = []) {
+export function settlementPanel(value, counts, carry = null, guests = [], roster = []) {
   const s = value ?? {};
   const legacy = value && s.openingShuttles == null;
   const numberField = (label, key, amount) => field(label, key, amount,
@@ -1283,15 +1302,22 @@ export function settlementPanel(value, counts, carry = null, guests = []) {
   const stock = legacy ? '' : `<p class="form-note">${!value && carry ? `${dateLabel(carry.date)} ${esc(carry.time)} 확정 잔량을 불러왔어요. ` : ''}게스트 콕을 공용 재고에 넣었다면 추가 수량에 포함해 주세요.</p>
     <p class="stock-total" aria-live="polite">최종 잔량 <strong data-stock-total>${s.closingShuttles ?? opening}개</strong></p>`;
   const payment = guestPaymentSummary(guests);
+  // 일정 단계 화면 공통 뼈대 (사용자 결정 2026-12-09): the numbers at the top as 참석 투표 and 출석 체크 have them — the
+  // bold line, the grey details (게스트 비용 확인 joined at their end, no line of its own), the bar of who came of those
+  // expected.
+  const present = counts.members + counts.guests;
+  const expected = roster.filter(row => !row.waitingPosition && (row.slot === 'early' || row.slot === 'late')).length
+    + guests.filter(guest => guest.status !== 'cancelled').length;
   // 단순화 7: the numbers read as one line, as 참석 투표 does; the form follows on the page with no box around it.
   // 일정 섹션 정보 순서 (2026-11-30): in the order it is done — the count, what is missing, the numbers and the check.
   // 저장하고 글 복사 (사용자 결정 2026-12-09) is the one button: it saves, then copies the 마무리 글 (app.mjs settlement);
   // before, 마무리 글 복사 stayed locked under the form until 마무리 기록 저장 had saved a confirmed record.
   return `<section id="settlement" class="settle-box" aria-labelledby="settlement-title">
     <h2 id="settlement-title" class="sr-only">모임 마무리</h2>
-    <p class="vote-total">실제 참석 ${counts.members + counts.guests}명</p>
-    <p class="muted">회원 ${counts.members}명 · 게스트 ${counts.guests}명${s.confirmed ? ' · 마무리 확정' : ''}</p>
-    ${payment ? note(payment) : ''}${counts.unmarked ? note(`출석을 확인하지 않은 회원 ${counts.unmarked}명은 마무리 집계에서 빠져요.`) : ''}
+    <div class="vote-box"><p class="vote-total">실제 참석 ${present}명</p>
+    <p class="muted">${esc([`회원 ${counts.members}명`, `게스트 ${counts.guests}명`, s.confirmed ? '마무리 확정' : '', payment].filter(Boolean).join(' · '))}</p>
+    ${stageMeter(present, expected, `실제 참석 ${present}/${expected}명`)}</div>
+    ${counts.unmarked ? note(`출석을 확인하지 않은 회원 ${counts.unmarked}명은 마무리 집계에서 빠져요.`) : ''}
     ${form('settlement', `<div class="form-grid">${numbers}${numberField('코트 찬조금 (원)', 'courtDonation', s.courtDonation ?? 0)}</div>`
       + stock + check('마무리 집계를 확인했어요', 'confirmed', s.confirmed), '저장하고 글 복사', '', 'settlement-form')}
   </section>`;

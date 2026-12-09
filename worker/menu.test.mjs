@@ -22,3 +22,17 @@ test('menu rows carry no icon', async () => {
   assert(demoMenus.length > 0, 'the demo menus are there');
   assert.doesNotMatch(demoMenus, /symbol:|icon\(/, 'the demo menus have no icon');
 });
+
+// 일정 단계 화면 공통 뼈대 (사용자 결정 2026-12-09): the vote link copy sits at the top of the event menu, not as a
+// big button in the 참석 투표 tab; the three tabs open on the same summary shape (DESIGN.md 일정 단계 화면 공통 뼈대).
+test('event stages share one frame', async () => {
+  const views = await readFile('worker/public/views.mjs', 'utf8');
+  const menu = body(views, 'export function eventMenu');
+  const firstButton = menu.indexOf("button('");
+  assert.equal(menu.indexOf("button('투표 링크 복사', 'copy-vote-link'"), firstButton, 'the menu starts with the vote link copy');
+  assert.doesNotMatch(body(views, 'export function voteShareAction'), /copy-vote-link/, 'the vote tab has no copy button');
+  assert.match(body(views, 'export function attendanceSummary'), /class="vote-total"/, 'attendance opens on the summary shape');
+  assert.match(body(views, 'export function settlementPanel'), /class="vote-box"/, 'the settlement opens on the summary shape');
+  const screens = await readFile('screens.js', 'utf8');
+  assert.match(screens, /id="att-summary"/, 'the demo attendance has the summary');
+});

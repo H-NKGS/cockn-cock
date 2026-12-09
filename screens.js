@@ -165,8 +165,9 @@
       const members = event.roster.map(id => state.members.find(member => member.id === id)).filter(Boolean);
       const slotLabel = vote => vote === 'early' ? `${event.earlyTime} 선발` : vote === 'late' ? `${event.lateTime} 후발` : voteLabels[vote] || '미응답';
 
-      // 참석 투표 (the live vote box and voteRoster): the numbers and the link to share, then one line that opens who has
-      // not answered, who waits and who has answered in a dialog (rosterLine, 2026-12-09).
+      // 참석 투표 (the live vote box and voteRoster): the numbers (투표 링크 복사 is the 일정 메뉴's first line since
+      // 2026-12-09; 마감 안내 복사 stays once closed), then one line that opens who has not answered, who waits and who
+      // has answered in a dialog (rosterLine, 2026-12-09).
       function poll() {
         const report = counts(event);
         const responded = report.yes + report.no + report.waiting;
@@ -175,7 +176,7 @@
             ${event.capacity ? `<p class="muted">정원 ${event.capacity}명 · 확정 ${report.yes}명${report.waiting ? ` · 대기 ${report.waiting}명` : ''}</p>` : ''}
             <p class="muted">선발 ${report.early} · 후발 ${report.late} · 불참 ${report.no} · 점심 ${report.lunch}</p>
             <svg class="now-meter" viewBox="0 0 ${Math.max(report.total, 1)} 1" preserveAspectRatio="none" role="img" aria-label="응답 ${responded}/${report.total}명"><rect width="${responded}" height="1"/></svg></div>
-            <div class="now-actions">${action(closed ? '마감 안내 복사' : '투표 링크 복사', closed ? 'copy-vote-closed' : 'copy-link', event.id, {tone: pollAvailable || closed ? 'primary' : 'secondary', extra: 'data-kind="vote"'})}</div>
+            ${closed ? `<div class="now-actions">${action('마감 안내 복사', 'copy-vote-closed', event.id, {tone: 'primary', extra: 'data-kind="vote"'})}</div>` : ''}
 </section>
           ${rosterLine(event, state)}`;
       }
@@ -207,12 +208,20 @@
           : actionAllowed
             ? (report.pending ? action('미확인 모두 결석', 'mark-pending-absent', event.id) : '') + action('출석·게스트 확정', 'finalize', event.id, {tone: 'primary', extra: report.pending ? 'disabled' : ''})
             : '';
+        // 일정 단계 화면 공통 뼈대 (the live attendanceSummary): who is here of those expected at the top, as 참석 투표.
+        const expected = going.length + event.guests.length;
+        const arrived = event.guests.filter(guest => guest.arrived).length;
+        const here = report.present + arrived;
+        const summary = `<section class="vote-box" id="att-summary" aria-label="출석 현황"><p class="vote-total">출석 ${here} / ${expected}명</p>
+            <p class="muted">미확인 ${report.pending} · 게스트 도착 ${arrived} / ${event.guests.length}</p>
+            <svg class="now-meter" viewBox="0 0 ${Math.max(expected, here, 1)} 1" preserveAspectRatio="none" role="img" aria-label="출석 ${here}/${expected}명"><rect width="${here}" height="1"/></svg></section>`;
         return `<section id="attendance" class="att" aria-label="출석 체크"${helpers.onlyUnmarked() ? ' data-only="unmarked"' : ''}>
+            ${summary}
             ${note ? `<p class="form-note">${note}</p>` : ''}
             ${members.length ? '' : '<p class="muted home-empty">이 일정에 등록된 멤버가 없어요.</p>'}
             ${going.length ? list(going) : members.length ? '<p class="muted home-empty">참석한다고 응답한 회원이 아직 없어요.</p>' : ''}
             ${guests()}
-            ${others.length ? `<details class="event-past att-others"${going.length ? '' : ' open'}><summary>참석 예정이 아닌 회원 ${others.length}명${icon('chevron-right', 16)}</summary>${list(others)}</details>` : ''}
+            ${others.length ? `<details class="event-past att-others"${going.length ? '' : ' open'}><summary><span class="stage-title">참석 예정이 아닌 회원 ${others.length}명</span>${icon('chevron-right', 16)}</summary>${list(others)}</details>` : ''}
             <div class="att-foot"><strong id="att-count" role="status">출석 ${report.present}명 · 미확인 ${report.pending}명</strong>
               <button class="btn btn-text btn-small" type="button" data-action="att-filter" aria-pressed="${helpers.onlyUnmarked()}">미확인만 보기</button></div>
             ${actions ? `<div class="form-actions att-actions">${actions}</div>` : ''}
@@ -226,7 +235,7 @@
         const rows = event.guests.map(guest => `<li><button class="event-link" type="button" data-action="open-guest" data-id="${e(event.id)}" data-kind="${e(guest.id)}" aria-label="${e(guest.name)} 게스트 수정"${event.finalized ? ' disabled' : ''}>
           <span><strong>${e(guest.name)}</strong><small>${e(facts(guest))}</small></span>${event.finalized ? '' : icon('chevron-right', 18)}</button></li>`);
         const arrived = event.guests.filter(guest => guest.arrived).length;
-        return `<section id="guests" class="home-list guest-list" aria-labelledby="guests-title"><header class="list-tools"><h2 id="guests-title">게스트 ${event.guests.length}명${event.guests.length ? ` · 도착 ${arrived}명` : ''}</h2>
+        return `<section id="guests" class="home-list guest-list" aria-labelledby="guests-title"><header class="list-tools"><h2 id="guests-title" class="stage-title">게스트 ${event.guests.length}명${event.guests.length ? `<span class="stage-title-meta"> · 도착 ${arrived}명</span>` : ''}</h2>
             <button class="btn btn-secondary btn-small" type="button" data-action="open-guest" data-id="${e(event.id)}"${event.finalized ? ' disabled' : ''}>${icon('plus', 16)} 게스트 추가</button></header>
           ${rows.length ? `<ul class="event-list">${rows.join('')}</ul>` : ''}</section>`;
       }
@@ -255,6 +264,8 @@
             </form>`
           : '';
         const ready = event.finalized && report.recorded;
+        // The bar: who came of those expected (members who said they come, the guests), as 출석 체크's.
+        const expected = members.filter(member => ['early', 'late', 'yes'].includes(event.votes[member.id]) && !window.clubModel.waitingPosition(event, member.id)).length + event.guests.length;
         const paid = report.guestPaid ? `게스트 비용 확인 ${report.guestPaid}명${report.transferWon ? ` · 이체 ${report.transferWon.toLocaleString('ko-KR')}원` : ''}${report.receivedShuttles ? ` · 콕 ${report.receivedShuttles}개` : ''}` : '';
         const note = event.finalized ? (report.recorded ? '' : '출석을 다시 열어 콕과 찬조금 기록을 입력할 수 있어요.')
           : enabled ? '' : '출석 체크가 시작되면 마무리 기록을 입력할 수 있어요.';
@@ -263,9 +274,9 @@
         // 2026-12-09) is the form's one button: it saves, then copies. A finalized event has no form, so its 마무리 글 복사
         // stands alone.
         return `<section id="settlement" class="settle-box" aria-labelledby="settlement-title"><h2 id="settlement-title" class="sr-only">모임 마무리</h2>
-          <p class="vote-total">실제 참여 ${report.total}명</p>
-          <p class="muted">회원 ${report.members}명 · 게스트 ${report.arrivals}명${report.recorded ? ` · 콕 이월 ${report.closingShuttles}개 · 코트 찬조금 ${report.courtDonation.toLocaleString('ko-KR')}원` : ''}${event.finalized ? ' · 마무리 확정' : ''}</p>
-          ${paid ? `<p class="form-note">${paid}</p>` : ''}
+          <div class="vote-box"><p class="vote-total">실제 참여 ${report.total}명</p>
+          <p class="muted">회원 ${report.members}명 · 게스트 ${report.arrivals}명${report.recorded ? ` · 콕 이월 ${report.closingShuttles}개 · 코트 찬조금 ${report.courtDonation.toLocaleString('ko-KR')}원` : ''}${event.finalized ? ' · 마무리 확정' : ''}${paid ? ` · ${paid}` : ''}</p>
+          <svg class="now-meter" viewBox="0 0 ${Math.max(expected, report.total, 1)} 1" preserveAspectRatio="none" role="img" aria-label="실제 참여 ${report.total}/${expected}명"><rect width="${report.total}" height="1"/></svg></div>
           ${note ? `<p class="form-note">${note}</p>` : ''}
           ${form}
           ${ready ? `<div class="now-actions settle-copy">${action('마무리 글 복사', 'copy-settlement', event.id, {tone: 'primary', symbol: 'clipboard'})}</div>` : ''}</section>`;
@@ -642,7 +653,9 @@
         const event = state.events.find(item => item.id === dialog.id);
         if (!event) return '';
         const open = !event.finalized && !event.cancelled;
-        // 상단 고정 and 일정 수정 first (the live eventMenu); 링크 복사 is on the 참석 응답 panel.
+        // 투표 링크 복사 first (the live eventMenu, 사용자 결정 2026-12-09: as 링크 복사 heads the 공지 메뉴), then 상단 고정
+        // and 일정 수정. The demo has no 공개 step, so it is always there.
+        buttons.push(action('투표 링크 복사', 'copy-link', event.id, {extra: 'data-kind="vote"'}));
         if (open) buttons.push(action(event.pinnedAt ? '상단 고정 풀기' : '상단 고정', 'toggle-pin', event.id, {extra: 'data-kind="event"'}));
         buttons.push(action('일정 수정', 'open-event', event.id), action('공지 초안 만들기', 'open-event-notice', event.id));
         if (open && !deadlinePassed(event)) buttons.push(action(event.pollOpen ? '투표 마감' : '투표 열기', 'toggle-poll', event.id));
