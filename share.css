@@ -700,7 +700,7 @@
 .vote-foot { display: flex; justify-content: flex-end; }
 /* 투표 현황: the 응답한 n명 dialog's groups and name tags (styles.css .roster-names), then 아직 안 함 n명 and the exact
    deadline in a pale grey box. */
-.vote-status-names .vote-status-silent { margin-top: var(--space-16); }
+.vote-status-names .vote-status-silent { margin-top: var(--space-24); }
 .vote-status-deadline { margin: var(--space-16) 0 0; padding: var(--space-12) var(--space-16); border-radius: var(--control-radius); background: var(--gray-100); color: var(--ink); font-size: var(--t3); }
 .vote-cancel { justify-self: center; min-height: var(--touch-target); padding: 0 var(--space-12); border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t3); text-decoration: underline; cursor: pointer; }
 /* An organiser who came by the 카톡 vote link (views.mjs memberVoteScreen staff): one quiet link under the card. */

@@ -216,10 +216,19 @@ p { line-height: 1.58; }
 .roster-open { display: inline-flex; align-items: center; gap: var(--space-4); min-height: var(--touch-target); padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t3); font-weight: 600; cursor: pointer; }
 .roster-empty { display: flex; align-items: center; min-height: var(--touch-target); margin: 0; font-size: var(--t3); }
 @media (hover: hover) { .roster-open:hover { color: var(--ink); } }
-/* In the dialog the names wrap on its white face: no sheet of their own (no card in a card). */
-.roster-names .name-chips { padding: 0; border-radius: 0; background: none; }
-.roster-names .name-group { margin: var(--space-8) 0 0; color: var(--muted); font-size: var(--t3); font-weight: 400; }
-.roster-names .name-group:first-child { margin-top: 0; }
+/* 명단 창 (응답 명단 미응답·대기·응답한, 회원의 투표 현황; 사용자 요청 2026-12-09): one name a line under each group's
+   title, never tags side by side. The name tag on the left, its notes (점심, 비활성, 대기 순번) grey on the right, about
+   44px a line, no lines between them; groups are told apart by space (24px). On the dialog's white face, no sheet of
+   their own (no card in a card). Where a name opens 응답 변경 the whole line is the button. The dialog's head stays and
+   only this body scrolls (.dialog[open] below). */
+.roster-names, .dialog-body.roster-names { gap: 0; }
+.roster-names .name-chips { display: grid; gap: 0; padding: 0; border-radius: 0; background: none; }
+.roster-names .name-chips > li { min-width: 0; }
+.roster-names .name-chip { display: flex; justify-content: space-between; gap: var(--space-12); width: 100%; min-height: var(--touch-target); }
+.roster-names .name-chip .member-label { min-width: 0; overflow-wrap: anywhere; }
+.roster-names .name-chip small { flex: none; text-align: right; }
+.roster-names .name-group { margin: var(--space-24) 0 var(--space-4); color: var(--muted); font-size: var(--t3); font-weight: 400; }
+.roster-names > .name-group:first-child, .roster-names > p:first-child { margin-top: 0; }
 /* 내 응답: one line that unfolds the members' own vote form (share.css .public-form). */
 .event-page .my-vote { margin-top: var(--space-12); }
 .my-vote summary { justify-content: space-between; color: var(--ink); }
