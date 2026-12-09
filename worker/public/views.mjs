@@ -152,7 +152,7 @@ function fieldName(label) {
 
 // pair: one of two that sit side by side even on a phone (시작·종료, 선발·후발; 입력칸 시안 v1, 기준 9).
 function field(label, name, value = '', { type = 'text', attrs = '', wide = false, pair = false, help = '' } = {}) {
-  return `<label class="form-field${wide ? ' form-field-full' : pair ? ' form-field-pair' : ''}"><span>${fieldName(label)}</span><input name="${name}" type="${type}" value="${esc(value)}" ${attrs}>${help ? `<small class="form-note">${help}</small>` : ''}</label>`;
+  return `<label class="form-field${wide ? ' form-field-full' : pair ? ' form-field-pair' : ''}"><span>${fieldName(label)}</span><input name="${name}" type="${type}" value="${esc(value)}" ${attrs}>${help ? `<small class="form-note aux-note">${help}</small>` : ''}</label>`;
 }
 
 function textarea(label, name, value, attrs = '') {
@@ -169,6 +169,12 @@ function select(label, name, choices, current, attrs = '') {
 
 function note(text) {
   return `<p class="form-note">${text}</p>`;
+}
+
+// 확인 창 (사용자 결정 2026-12-09, DESIGN.md 5 대화창): the 로그인 창 B안 shape. The dialog's own title is for readers;
+// the eye reads the question, its grey explanation (16px --muted), a 보조 글 note, and the one full-width button.
+export function confirmBody(question, text, note, action) {
+  return `<div class="confirm"><p class="dialog-hero-title">${question}</p>${text ? `<p class="confirm-text">${text}</p>` : ''}${note ? `<p class="aux-note">${note}</p>` : ''}${action}</div>`;
 }
 
 function form(kind, body, label, id = '', css = '', extra = '') {
@@ -704,8 +710,8 @@ export function sharePreview(link, preview) {
     : '<p class="form-note">미리보기를 불러오지 못했어요. 링크는 그대로 복사할 수 있어요.</p>';
   return `<div class="share-preview">${chat}
     <label class="share-link-field"><span>단체방에 붙여 넣을 링크</span><input type="text" value="${esc(link)}" readonly></label>
-    <div class="share-dialog-actions"><a class="share-button share-button--secondary" href="${esc(link)}" target="_blank" rel="noopener">링크 열기</a>
-      <button type="button" class="share-button share-button--primary" data-action="copy-share-link" data-id="${esc(link)}">링크 복사</button></div></div>`;
+    <div class="share-dialog-actions"><button type="button" class="share-button share-button--primary" data-action="copy-share-link" data-id="${esc(link)}">링크 복사</button>
+      <a class="share-button share-button--secondary" href="${esc(link)}" target="_blank" rel="noopener">링크 열기</a></div></div>`;
 }
 
 export function brand(club) {
@@ -1265,7 +1271,7 @@ export function attendanceForm(person, kinds) {
   const shown = Object.entries(recognitionLabel).filter(([kind]) => kinds.includes(kind) || kind === person.recognition);
   return form('attendance',
     `<div class="form-grid">${select('줄서기 인정', 'recognition', [['', '해당 없음'], ...shown], person.recognition)}</div>
-    <p class="form-note">직접·대타 인정은 출석도 함께 기록해요.</p>`, '기록 저장', person.id);
+    <p class="form-note aux-note">직접·대타 인정은 출석도 함께 기록해요.</p>`, '기록 저장', person.id);
 }
 
 export function overrideForm(event, person) {

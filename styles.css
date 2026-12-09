@@ -595,12 +595,26 @@ textarea { min-height: 100px; resize: vertical; }
 .dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
 .dialog > .dialog-head { flex: none; }
 .dialog > :not(.dialog-head) { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--neutral-muted) var(--surface); }
-.dialog-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-8); padding: var(--space-16) var(--space-16) var(--space-12); border-bottom: 1px solid var(--line); }
+.dialog-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-8); }
 .dialog-head h2 { font-size: var(--t2); }
-/* Paragraphs, notes and the one button of a confirm stack 14px apart (the live dialogs and the demo's confirm()). */
-.dialog-body { display: grid; gap: var(--space-16); padding: var(--space-16) var(--space-16); }
+/* 대화창 통일 (사용자 결정 2026-12-09, DESIGN.md 5 대화창): no line under the head or over the buttons; the head 20 12 4 24,
+   the body 12 24 24, the button row 0 24 24. The title stays left, 18px 600 (입력·메뉴·목록 창). */
+.dialog-head { padding: calc(var(--space-16) + var(--space-4)) var(--space-12) var(--space-4) var(--space-24); border-bottom: 0; }
+.dialog-body { display: grid; gap: var(--space-16); padding: var(--space-12) var(--space-24) var(--space-24); }
 .dialog-body > p { word-break: keep-all; }
-.dialog-footer { padding: var(--space-12) var(--space-16) var(--space-16); border-top: 1px solid var(--line); justify-content: flex-end; }
+.dialog-footer { padding: 0 var(--space-24) var(--space-24); border-top: 0; }
+/* The button row: one primary button the full width, 48px; no 취소 (×, Esc and the backdrop close). A window that truly
+   needs a second button stacks it under the primary one. */
+.dialog .form-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
+.dialog .form-actions > .btn { width: 100%; min-height: 48px; justify-content: center; }
+/* 확인 창 (사용자 결정 2026-12-09: the 로그인 창 B안 shape): × alone at the top right, the title for readers only; centred,
+   the big question (.dialog-hero-title), its grey 16px explanation, a 보조 글 note, then the one full-width button. The
+   login window has the same head. */
+.dialog:is(.club-login-dialog, :has(.confirm)) .dialog-head { justify-content: flex-end; }
+.dialog:is(.club-login-dialog, :has(.confirm)) .dialog-head h2 { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; position: absolute; white-space: nowrap; }
+.confirm { display: grid; gap: var(--space-8); text-align: center; }
+.confirm-text { color: var(--muted); font-size: var(--t3); word-break: keep-all; }
+.confirm > .btn { width: 100%; min-height: 48px; margin-top: var(--space-16); justify-content: center; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-12) var(--space-12); }
 .form-field { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; font-weight: 600; font-size: var(--t3); }
 .form-field input, .form-field select, .form-field textarea { width: 100%; font-weight: 400; }
@@ -1099,7 +1113,7 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 .form-grid { gap: var(--space-16) var(--space-12); }
 .form-field { gap: var(--space-8); }
 .form-field > span:first-child { color: var(--ink); font-weight: 600; }
-.field-aside { color: var(--muted); font-weight: 400; }
+.field-aside { color: var(--subtle); font-size: var(--t4); font-weight: 400; }
 .form-field > .form-note { font-weight: 400; }
 /* 게스트 수정's 초대한 회원 for a guest a member asked for (2026-12-09): read-only words where the box would be, same height. */
 .guest-inviter > p { display: flex; align-items: center; min-height: var(--touch-target); margin: 0; color: var(--ink); font-weight: 400; }

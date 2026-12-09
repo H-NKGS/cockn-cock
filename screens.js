@@ -455,7 +455,7 @@
       return `<header class="dialog-head"><h2 id="dialog-title">${title}</h2><button class="icon-btn" type="button" data-action="close-dialog" aria-label="닫기">${icon('x')}</button></header>
         <form data-form="${dialog.type}"${dialog.id ? ` data-id="${e(dialog.id)}"` : ''}>
           <div class="dialog-body form-grid">${content}</div>
-          <footer class="dialog-footer form-actions">${action('취소', 'close-dialog')}<button class="btn btn-primary" type="submit">${submit}</button></footer>
+          <footer class="dialog-footer form-actions"><button class="btn btn-primary" type="submit">${submit}</button></footer>
         </form>`;
     }
 
@@ -471,7 +471,7 @@
         group('기본 정보', field('일정 제목', input('title', event.title, 'required maxlength="80"'), true)
           + field('장소', input('place', event.place, 'required maxlength="100"'), true)
           + field('일정 종류', `<select name="kind">${Object.entries(kindLabels).map(([value, label]) => option(value, label, event.kind ?? 'regular')).join('')}</select>`)
-          + field('신청 정원 (선택)', input('capacity', event.capacity, 'type="number" min="1" max="10000" step="1" inputmode="numeric"') + '<small class="form-note">정원이 차면 대기로 등록돼요.</small>'))
+          + field('신청 정원 (선택)', input('capacity', event.capacity, 'type="number" min="1" max="10000" step="1" inputmode="numeric"') + '<small class="form-note aux-note">정원이 차면 대기로 등록돼요.</small>'))
         + group('날짜와 시간', field('날짜', input('date', event.date || today, 'type="date" required'), true)
           + field('시작 시간', input('time', event.time, 'type="time" required'), 'pair')
           + field('종료 시간', input('endTime', event.endTime, 'type="time" required'), 'pair')
@@ -535,7 +535,7 @@
     function deleteDialog(dialog, state) {
       const member = state.members.find(item => item.id === dialog.id);
       if (!member) return '';
-      return confirm('회원 삭제', `<p>${e(member.name)}님과 투표·출석·줄서기 인정 기록이 모두 지워지고 되돌릴 수 없어요. 기록을 남기려면 활동 중지로 두세요.</p>`,
+      return confirm('회원 삭제', `${e(member.name)}님을 삭제할까요?`, '투표·출석·줄서기 인정 기록이 모두 지워지고 되돌릴 수 없어요.', '기록을 남기려면 활동 중지로 두세요.',
         action('삭제', 'confirm-delete-member', member.id, { tone: 'primary' }));
     }
 
@@ -566,7 +566,7 @@
       if (!event) return '';
       const members = event.roster.map(id => state.members.find(member => member.id === id)).filter(Boolean);
       return form(dialog, '예시 응답 조정',
-        `<p class="form-note form-field-full">회원의 응답을 정정합니다. 저장하면 기존 응답 한 건이 갱신됩니다.</p>`
+        `<p class="form-note aux-note form-field-full">회원의 응답을 정정합니다. 저장하면 기존 응답 한 건이 갱신됩니다.</p>`
         + field('멤버', `<select name="member" required><option value="">선택하세요</option>${members.map(member => option(member.id, member.name, dialog.kind ?? '')).join('')}</select>`, true)
         + field('응답', `<select name="vote" required><option value="">선택하세요</option>${option('early', `${event.earlyTime} 선발`, '')}${option('late', `${event.lateTime} 후발`, '')}${option('no', '불참', '')}</select>`, true)
         + (event.mealVote ? check('lunch', '식사 함께해요', false) : ''),
@@ -605,13 +605,20 @@
       return form(dialog, `${e(member.name)} 출석 상세`,
         `<input type="hidden" name="member" value="${e(member.id)}">`
         + field('줄서기 인정', `<select name="recognition">${option('', '해당 없음', recognition)}${Object.entries(recognitionLabels).map(([value, label]) => option(value, label, recognition)).join('')}</select>`)
-        + '<p class="form-note form-field-full">직접·대타 인정은 출석도 함께 기록해요.</p>', '기록 저장');
+        + '<p class="form-note aux-note form-field-full">직접·대타 인정은 출석도 함께 기록해요.</p>', '기록 저장');
     }
 
-    // Confirmations (the live dialogs): a question and the one button that does it; ×, the backdrop and Esc close them.
-    function confirm(title, body, button) {
+    // 메뉴 창 (일정·공지·회원 메뉴, 회원 필터): the title at the left and the rows; ×, the backdrop and Esc close them.
+    function menuDialog(title, body) {
       return `<header class="dialog-head"><h2 id="dialog-title">${title}</h2><button class="icon-btn" type="button" data-action="close-dialog" aria-label="닫기">${icon('x')}</button></header>
-        <div class="dialog-body">${body}${button}</div>`;
+        <div class="dialog-body">${body}</div>`;
+    }
+
+    // 확인 창 (the live confirmBody, 사용자 결정 2026-12-09): the title for readers only, × alone; the big question, its grey
+    // explanation, a 보조 글 note and the one full-width button. ×, the backdrop and Esc close it.
+    function confirm(title, question, text, note, button) {
+      return `<header class="dialog-head"><h2 id="dialog-title">${title}</h2><button class="icon-btn" type="button" data-action="close-dialog" aria-label="닫기">${icon('x')}</button></header>
+        <div class="dialog-body"><div class="confirm"><p class="dialog-hero-title">${question}</p>${text ? `<p class="confirm-text">${text}</p>` : ''}${note ? `<p class="aux-note">${note}</p>` : ''}${button}</div></div>`;
     }
 
     function pinDialog(dialog, state) {
@@ -619,7 +626,7 @@
       const list = notice ? state.notices : state.events;
       const oldest = list.filter(item => item.pinnedAt && !item.finalized && !item.cancelled).sort((a, b) => a.pinnedAt - b.pinnedAt)[0];
       if (!oldest) return '';
-      return confirm('상단 고정', `<p>상단 고정은 ${notice ? '공지' : '일정'} 3개까지예요. 가장 오래 고정한 "${e(oldest.title)}"의 고정을 풀고 이 ${notice ? '공지를' : '일정을'} 고정할까요?</p>`,
+      return confirm('상단 고정', '바꿔서 고정할까요?', `상단 고정은 ${notice ? '공지' : '일정'} 3개까지예요. 가장 오래 고정한 "${e(oldest.title)}"의 고정을 풀고 이 ${notice ? '공지를' : '일정을'} 고정해요.`, '',
         action('바꿔서 고정하기', 'confirm-pin', dialog.id, { tone: 'primary', extra: `data-kind="${notice ? 'notice' : 'event'}"` }));
     }
 
@@ -627,15 +634,15 @@
     function resetDialog(dialog, state) {
       const member = state.members.find(item => item.id === dialog.id);
       if (!member || member.status !== 'active') return '';
-      return confirm('비밀번호 초기화', `<p>${e(member.name)}님의 비밀번호를 생년월일 6자리로 초기화해요.</p>`,
+      return confirm('비밀번호 초기화', `${e(member.name)}님의 비밀번호를 초기화할까요?`, '비밀번호가 생년월일 6자리로 돌아가요.', '',
         action('초기화', 'confirm-reset-member', member.id, { tone: 'primary' }));
     }
 
     function cancelDialog(dialog, state) {
       const event = state.events.find(item => item.id === dialog.id);
       if (!event) return '';
-      return confirm('일정 취소', `<p>"${e(event.title)}" 일정을 취소할까요? 투표가 닫혀요. 회원은 기존 링크에서 취소 상태를 확인할 수 있어요. 받은 응답은 지우지 않고, 취소 풀기로 되돌릴 수 있어요.</p>
-        <p>취소 사유는 일정 수정의 공개 안내에 적으면 회원에게 보여요.</p>`, action('일정 취소하기', 'confirm-cancel-event', event.id, { tone: 'primary' }));
+      return confirm('일정 취소', `"${e(event.title)}" 일정을 취소할까요?`, '투표가 닫혀요. 회원은 기존 링크에서 취소 상태를 볼 수 있어요. 받은 응답은 지우지 않고, 취소 풀기로 되돌릴 수 있어요.',
+        '취소 사유는 일정 수정의 공개 안내에 적으면 회원에게 보여요.', action('일정 취소하기', 'confirm-cancel-event', event.id, { tone: 'primary' }));
     }
 
     // 회차 메뉴 / 공지 메뉴 (더보기, the live eventMenu / noticeMenu): the rarely used buttons of one event or notice, with
@@ -645,7 +652,7 @@
       if (dialog.kind === 'member-filter') {
         const current = dialog.ui?.memberFilter?.[dialog.id] ?? '';
         const choices = [['', '전체'], ...memberFilterChoices(state, dialog.id)];
-        return confirm(filterKinds[dialog.id], `<div class="menu-actions action-menu">${choices.map(([value, label]) =>
+        return menuDialog(filterKinds[dialog.id], `<div class="menu-actions action-menu">${choices.map(([value, label]) =>
           `<button type="button" class="btn btn-secondary" data-action="set-member-filter" data-id="${dialog.id}:${e(value)}" aria-pressed="${value === current}">${e(label)}</button>`).join('')}</div>`, '');
       }
       if (dialog.kind === 'member') {
@@ -656,7 +663,7 @@
           action(member.role === '운영진' ? '운영 권한 끄기' : '운영 권한 켜기', 'toggle-member-role', member.id));
         if (active) buttons.push(action('비밀번호 초기화', 'reset-member', member.id));
         buttons.push(action(active ? '활동 중지' : '활동으로 되돌리기', 'toggle-member-active', member.id, {tone: 'text'}));
-        return confirm(e(member.name), `<div class="menu-actions action-menu">${buttons.join('')}</div>`, '');
+        return menuDialog(e(member.name), `<div class="menu-actions action-menu">${buttons.join('')}</div>`, '');
       }
       if (dialog.kind === 'notice') {
         const notice = state.notices.find(item => item.id === dialog.id);
@@ -685,7 +692,7 @@
         if (!event.cancelled) buttons.push(action('변경 안내 복사', 'copy-event-update', event.id));
         if (open) buttons.push(action('일정 취소', 'cancel-event', event.id, {tone: 'text'}));
       }
-      return confirm(dialog.kind === 'notice' ? '공지 메뉴' : '일정 메뉴', `<div class="menu-actions action-menu">${buttons.join('')}</div>`, '');
+      return menuDialog(dialog.kind === 'notice' ? '공지 메뉴' : '일정 메뉴', `<div class="menu-actions action-menu">${buttons.join('')}</div>`, '');
     }
 
     return {eventList, calendarBody, eventDetail, notices, members, memberDetail, memberPage, deleteDialog, statistics, repeat, eventDialog, noticeDialog, repeatDialog, voteDialog, attendanceDialog, guestDialog, pinDialog, cancelDialog,
