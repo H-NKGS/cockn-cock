@@ -120,7 +120,7 @@
       if (!event) return '';
       const lists = rosterLists(event, state);
       const chip = (member, note = '') => {
-        const body = `${memberNameTag(member, e)}${note ? `<small>${e(note)}</small>` : ''}`;
+        const body = `${memberNameTag(member, e)}${window.clubMemberLabel.nameNotes(note.split(' · '), e)}`;
         return `<li>${event.finalized ? `<span class="name-chip">${body}</span>`
           : `<button class="name-chip" type="button" data-action="open-vote" data-id="${e(event.id)}" data-kind="${e(member.id)}" aria-label="${e(member.name)}${note ? ` ${e(note)}` : ''} 응답 변경">${body}</button>`}</li>`;
       };
@@ -129,7 +129,7 @@
         ? [['early', '선발'], ['late', '후발'], ['yes', '참석'], ['no', '불참']]
           .map(([slot, label]) => [label, lists.answered.filter(member => event.votes[member.id] === slot)]).filter(([, people]) => people.length)
           .map(([label, people]) => `<h3 class="name-group">${label} ${people.length}명</h3>${chips(people.map(member => chip(member, event.lunch[member.id] ? '점심' : '')))}`).join('')
-        : kind === 'waiting' ? chips(lists.waiting.map(member => chip(member, `${lists.position(member)}번`)))
+        : kind === 'waiting' ? chips(lists.waiting.map(member => chip(member, `대기 ${lists.position(member)}번`)))
           : chips(lists.silent.map(member => chip(member)));
       return `<header class="dialog-head"><h2 id="dialog-title">${rosterLabels[kind]} ${lists[kind].length}명</h2><button class="icon-btn" type="button" data-action="close-dialog" aria-label="닫기">${icon('x')}</button></header>
         <div class="dialog-body roster-names">${body || '<p class="muted">해당하는 회원이 없어요.</p>'}</div>`;
@@ -353,7 +353,7 @@
         const marks = [...memberFacts(member, year).map(e), member.status === 'active' ? '' : '활동 중지', people ? `이번 반기 출석 ${people.attended(member)}회` : ''].filter(Boolean).join(' · ');
         const open = people ? `class="event-link" type="button" data-route="member-people/${e(member.id)}" aria-label="${e(member.name)} 출석 현황"`
           : `class="event-link member-row" type="button" data-action="open-member" data-id="${e(member.id)}" aria-label="${e(member.name)} 회원 정보"`;
-        return `<li><button ${open}><span><span class="name-row">${people && member.id === people.me ? '<span class="me-dot"><span class="sr-only">나, </span></span>' : ''}${memberNameTag(member, e)}${staff(member) ? '<span class="role-pill" lang="en">Staff</span>' : ''}</span>${marks ? `<small>${marks}</small>` : ''}</span>${icon('chevron-right', 18)}</button></li>`;
+        return `<li><button ${open}><span><span class="name-row">${memberNameTag(member, e)}${people && member.id === people.me ? '<span class="me-pill">나</span>' : ''}${staff(member) ? '<span class="role-pill" lang="en">Staff</span>' : ''}</span>${marks ? `<small>${marks}</small>` : ''}</span>${icon('chevron-right', 18)}</button></li>`;
       });
       return `<h1 class="sr-only"${people ? ' tabindex="-1"' : ''}>${people ? '회원' : '회원 관리'}</h1><div class="list-search">${controls}</div>`
         + `<div class="member-rows">${rows.length ? `<ul class="event-list">${rows.join('')}</ul>` : '<p class="muted home-empty">조건에 맞는 회원이 없어요.</p>'}</div>`;

@@ -49,6 +49,6 @@ test('투표 현황 shows names only when the server sent them, and the exact de
   assert.match(counts, /아직 안 함 4명/);
   assert.match(counts, /<p class="vote-status-deadline">마감 11월 28일 \(토\) 15:30<\/p>/);
   const named = voteStatusBody({ groups: [{ slot: 'early', count: 1, people: [{ name: '가상 회원', gender: 'male', lunch: true }] }], silent: 0, deadline: '2026-11-28T15:30' }, escape);
-  assert.match(named, /<span class="name-chip"><strong class="member-label" data-gender="male">가상 회원<span class="sr-only">, 남성<\/span><\/strong><small>점심<\/small><\/span>/);
+  assert.match(named, /<span class="name-chip"><strong class="member-label" data-gender="male">가상 회원<span class="sr-only">, 남성<\/span><\/strong><span class="name-notes"><small class="name-note">점심<\/small><\/span><\/span>/);
   assert.doesNotMatch(named, /<button/);
 });

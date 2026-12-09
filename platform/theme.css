@@ -67,9 +67,10 @@
   --muted-soft: #666666;
   --neutral-soft: var(--gray-200);
   --calendar-selected: var(--lime);
-  /* 성별 표시 (사용자 결정 2026-12-09): one small grey sign after the name (♂ ♀), no face or edge; 미기재·기타 nothing.
-     Still no lime (2026-11-28): lime keeps meaning "now / chosen" only, so a name never looks picked in 출석 체크. */
-  --member-mark: var(--gray-600);
+  /* 성별 표시 (사용자 결정 2026-12-09, 같은 날의 회색 ♂♀를 바꿈): a small dot before the name, 남성 blue and 여성 pink,
+     quiet but 3:1 or more on white (3.87 and 3.50); 미기재·기타 none. Never lime (2026-11-28): lime means "me / chosen". */
+  --gender-male: #4c7fe0;
+  --gender-female: #db5f88;
   --edge: var(--gray-300);
   --field-line: var(--gray-500);
   /* 입력칸 A안 (사용자 결정 2026-12-09, DESIGN.md 4): every field is the same box, a white face with a pale 1px edge and no

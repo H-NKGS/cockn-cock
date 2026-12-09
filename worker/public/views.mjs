@@ -2,7 +2,7 @@ import { shuttlecockMark } from './shuttlecock.mjs';
 import { loadingCenter, shellSkeleton } from './skeleton.mjs';
 import { awaitingVote, eventStage, finished, flowOrder, koreanNow, memberOrder } from './flow.mjs';
 import { calendarBlock, calendarButton, calendarDayPanel } from './calendar.mjs';
-import { eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine } from './member-label.mjs';
+import { eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine, nameNotes } from './member-label.mjs';
 
 // Markup follows the demo (app.js, screens.js, share.js) so both share styles.css and share.css. See DESIGN.md.
 const escapeChars = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -1119,7 +1119,7 @@ export function rosterTitle(roster, kind) {
 }
 export function rosterList(event, roster, kind, locked = false) {
   const chip = (person, note = '') => {
-    const body = `${memberNameTag(person, esc)}${note ? `<small>${esc(note)}</small>` : ''}`;
+    const body = `${memberNameTag(person, esc)}${nameNotes(note.split(' · '), esc)}`;
     return `<li>${locked ? `<span class="name-chip">${body}</span>`
       : `<button type="button" class="name-chip" data-action="vote-override" data-id="${esc(person.id)}" aria-label="${esc(`${person.name}${note ? ` ${note}` : ''} 응답 변경`)}">${body}</button>`}</li>`;
   };
@@ -1128,7 +1128,7 @@ export function rosterList(event, roster, kind, locked = false) {
   const note = person => [person.lunch ? '점심' : '', person.active ? '' : '비활성'].filter(Boolean).join(' · ');
   const body = kind === 'answered'
     ? lists.groups.map(([label, people]) => `<h3 class="name-group">${label} ${people.length}명</h3>${chips(people.map(person => chip(person, note(person))))}`).join('')
-    : kind === 'waiting' ? chips(lists.waiting.map(person => chip(person, `${person.waitingPosition}번 · ${voteLabel(person.slot, event)}`)))
+    : kind === 'waiting' ? chips(lists.waiting.map(person => chip(person, `대기 ${person.waitingPosition}번 · ${voteLabel(person.slot, event)}`)))
       : chips(lists.silent.map(person => chip(person)));
   return `<div class="roster-names">${body || '<p class="muted">해당하는 회원이 없어요.</p>'}</div>`;
 }
@@ -1360,14 +1360,14 @@ export function membersScreen(members, organizers = [], me = null, filter = empt
   const matches = (member, staff) => (!filter.staff || staff) && (people || !filter.inactive || !member.active)
     && (!filter.gender || member.gender === filter.gender) && (!filter.grade || member.grade === filter.grade)
     && (!filter.age || ageBand(member, year) === filter.age) && (!filter.affiliation || member.affiliation === filter.affiliation);
-  // On the name's line: a lime dot before my own name, a grey Staff pill after an organiser's; under it 급수 · 나이 and
+  // On the name's line: a lime "나" pill after my own name (2026-12-09), a grey Staff pill after an organiser's; under it 급수 · 나이 and
   // 활동 중지 when so.
   const rows = ordered.map(({ member }) => {
     const staff = organizerIds.has(member.id);
     const facts = [...memberFacts(member, year), member.active ? '' : '활동 중지', people ? `이번 반기 출석 ${member.attended ?? 0}회` : ''].filter(Boolean);
     const open = people ? `class="event-link" data-action="open-person" data-id="${esc(member.id)}" aria-label="${esc(member.name)} 출석 현황"`
       : `class="event-link member-row" data-action="edit-member" data-id="${esc(member.id)}" aria-label="${esc(member.name)} 회원 정보"`;
-    return `<li data-search="${esc(member.name)}" data-staff="${staff}" data-active="${member.active}" data-gender="${esc(member.gender ?? '')}" data-grade="${esc(member.grade ?? '')}" data-age="${ageBand(member, year)}" data-affiliation="${esc(member.affiliation ?? '')}"${matches(member, staff) ? '' : ' hidden'}><button type="button" ${open}><span><span class="name-row">${member.id === me ? '<span class="me-dot"><span class="sr-only">나, </span></span>' : ''}${memberNameTag(member, esc)}${staff ? '<span class="role-pill" lang="en">Staff</span>' : ''}</span>
+    return `<li data-search="${esc(member.name)}" data-staff="${staff}" data-active="${member.active}" data-gender="${esc(member.gender ?? '')}" data-grade="${esc(member.grade ?? '')}" data-age="${ageBand(member, year)}" data-affiliation="${esc(member.affiliation ?? '')}"${matches(member, staff) ? '' : ' hidden'}><button type="button" ${open}><span><span class="name-row">${memberNameTag(member, esc)}${member.id === me ? '<span class="me-pill">나</span>' : ''}${staff ? '<span class="role-pill" lang="en">Staff</span>' : ''}</span>
     ${facts.length ? `<small>${esc(facts.join(' · '))}</small>` : ''}</span>${icon('chevron-right', 18)}</button></li>`;
   });
   const inactive = members.some(member => !member.active);
