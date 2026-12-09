@@ -152,7 +152,7 @@ export function guestSection(eventId, guests, fee, escape, form = `vote-guest-fo
   const cost = fee?.won != null ? `<p><strong>게스트 비용 1인 ${Number(fee.won).toLocaleString('ko-KR')}원</strong></p>` : '';
   return `<section class="vote-guests" aria-labelledby="${title}"><header class="vote-guests-head"><h3 id="${title}" tabindex="-1">함께 올 게스트 <span class="vote-guests-count">${guests.length}명</span></h3>${add}</header>
     ${rows ? `<ul class="vote-guest-list">${rows}</ul>` : ''}${row}
-    <div class="vote-guest-fee">${cost}${fee?.how ? `<p>${escape(fee.how)}</p>` : ''}<p>${rule}</p></div></section>`;
+    <div class="vote-guest-fee">${cost}${fee?.how ? `<p>${escape(fee.how)}</p>` : ''}<p class="aux-note">${rule}</p></div></section>`;
 }
 
 // 게스트 비용 안내 (모임 규칙) as one grey line: "게스트 비용 1인 5,000원 · 당일 현장에서 운영진에게". Nothing while unset.

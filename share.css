@@ -766,6 +766,8 @@ html { scroll-padding-bottom: var(--bars-bottom); }
   color: var(--muted);
   font-size: var(--t3);
 }
+/* 보조 글 (DESIGN.md 2장): a footnote under a public screen, after .public-form-note in the cascade. */
+.public-form-note.aux-note { color: var(--subtle); font-size: var(--t4); font-weight: 400; }
 
 .share-button:focus-visible,
 .share-close:focus-visible,

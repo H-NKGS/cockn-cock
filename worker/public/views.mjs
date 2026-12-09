@@ -488,7 +488,7 @@ function recordCard(record, { detail = true, title = '내 기록', attended = nu
         // The 구간 alone names the row ("7~9월 인정" broke into "인 / 정" in the narrow name column).
         return `<div><dt>${months[index]}</dt><dd>줄서기 인정 ${marks.length}/${record.goal}회 · <strong>${remaining ? `${remaining}회 남음` : '목표 달성'}</strong></dd></div>`;
       }).join('')}${attended === null ? '' : `<div><dt>출석</dt><dd>이번 반기 ${attended}회</dd></div>`}</dl>
-    <p class="public-form-note">${record.year}년 ${record.half === 1 ? '상반기' : '하반기'} · 확정된 일정의 기록이에요.</p>
+    <p class="public-form-note aux-note">${record.year}년 ${record.half === 1 ? '상반기' : '하반기'} · 확정된 일정의 기록이에요.</p>
     ${detail ? `<details class="event-past"><summary>출석·인정 상세</summary>
     ${attendanceMonths(record.year, record.attendance)}
     ${record.periods.map((marks, index) => markSlots(periodName(record.periods.length, index), months[index], marks, record.goal)).join('')}
@@ -1341,7 +1341,7 @@ export function settlementPanel(value, counts, carry = null, guests = [], roster
     ['이전 이월 (개)', 'openingShuttles', opening], ['이번에 추가 (개)', 'addedShuttles', s.addedShuttles ?? 0],
     ['이번에 사용 (개)', 'usedShuttles', s.usedShuttles ?? 0],
   ]).map(([label, key, amount]) => numberField(label, key, amount)).join('');
-  const stock = legacy ? '' : `<p class="form-note">${!value && carry ? `${dateLabel(carry.date)} ${esc(carry.time)} 확정 잔량을 불러왔어요. ` : ''}게스트 콕을 공용 재고에 넣었다면 추가 수량에 포함해 주세요.</p>
+  const stock = legacy ? '' : `<p class="form-note aux-note">${!value && carry ? `${dateLabel(carry.date)} ${esc(carry.time)} 확정 잔량을 불러왔어요. ` : ''}게스트 콕을 공용 재고에 넣었다면 추가 수량에 포함해 주세요.</p>
     <p class="stock-total" aria-live="polite">최종 잔량 <strong data-stock-total>${s.closingShuttles ?? opening}개</strong></p>`;
   const payment = guestPaymentSummary(guests);
   // 일정 단계 화면 공통 뼈대 (사용자 결정 2026-12-09): the numbers at the top as 참석 투표 and 출석 체크 have them — the
