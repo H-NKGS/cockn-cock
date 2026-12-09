@@ -378,7 +378,7 @@ async function fetchPublic(db, club, kind, id, signedIn) {
 // club (readSession is scoped to it, organisers included), so the browser never holds what it may not show. Who has
 // not answered stays a number for everyone here: those names are the organisers' 미응답 창 (views.mjs voteRoster).
 // The people are the organisers' 응답 명단 exactly (eventDetails, views.mjs rosterGroups): the event's roster, an
-// inactive member's answer counted as it is there, 대기 apart, guests not on it, and 아직 안 함 the active without one.
+// inactive member's answer counted as it is there, 대기 apart, guests not on it, and 투표 미참여 the active without one.
 async function voteResponses(db, club, id, viewer) {
   const [event, roster] = await db.batch([
     sql(db, 'SELECT id, deadline FROM events WHERE id = ? AND club_id = ? AND published = 1', id, club),

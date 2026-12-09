@@ -1,11 +1,12 @@
 // 간격 단계 (DESIGN.md 간격): every margin, padding and gap of the shared stylesheets is a --space-N token from
-// platform/theme.css. Anything else fails here, so a stray 13px or clamp() never reaches a screen again.
+// platform/theme.css. Anything else fails here, so a stray 13px or clamp() never reaches a screen again. --content-top
+// and --stack-gap (a page's gap, which 뒤로 counts on) are checked where they are set, so they only ever hold a step.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const files = ['styles.css', 'share.css', 'worker/public/live.css', 'platform/platform.css'];
-const spacing = /(?<![-\w])((?:margin|padding|gap|row-gap|column-gap)(?:-(?:top|bottom|left|right|block|inline)(?:-(?:start|end))?)?|--content-top)\s*:\s*([^;}]+)/g;
+const spacing = /(?<![-\w])((?:margin|padding|gap|row-gap|column-gap)(?:-(?:top|bottom|left|right|block|inline)(?:-(?:start|end))?)?|--content-top|--stack-gap)\s*:\s*([^;}]+)/g;
 // What may stay a literal, each with its reason (DESIGN.md 간격 예외).
 const exceptions = [
   [/\.tab-bar/, /./, '하단 탭 바는 기존 스타일 그대로 (사용자 결정 2026-11-27)'],
@@ -17,7 +18,7 @@ const exceptions = [
   [/\.hero h1/, /^[\d.]+em$/, '큰 제목 글자의 위아래 맞춤, 글자 크기를 따름'],
 ];
 const allowed = [
-  /calc\(-1 \* var\(--space-\d+\)\)/g, /var\(--(?:space-\d+|content-top|page-gutter|safe-[a-z]+|sidebar-width)\)/g,
+  /calc\(-1 \* var\(--space-\d+\)\)/g, /var\(--(?:space-\d+|content-top|stack-gap|page-gutter|safe-[a-z]+|sidebar-width)\)/g,
   /env\([^()]*\)/g, /\b(?:auto|inherit|0)\b/g, /(?<![\d.])-?1px\b/g,
 ];
 

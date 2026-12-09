@@ -698,9 +698,9 @@
 @media (hover: hover) { .vote-status:hover { color: var(--ink); } }
 .vote-status:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--control-radius); }
 .vote-foot { display: flex; justify-content: flex-end; }
-/* 투표 현황: the groups in their boxes (styles.css .roster-names .name-box), 아직 안 함 n명 the last box, then the exact
-   deadline as a plain grey line outside the boxes. */
-.vote-status-deadline { margin: 0; padding: 0 var(--space-16); color: var(--muted); font-size: var(--t3); }
+/* 투표 현황: the groups in their boxes (styles.css .roster-names .name-box), 투표 미참여 n명 the last box, then the exact
+   deadline as a plain grey line outside the boxes, right-aligned "마감기한: …" (사용자 결정 2026-12-09). */
+.vote-status-deadline { margin: 0; padding: 0 var(--space-16); color: var(--muted); font-size: var(--t3); text-align: right; }
 .vote-cancel { justify-self: center; min-height: var(--touch-target); padding: 0 var(--space-12); border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t3); text-decoration: underline; cursor: pointer; }
 /* An organiser who came by the 카톡 vote link (views.mjs memberVoteScreen staff): one quiet link under the card. */
 .vote-staff { margin: var(--space-16) 0 0; text-align: center; }
@@ -745,7 +745,7 @@
 }
 
 /* Member club screens (DESIGN.md 5): the same markup in the demo and the live member home. */
-.member-page { display: grid; gap: var(--space-12); padding-top: var(--space-16); }
+.member-page { --stack-gap: var(--space-12); display: grid; gap: var(--stack-gap); padding-top: var(--space-16); }
 /* In the shell (ROLES.md 2·3단계) they keep their one centred column of cards (DESIGN.md 4 회원 화면) inside the content
    area's own padding. */
 .main-content .member-page { width: min(100%, 640px); margin: 0 auto; padding: 0; }
@@ -757,11 +757,27 @@
    A step lower again (사용자 지적 2026-11-29: size and depth of colour both one step down): the strokes in the lighter grey
    (--gray-500, 4.35:1 on --paper, enough for a mark), a shorter stroke and a smaller indent. The word stays 16px in
    --muted (7:1): 16px is the smallest letter and 7:1 the grey for the club's eyes (DESIGN.md 1·2). */
-.member-back { position: relative; display: inline-flex; align-items: flex-start; width: fit-content; min-height: var(--touch-target); padding: var(--space-12) 0 0 var(--space-16); border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t3); font-weight: 400; line-height: 1.5; text-decoration: none; cursor: pointer; }
+/* 뒤로 (사용자 결정 2026-12-09): at least 96px (fits the longest, "회원 관리") whatever the word, the word at the right end
+   of the line so a short "일정" still reads as an arrow; 16px kept on the left so a longer word never meets the slash
+   (then it grows with the word). The line spans the whole button, and so does the touch area. */
+.member-back { position: relative; display: inline-flex; align-items: flex-start; justify-content: flex-end; width: fit-content; min-width: 96px; min-height: var(--touch-target); padding: var(--space-12) 0 0 var(--space-16); border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t3); font-weight: 400; line-height: 1.5; text-decoration: none; cursor: pointer; }
 .member-back::before, .member-back::after { content: ''; position: absolute; top: 8px; left: 0; height: 1px; background: var(--gray-500); }
 .member-back::before { right: 0; }
 .member-back::after { width: 12px; transform-origin: 0 50%; rotate: 37deg; }
 @media (hover: hover) { .member-back:hover { color: var(--ink); } .member-back:hover::before, .member-back:hover::after { background: currentColor; } }
+/* 뒤로 자리 (사용자 결정 2026-12-09), one rule for every screen, the 운영진 일정 상세 its measure: 뒤로 sits right under the
+   header (on a wide screen at the page's top), and what follows starts 24px below it. 일정 has it in .topbar-sub over the
+   content's own 24px; elsewhere it opens the page (.plain-page, .member-page), so the content area drops its top room and
+   the back takes 24px less the page's gap (--stack-gap), the next block's own top margin gone. Screens without 뒤로 keep
+   their top room. */
+.main-content:has(> :is(.plain-page, .member-page) > .member-back:first-child) { padding-top: 0; }
+:is(.plain-page, .member-page) > .member-back:first-child { margin-bottom: calc(var(--space-24) - var(--stack-gap)); }
+:is(.plain-page, .member-page) > .member-back:first-child + * { margin-top: 0; }
+/* From 701px there is no header, only the side menu: 뒤로 keeps 32px above it on every screen, the side menu's own top
+   (its mark at 32~79px, 뒤로's word at about the same height), so it does not stick to the window's edge. */
+@media (min-width: 701px) {
+  .topbar-sub:has(> .member-back), .main-content:has(> :is(.plain-page, .member-page) > .member-back:first-child) { padding-top: var(--space-32); }
+}
 .public-receipt strong { margin-left: var(--space-4); }
 .member-confirmed { margin-left: var(--space-8); color: var(--court); font-weight: 600; }
 .public-status strong { display: block; }
@@ -843,7 +859,7 @@
 /* 단순화 2 (docs/simplify, DESIGN.md 4 회원 화면): inside the club shell a member card is one flat white surface — no
    green or sand head, no grey box around the facts — and the lists (응답할 투표, 이후 일정, 공지, the 일정 and 공지 screens)
    are rows on the page, not cards. The 카톡 share preview outside the shell keeps its brand head. */
-.main-content .member-page { gap: var(--space-8); }
+.main-content .member-page { --stack-gap: var(--space-8); }
 .main-content .public-share-card { border-radius: 15px; }
 .main-content .public-story-head, .main-content .public-story-head.share-art--notice { padding: var(--space-16) var(--space-16) 0; background: none; color: var(--ink); }
 .main-content .public-story-head .share-art-decoration { display: none; }

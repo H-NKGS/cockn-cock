@@ -817,7 +817,7 @@ test('members see vote counts without names and their own half-year record', asy
 });
 
 // 투표 현황 (사용자 결정 2026-12-09): the vote card's dialog. Names only for a signed-in member of the club, decided by the
-// server; 아직 안 함 a number for everyone; groups and 비활성 as the organisers' 응답 명단.
+// server; 투표 미참여 a number for everyone; groups and 비활성 as the organisers' 응답 명단.
 test('투표 현황: names go to signed-in members of the club only, and who has not answered stays a number', async t => {
   const {client} = setup(t);
   const admin = client();
@@ -845,11 +845,11 @@ test('투표 현황: names go to signed-in members of the club only, and who has
   const outsider = await client('203.0.113.40').request(path);
   assert.equal(outsider.names, false);
   assert.deepEqual(outsider.groups, [{slot:'early', count:1}, {slot:'late', count:1}, {slot:'no', count:1}]);
-  // 아직 안 함: the active on the roster without an answer (가상 회원 라 and the organiser).
+  // 투표 미참여: the active on the roster without an answer (가상 회원 라 and the organiser).
   assert.equal(outsider.silent, 2);
   assert.equal(outsider.deadline, event.deadline);
   assert.doesNotMatch(JSON.stringify(outsider), /가상 회원|fixture-organizer/);
-  // A member of the club sees the names, 점심 and 비활성 beside them; 아직 안 함 is still a number.
+  // A member of the club sees the names, 점심 and 비활성 beside them; 투표 미참여 is still a number.
   const member = await voters[0].request(path);
   assert.equal(member.names, true);
   assert.deepEqual(member.groups, [
@@ -859,7 +859,7 @@ test('투표 현황: names go to signed-in members of the club only, and who has
   ]);
   assert.equal(member.silent, 2);
   assert.doesNotMatch(JSON.stringify(member), /가상 회원 라|fixture-organizer|"id"/);
-  // Organisers are members (ROLES.md 1단계): the same dialog, the same number for 아직 안 함.
+  // Organisers are members (ROLES.md 1단계): the same dialog, the same number for 투표 미참여.
   const organizer = await admin.request(path);
   assert.deepEqual([organizer.names, organizer.silent], [true, 2]);
   // A forged or stale cookie counts as signed out; an unknown or unpublished event is not there.
