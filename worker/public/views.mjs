@@ -1314,7 +1314,7 @@ export function guestForm(guest = null) {
     ${inviter}
     ${select('상태', 'status', Object.entries(guestStatus), guest?.status ?? 'pending')}</div>`
     + check('게스트 비용 확인', 'paid', guest?.paid)
-    + `<details class="event-past"${guestPaymentText(guest ?? {}) ? ' open' : ''}><summary>이체·콕 기록 (선택)</summary>
+    + `<details class="event-past"${guestPaymentText(guest ?? {}) ? ' open' : ''}><summary>이체·콕 기록 <span class="field-aside">(선택)</span></summary>
     <div class="form-grid">
       ${field('이체액 (원)', 'transferWon', guest?.transferWon ?? '', { type: 'number', attrs: 'min="0" max="10000000" step="1" inputmode="numeric"' })}
       ${field('받은 콕 (개)', 'receivedShuttles', guest?.receivedShuttles ?? '', { type: 'number', attrs: 'min="0" max="10000000" step="1" inputmode="numeric"' })}

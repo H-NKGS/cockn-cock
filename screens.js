@@ -589,7 +589,7 @@
         + (guest.status === 'pending' ? check('confirm', '신청을 확정해요', false) : '')
         + (event.date <= today ? check('arrived', '도착을 확인했어요', guest.arrived) : '')
         + check('paid', '게스트 비용 확인', guest.paid)
-        + `<details class="event-past form-field-full"${payment ? ' open' : ''}><summary>이체·콕 기록 (선택)</summary><div class="form-grid">
+        + `<details class="event-past form-field-full"${payment ? ' open' : ''}><summary>이체·콕 기록 <span class="field-aside">(선택)</span></summary><div class="form-grid">
           ${field('이체액 (원)', input('transferWon', guest.transferWon ?? '', 'type="number" min="0" max="10000000" step="1" inputmode="numeric"'))}
           ${field('받은 콕 (개)', input('receivedShuttles', guest.receivedShuttles ?? '', 'type="number" min="0" max="10000000" step="1" inputmode="numeric"'))}
         </div></details>`, guest.id ? '게스트 저장' : '게스트 등록');
