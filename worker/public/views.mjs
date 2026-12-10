@@ -2,7 +2,7 @@ import { shuttlecockMark } from './shuttlecock.mjs';
 import { loadingCenter, shellSkeleton } from './skeleton.mjs';
 import { awaitingVote, eventBox, eventBoxes, finished, flowOrder, koreanNow, memberBox, memberOrder } from './flow.mjs';
 import { calendarBlock, calendarButton, calendarDayPanel } from './calendar.mjs';
-import { boxLine, deadlineRemain, homeTop, stageTag, wrapupStep, eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine, nameNotes, nameBox, guestSection, guestFeeLine, guestLevelChoices, guestInviter, newVoteOptions, voteOptions, voteSlots, optionLabel, optionName, attending, comingCount, optionKeys, voteOptionsEditor, voteOpenWords, firstTabLabel } from './member-label.mjs';
+import { boxLine, deadlineFact, homeTop, stageTag, wrapupStep, eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine, nameNotes, nameBox, guestSection, guestFeeLine, guestLevelChoices, guestInviter, newVoteOptions, voteOptions, voteSlots, optionLabel, optionName, attending, comingCount, optionKeys, voteOptionsEditor, voteOpenWords, firstTabLabel } from './member-label.mjs';
 
 // Markup follows the demo (app.js, screens.js, share.js) so both share styles.css and share.css. See DESIGN.md.
 const escapeChars = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -1086,10 +1086,8 @@ export function eventRow(event, now = koreanNow()) {
 // passed; none for 투표 없는 일정). A finished or cancelled event has no box tag, so its head says so in the quiet tag.
 function eventHead(event, box, tools, closed) {
   const tag = box ? stageTag(box) : `<span class="stage-tag">${event.cancelled ? '취소' : '마무리 완료'}</span>`;
-  const [day, time] = String(event.deadline ?? '').split('T');
-  const left = closed ? null : deadlineRemain(event.deadline);
   const facts = [['calendar', `${kindPrefix(event)}${dateLabel(event.date)} ${event.time}–${event.endTime}`], ['pin', event.place],
-    ...(event.voteEnabled === false ? [] : [['clock', left ? `마감 ${whenLabel(day, time)} · ${left}` : '투표 마감']])];
+    ...(event.voteEnabled === false ? [] : [['clock', deadlineFact({ ...event, voteClosed: closed }, event.deadline)]])];
   return `<header class="event-head stage-card"><div class="event-head-top">${tag}${tools}</div><h1 tabindex="-1">${pinMark(event)}${esc(event.title)}</h1>
     <ul class="event-facts">${facts.map(([glyph, text]) => `<li>${icon(glyph, 18)}<span>${esc(text)}</span></li>`).join('')}</ul></header>`;
 }

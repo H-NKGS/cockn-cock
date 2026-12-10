@@ -289,7 +289,7 @@
   function flowEvent(event) {
     return {id:event.id, date:event.date, time:event.time, published:true, open:event.pollOpen,
       deadline:`${event.deadline}T${event.deadlineTime || '23:59'}`, settled:event.finalized, cancelled:event.cancelled,
-      pinnedAt:event.pinnedAt, kind:event.kind, voteEnabled:event.voteEnabled, source:event};
+      pinnedAt:event.pinnedAt, kind:event.kind, voteEnabled:event.voteEnabled, voteClosed:event.voteClosed, source:event};
   }
   // 일정 탭 상태별 상자 (the live eventList, 환씨 결정 2026-12-10): [[box, events]] in the box order, nearest first.
   function eventBoxes() {

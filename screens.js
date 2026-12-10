@@ -330,9 +330,8 @@
       const box = boxOf(event);
       const tag = box ? window.clubMemberLabel.stageTag(box) : `<span class="stage-tag">${event.cancelled ? '취소' : '마무리 완료'}</span>`;
       const deadline = `${event.deadline}T${event.deadlineTime || '23:59'}`;
-      const left = deadlinePassed(event) || event.voteClosed ? null : window.clubMemberLabel.deadlineRemain(deadline, Date.parse(`${helpers.flowNow.minute}:00+09:00`));
       const facts = [['calendar', `${kindPrefix(event)}${dateLabel(event.date)} ${event.time}–${event.endTime}`], ['pin', event.place],
-        ...(event.voteEnabled === false ? [] : [['clock', left ? `마감 ${window.clubMemberLabel.whenLabel(event.deadline, event.deadlineTime || '23:59')} · ${left}` : '투표 마감']])];
+        ...(event.voteEnabled === false ? [] : [['clock', window.clubMemberLabel.deadlineFact({open: event.pollOpen, voteClosed: deadlinePassed(event) || event.voteClosed}, deadline, Date.parse(`${helpers.flowNow.minute}:00+09:00`))]])];
       return `<header class="event-head stage-card"><div class="event-head-top">${tag}${tools}</div><h1>${pinMark(event)}${e(event.title)}</h1>
           <ul class="event-facts">${facts.map(([glyph, text]) => `<li>${icon(glyph, 18)}<span>${e(text)}</span></li>`).join('')}</ul></header>${cancelled}`
         + nav

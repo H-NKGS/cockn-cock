@@ -78,10 +78,20 @@ export function stageTag(box) {
 // inner) gives the element: a button on the live club, a link in the 가상 체험). Then 새 일정 만들기 across the width.
 export function homeTop(day, todayTitles, counts, tile, newEvent, escape) {
   const date = `${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일 (${weekdays[new Date(`${day}T00:00:00Z`).getUTCDay()]})`;
-  const tiles = ['soon', 'voting', 'wrapup'].map(box => tile(box, `<span class="home-tile-name"><i class="tile-mark" data-box="${box}" aria-hidden="true"></i>${boxLabels[box]}</span><strong${counts[box] ? '' : ' class="tile-zero"'}>${counts[box] ?? 0}개</strong>`));
+  // A tile with nothing in it is not a link (it would only open the top of the 일정 tab): a plain cell, same look.
+  const tiles = ['soon', 'voting', 'wrapup'].map(box => (counts[box] ? tile : (_, inner) => `<div class="home-tile home-tile-empty">${inner}</div>`)(box, `<span class="home-tile-name"><i class="tile-mark" data-box="${box}" aria-hidden="true"></i>${boxLabels[box]}</span><strong${counts[box] ? '' : ' class="tile-zero"'}>${counts[box] ?? 0}개</strong>`));
   return `<section class="home-today" aria-label="오늘"><span class="today-label">TODAY</span><p class="home-today-date">${date}</p>
     <p class="home-today-sub">${todayTitles.length ? todayTitles.map(escape).join(' · ') : '오늘 일정 없음'}</p></section>
     <nav class="home-tiles" aria-label="일정 상태">${tiles.join('')}</nav>${newEvent}`;
+}
+
+// The event head's 시계 줄: "마감 12월 12일 (토) 10:00 · 2일 남음" while the vote is open, just the deadline while it has not
+// been opened yet (투표 대기), "투표 마감" once it has passed or the organisers closed it early (voteClosed).
+export function deadlineFact(event, deadline, now = Date.now()) {
+  const [day, time] = String(deadline ?? '').split('T');
+  const closed = event.voteClosed || !deadlineRemain(deadline, now);
+  if (closed) return '투표 마감';
+  return event.open ? `마감 ${whenLabel(day, time)} · ${deadlineRemain(deadline, now)}` : `마감 ${whenLabel(day, time)}`;
 }
 
 // How long a vote has left, for the event head's 시계 줄: "n일 남음" (whole days) from 24 hours on, "n시간 남음", "n분 남음";

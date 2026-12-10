@@ -55,6 +55,8 @@ export function eventBox(event, now) {
   if (stage === 'done' || stage === 'cancelled') return null;
   if (stage === 'today' || stage === 'wrapup' || stage === 'draft') return stage;
   if (event.voteEnabled === false) return 'planned';
+  // 운영진이 마감 전에 닫은 투표 (voteClosed) is 투표 마감 like a passed deadline; one never opened stays 예정.
+  if (stage === 'waiting' && event.voteClosed) return 'closed';
   if (stage === 'voting') return event.deadline <= soonLimit(now) ? 'soon' : 'voting';
   return stage === 'closed' ? 'closed' : 'planned';
 }
@@ -71,7 +73,7 @@ export function eventBoxes(events, now) {
 export function memberBox(event, now) {
   if (event.cancelled || event.voteEnabled === false || !event.deadline || event.date <= now.day) return null;
   if (event.canVote) return event.deadline <= soonLimit(now) ? 'soon' : 'voting';
-  return event.deadline <= now.minute ? 'closed' : null;
+  return event.deadline <= now.minute || event.voteClosed ? 'closed' : null;
 }
 
 // Finished events leave the 진행 중인 일정: a confirmed 마무리 or a cancel.

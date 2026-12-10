@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { awaitingVote, eventBox, eventBoxes, eventStage, flowOrder, koreanNow, memberBox, memberOrder } from './public/flow.mjs';
-import { boxLine, stageTag } from './public/member-label.mjs';
+import { boxLine, deadlineFact, homeTop, stageTag } from './public/member-label.mjs';
 
 // FLOW.md 7장의 상황들. 지금은 2026-11-26(목) 12:00, 한국 시각.
 const now = { day: '2026-11-26', minute: '2026-11-26T12:00' };
@@ -144,4 +144,31 @@ test('a box row says what that state needs', () => {
   assert.equal(boxLine('draft', {}, plain), '회원에게 아직 안 보여요');
   assert.match(stageTag('soon'), /<span class="stage-tag" data-box="soon">마감 임박<\/span>/);
   assert.match(stageTag('today'), /TODAY/);
+});
+
+// 적대적 검증 (2026-12-10): a vote never opened is 예정 with no time left shown; one the organisers closed before its
+// deadline (voteClosed) is 투표 마감 in its tag, its 일정 tab box and its head alike.
+test('a vote not opened yet stays 예정, one closed early is 투표 마감 in tag, box and head', () => {
+  const at = Date.parse(`${now.minute}:00+09:00`);
+  const waiting = event('waiting', '2026-12-13', { open: false, deadline: '2026-12-12T20:00' });
+  assert.equal(eventBox(waiting, now), 'planned');
+  assert.equal(boxLine('planned', { voteEnabled: true }, value => value), '투표 대기');
+  assert.equal(deadlineFact(waiting, waiting.deadline, at), '마감 12월 12일 (토) 20:00');
+  const open = event('open', '2026-12-13', { deadline: '2026-12-12T20:00' });
+  assert.match(deadlineFact(open, open.deadline, at), /^마감 12월 12일 \(토\) 20:00 · \d+일 남음$/);
+  const early = event('early', '2026-12-13', { open: false, voteClosed: true, deadline: '2026-12-12T20:00' });
+  assert.equal(eventBox(early, now), 'closed');
+  assert.match(stageTag(eventBox(early, now)), />투표 마감</);
+  assert.equal(deadlineFact(early, early.deadline, at), '투표 마감');
+  assert.deepEqual(eventBoxes([early, waiting], now).map(([box, list]) => [box, list.map(item => item.id)]), [['closed', ['early']], ['planned', ['waiting']]]);
+  assert.equal(memberBox({ id: 'early', date: '2026-12-13', deadline: '2026-12-12T20:00', canVote: false, voteClosed: true }, now), 'closed');
+  // A passed deadline reads 투표 마감 whether or not the vote is still marked open.
+  assert.equal(deadlineFact(open, '2026-11-20T10:00', at), '투표 마감');
+});
+
+test('an empty 운영 홈 tile is not a link', () => {
+  const html = homeTop('2026-11-26', [], { voting: 2 }, (box, inner) => `<button data-id="${box}">${inner}</button>`, '', value => value);
+  assert.match(html, /<button data-id="voting">/);
+  assert.doesNotMatch(html, /data-id="soon"|data-id="wrapup"/);
+  assert.equal((html.match(/<div class="home-tile home-tile-empty">/g) ?? []).length, 2);
 });

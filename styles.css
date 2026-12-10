@@ -1121,7 +1121,8 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 .home-tile-name { display: flex; align-items: center; gap: var(--space-4); font-size: var(--t3); font-weight: 600; white-space: nowrap; }
 .home-tile strong { font-size: var(--t1); font-weight: 600; line-height: 1.34; font-variant-numeric: tabular-nums; }
 .home-tile strong.tile-zero { color: var(--muted); }
-@media (hover: hover) { .home-tile:hover { background: var(--gray-200); } }
+.home-tile-empty { cursor: default; }
+@media (hover: hover) { .home-tile:not(.home-tile-empty):hover { background: var(--gray-200); } }
 .tile-mark { flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--gray-100); }
 .tile-mark[data-box="soon"] { background: var(--error); }
 .tile-mark[data-box="voting"] { background: var(--lime); }
