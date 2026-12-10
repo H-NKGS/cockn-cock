@@ -123,4 +123,14 @@ test('deadline presets read a saved deadline back, and the stepper turns off for
   const off = capacityStepper({ name: 'defaultCapacity', label: '기본 신청 정원', value: 20, none: true });
   assert.match(off, /name="defaultCapacity" value="20"[^>]*disabled/);
   assert.match(off, /name="defaultCapacityNone" data-stepper-none checked/);
+  // − is off at 1 and + at the limit (적대적 검증 2026-12-10), not just a press that changes nothing.
+  const low = capacityStepper({ value: 1 });
+  assert.match(low, /data-step="-1"[^>]*disabled/);
+  assert.doesNotMatch(low, /data-step="1"[^>]*disabled/);
+  const top = capacityStepper({ value: 10000 });
+  assert.match(top, /data-step="1"[^>]*disabled/);
+  assert.doesNotMatch(top, /data-step="-1"[^>]*disabled/);
+  // 일정 수정 with people waiting: 정원 없이 받기 says they are confirmed at once, a 14px form-note shown while it is on.
+  assert.match(capacityStepper({ value: 12, waiting: 3 }), /<small class="form-note" data-stepper-waiting role="status" hidden>대기 3명이 바로 확정돼요\.<\/small>/);
+  assert.doesNotMatch(capacityStepper({ value: 12 }), /data-stepper-waiting/);
 });

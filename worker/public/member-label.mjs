@@ -397,13 +397,17 @@ export function deadlinePicker(preset, stamp, fields) {
 // number typed straight in, and 정원 없이 받기, which turns the number off so no 정원 is sent. The 일정 창 and 모임 규칙's
 // 기본 신청 정원 use it; value is the number shown (the club's default where none is set), none whether 정원 없이 받기 is on.
 export const capacityLimit = 10000;
-export function capacityStepper({ name = 'capacity', label = '신청 정원', value = 20, none = false, help = '' }) {
+// waiting: 일정 수정's 대기 count; with any, 정원 없이 받기 says "대기 n명이 바로 확정돼요." while it is on.
+// − is off at 1 and + at the limit (platform/form-pickers.js keeps it so as the number moves).
+export function capacityStepper({ name = 'capacity', label = '신청 정원', value = 20, none = false, help = '', waiting = 0 }) {
   const id = `${name}-label`;
+  const number = Math.min(Math.max(Number(value) || 20, 1), capacityLimit);
   return `<div class="form-field form-field-full capacity-field" role="group" aria-labelledby="${id}" data-stepper>
     <span id="${id}">${label}</span>
-    <div class="stepper"><button type="button" class="stepper-button" data-step="-1" aria-label="${label} 1명 줄이기"${none ? ' disabled' : ''}>−</button>
-    <input name="${name}" value="${Number(value) || 20}" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" required aria-labelledby="${id}" data-stepper-input data-max="${capacityLimit}"${none ? ' disabled' : ''}>
-    <button type="button" class="stepper-button" data-step="1" aria-label="${label} 1명 늘리기"${none ? ' disabled' : ''}>+</button></div>
+    <div class="stepper"><button type="button" class="stepper-button" data-step="-1" aria-label="${label} 1명 줄이기"${none || number <= 1 ? ' disabled' : ''}>−</button>
+    <input name="${name}" value="${number}" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" required aria-labelledby="${id}" data-stepper-input data-max="${capacityLimit}"${none ? ' disabled' : ''}>
+    <button type="button" class="stepper-button" data-step="1" aria-label="${label} 1명 늘리기"${none || number >= capacityLimit ? ' disabled' : ''}>+</button></div>
     <label class="form-check"><input type="checkbox" name="${name}None" data-stepper-none${none ? ' checked' : ''}><span>정원 없이 받기</span></label>
+    ${waiting ? `<small class="form-note" data-stepper-waiting role="status"${none ? '' : ' hidden'}>대기 ${waiting}명이 바로 확정돼요.</small>` : ''}
     ${help ? `<small class="form-note aux-note">${help}</small>` : ''}</div>`;
 }

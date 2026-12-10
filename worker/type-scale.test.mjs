@@ -128,3 +128,16 @@ test('every stylesheet bundle has the base 16px field rule', async () => {
   const prepare = await readFile('worker/prepare.mjs', 'utf8');
   assert.match(prepare, /\['\.\.\/styles\.css', '\.\.\/share\.css'\]/, 'the live bundle starts with styles.css');
 });
+
+// A section that opens with its own h2 (모임 규칙's 게스트 비용 and 기본 신청 정원, 회원 번호 …) is titled by a rule of its
+// own: the browser's default h2 is 21px with no gap above (적대적 검증 2026-12-10: 기본 신청 정원 sat on 비용 안내 저장).
+test('every section with its own h2 title has a styled h2', async () => {
+  const markup = (await Promise.all(['worker/public/views.mjs', 'worker/public/member-label.mjs', 'screens.js', 'app.js', 'share.js']
+    .map(file => readFile(file, 'utf8')))).join('\n');
+  const css = (await Promise.all(files.map(file => readFile(file, 'utf8')))).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...css.matchAll(/([^{}]*)\{([^{}]*)\}/g)].filter(rule => /(?<![-\w])font-size\s*:/.test(rule[2])).map(rule => rule[1]);
+  const sections = new Set([...markup.matchAll(/<section class="([\w-]+)[^"]*"[^>]*>\s*<h2/g)].map(match => match[1]));
+  assert.ok(sections.size >= 2, 'found the titled sections');
+  const bare = [...sections].filter(name => !rules.some(selector => new RegExp(`\\.${name}(?![\\w-])[^{]*?\\bh2\\b`).test(selector)));
+  assert.deepEqual(bare, [], `a section h2 with no size of its own:\n${bare.join('\n')}`);
+});

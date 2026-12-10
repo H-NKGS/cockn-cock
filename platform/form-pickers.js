@@ -1041,6 +1041,18 @@
 (() => {
   const parts = box => ({ input: box.querySelector('[data-stepper-input]'), buttons: [...box.querySelectorAll('[data-step]')] });
   const fit = (input, number) => Math.min(Math.max(Math.round(number), 1), Number(input.dataset.max) || 10000);
+  // − off at 1, + off at the limit, both off while 정원 없이 받기 is on. A button turned off under the finger hands its
+  // focus to the number, so the keyboard does not drop to the page.
+  function bounds(box) {
+    const { input, buttons } = parts(box);
+    const number = Number(input.value.trim());
+    for (const button of buttons) {
+      const off = input.disabled || (/^\d+$/.test(input.value.trim())
+        && (Number(button.dataset.step) < 0 ? number <= 1 : number >= (Number(input.dataset.max) || 10000)));
+      if (off && document.activeElement === button && !input.disabled) input.focus();
+      button.disabled = off;
+    }
+  }
   function set(input, number) {
     const next = String(fit(input, number));
     if (input.value === next) return;
@@ -1055,6 +1067,11 @@
     const { input } = parts(box);
     if (input.disabled) return;
     set(input, (Number(input.value) || 0) + Number(button.dataset.step));
+    bounds(box);
+  });
+  document.addEventListener('input', event => {
+    const box = event.target.closest?.('[data-stepper]');
+    if (box && event.target.matches('[data-stepper-input]')) bounds(box);
   });
   document.addEventListener('change', event => {
     const target = event.target;
@@ -1064,9 +1081,11 @@
     if (target === input && /^\d+$/.test(input.value.trim())) set(input, Number(input.value.trim()));
     if (target.matches('[data-stepper-none]')) {
       input.disabled = target.checked;
-      for (const button of buttons) button.disabled = target.checked;
       if (!target.checked && !/^\d+$/.test(input.value.trim())) input.value = '20';
+      const waiting = box.querySelector('[data-stepper-waiting]');
+      if (waiting) waiting.hidden = !target.checked;
       if (!target.checked) input.focus();
     }
+    bounds(box);
   });
 })();

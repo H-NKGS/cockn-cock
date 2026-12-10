@@ -516,7 +516,7 @@
             `${event.deadline || today}T${event.deadlineTime}`,
             field('투표 마감일', input('deadline', event.deadline || today, 'type="date" required'), 'pair')
             + field('투표 마감 시간', input('deadlineTime', event.deadlineTime, 'type="time" required'), 'pair'))}
-          ${window.clubMemberLabel.capacityStepper({value: event.capacity ?? state.defaultCapacity ?? 20, none: event.capacity == null, help: '정원이 차면 대기로 등록돼요.'})}</div>
+          ${window.clubMemberLabel.capacityStepper({value: event.capacity ?? state.defaultCapacity ?? 20, none: event.capacity == null, help: '정원이 차면 대기로 등록돼요.', waiting: dialog.id && event.capacity ? counts(event).waiting : 0})}</div>
           ${check('mealVote', '식사 여부도 묻기', Boolean(event.mealVote)).replace(' form-field-full', '')}
           ${check('pollOpen', window.clubMemberLabel.voteOpenWords(Boolean(dialog.id), Boolean(event.pollOpen))[0], event.cancelled ? false : event.pollOpen ?? true).replace(' form-field-full', '')}
           <small class="form-note aux-note vote-open-note">${window.clubMemberLabel.voteOpenWords(Boolean(dialog.id), Boolean(event.pollOpen))[1]}</small></fieldset></fieldset>`);

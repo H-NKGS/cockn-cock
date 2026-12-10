@@ -1004,7 +1004,8 @@ function formGroup(legend, body) {
 // 식사 여부, 투표 열기. With 투표 받기 off the rest of the 묶음 is hidden and not sent (a disabled fieldset;
 // platform/form-pickers.js 투표 선택지 편집). answered: answers per option key, so an answered option is not taken out.
 // defaultCapacity: the number the 정원 칸 shows while 정원 없이 받기 is on (모임 규칙's, or 20).
-export function eventForm(event, id = '', answered = {}, defaultCapacity = null) {
+// waiting: 일정 수정's 대기 count, for "대기 n명이 바로 확정돼요." under 정원 없이 받기.
+export function eventForm(event, id = '', answered = {}, defaultCapacity = null, waiting = 0) {
   const time = { type: 'time', attrs: 'required', pair: true };
   const on = event.voteEnabled !== false;
   const options = voteOptions(event).length ? voteOptions(event) : newVoteOptions();
@@ -1029,7 +1030,7 @@ export function eventForm(event, id = '', answered = {}, defaultCapacity = null)
       ${voteOptionsEditor(options, { escape: esc, answered, x: icon('x', 18) })}
       ${deadlinePicker(deadlinePresetOf(event.date, event.time, event.deadline), event.deadline,
         field('투표 마감 (한국 시간)', 'deadline', event.deadline, { type: 'datetime-local', wide: true, attrs: 'required' }))}
-      ${capacityStepper({ value: event.capacity ?? defaultCapacity ?? 20, none: event.capacity == null, help: '정원이 차면 대기로 등록돼요.' })}
+      ${capacityStepper({ value: event.capacity ?? defaultCapacity ?? 20, none: event.capacity == null, help: '정원이 차면 대기로 등록돼요.', waiting })}
     </div>`
       // 식사 옵션 (환씨 결정 2026-12-09, FLOW.md 16): off for a new event; 일정 수정 and 다음 주 일정 keep the event's value.
       + check('식사 여부도 묻기', 'mealVote', event.mealVote)

@@ -1065,7 +1065,8 @@ async function doAction(action, itemId, tab, roster = '') {
       eventSnapshot = { ...state.detail.event };
       // 응답이 있는 선택지 (FLOW.md 17): its × says why it stays (platform/form-pickers.js), the server refuses it too.
       openDialog('일정 수정', eventForm(eventSnapshot, state.selectedEvent, Object.fromEntries(state.detail.roster
-        .filter(row => row.slot && row.slot !== 'no').map(row => row.slot).reduce((map, slot) => map.set(slot, (map.get(slot) ?? 0) + 1), new Map())), state.admin.defaultCapacity));
+        .filter(row => row.slot && row.slot !== 'no').map(row => row.slot).reduce((map, slot) => map.set(slot, (map.get(slot) ?? 0) + 1), new Map())), state.admin.defaultCapacity,
+        state.detail.roster.filter(row => row.waitingPosition != null).length));
       break;
     case 'publish-event': {
       const published = !state.detail.event.published;
