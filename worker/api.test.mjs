@@ -1640,6 +1640,24 @@ test('게스트 비용: organisers set the cost per guest and how to pay, empty 
   assert.deepEqual((await member.request('/api/votes/' + event.id)).guestFee, {won:null, how:''});
 });
 
+// 기본 신청 정원 (환씨 결정 2026-12-10, FLOW.md 19): 모임 규칙's number a new event's 정원 starts at, 20 to begin with,
+// 1 to 10000 or none (정원 없이 받기); organisers only.
+test('기본 신청 정원: starts at 20, organisers set 1 to 10000 or none, members cannot', async t => {
+  const {client} = setup(t);
+  const admin = client();
+  await admin.adminLogin();
+  await admin.request('/api/admin/members', {method:'POST', expect:201, body:{name:'가상 정원 회원', birthday:'19880808'}});
+  const member = client('203.0.113.62');
+  await member.login('가상 정원 회원', '880808');
+  assert.equal((await admin.request('/api/admin')).defaultCapacity, 20);
+  await member.request('/api/admin/default-capacity', {method:'PUT', body:{capacity:30}, expect:403});
+  for (const capacity of [0, -1, 10001, 2.5, '30']) await admin.request('/api/admin/default-capacity', {method:'PUT', body:{capacity}, expect:400});
+  assert.deepEqual(await admin.request('/api/admin/default-capacity', {method:'PUT', body:{capacity:24}}), {defaultCapacity:24});
+  assert.equal((await admin.request('/api/admin')).defaultCapacity, 24);
+  assert.deepEqual(await admin.request('/api/admin/default-capacity', {method:'PUT', body:{capacity:null}}), {defaultCapacity:null});
+  assert.deepEqual(await admin.request('/api/admin/default-capacity'), {defaultCapacity:null});
+});
+
 // 식사 옵션 (환씨 결정 2026-12-09, FLOW.md 16): 식사 여부도 묻기 per event, off for a new one. An event that does not
 // ask saves lunch as 0 whatever is sent, and one that stops asking keeps the answers it had, hidden from every count and
 // list until it asks again. Only organisers turn it on or off.

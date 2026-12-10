@@ -368,3 +368,42 @@ export function cleanNumberField(input) {
   }
   return value !== before;
 }
+
+// 투표 마감 빠른 선택 (환씨 결정 2026-12-10, FLOW.md 19): 3시간 전 / 하루 전 / 이틀 전 from the event's start, or 직접 with
+// the date and time fields as before. What is saved is still the one deadline: an event whose deadline is its start minus
+// one of these opens on that cell, any other on 직접. A new event starts on 하루 전. The rules that move or refuse a deadline
+// (platform/form-pickers.js 일정 시간이 따라온다) are as before; one that has to move it leaves the presets for 직접.
+export const deadlinePresets = [['180', '3시간 전'], ['1440', '하루 전'], ['2880', '이틀 전'], ['custom', '직접']];
+export function deadlineFrom(date, time, minutes) {
+  return new Date(Date.parse(`${date}T${time}:00Z`) - minutes * 60000).toISOString().slice(0, 16);
+}
+export function deadlinePresetOf(date, time, deadline) {
+  if (!date || !time || !deadline) return 'custom';
+  return deadlinePresets.find(([value]) => value !== 'custom' && deadlineFrom(date, time, Number(value)) === deadline.slice(0, 16))?.[0] ?? 'custom';
+}
+export function deadlineResult(stamp) {
+  return stamp ? `${whenLabel(stamp.slice(0, 10), stamp.slice(11, 16))}에 마감돼요` : '';
+}
+// fields: the 직접 fields (the demo's 마감일·마감 시간, the live 투표 마감 (한국 시간)), shown only on 직접.
+export function deadlinePicker(preset, stamp, fields) {
+  const custom = preset === 'custom';
+  return `<label class="form-field form-field-full deadline-preset"><span>투표 마감</span><select name="deadlinePreset" data-segment data-deadline-preset>${deadlinePresets
+    .map(([value, label]) => `<option value="${value}"${value === preset ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
+    <p class="deadline-result form-field-full" data-deadline-result role="status"${custom ? ' hidden' : ''}>${custom ? '' : deadlineResult(stamp)}</p>
+    <div class="deadline-custom form-field-full" data-deadline-custom${custom ? '' : ' hidden'}><div class="form-grid">${fields}</div></div>`;
+}
+
+// 신청 정원 버튼 칸 (환씨 결정 2026-12-10, FLOW.md 19): − and + one by one (never under 1, up to the server's 10000), the
+// number typed straight in, and 정원 없이 받기, which turns the number off so no 정원 is sent. The 일정 창 and 모임 규칙's
+// 기본 신청 정원 use it; value is the number shown (the club's default where none is set), none whether 정원 없이 받기 is on.
+export const capacityLimit = 10000;
+export function capacityStepper({ name = 'capacity', label = '신청 정원', value = 20, none = false, help = '' }) {
+  const id = `${name}-label`;
+  return `<div class="form-field form-field-full capacity-field" role="group" aria-labelledby="${id}" data-stepper>
+    <span id="${id}">${label}</span>
+    <div class="stepper"><button type="button" class="stepper-button" data-step="-1" aria-label="${label} 1명 줄이기"${none ? ' disabled' : ''}>−</button>
+    <input name="${name}" value="${Number(value) || 20}" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" required aria-labelledby="${id}" data-stepper-input data-max="${capacityLimit}"${none ? ' disabled' : ''}>
+    <button type="button" class="stepper-button" data-step="1" aria-label="${label} 1명 늘리기"${none ? ' disabled' : ''}>+</button></div>
+    <label class="form-check"><input type="checkbox" name="${name}None" data-stepper-none${none ? ' checked' : ''}><span>정원 없이 받기</span></label>
+    ${help ? `<small class="form-note aux-note">${help}</small>` : ''}</div>`;
+}

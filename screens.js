@@ -446,6 +446,7 @@
           <div><dt>시간</dt><dd>매주 ${weekdays[rule.weekday]} ${eventTime(rule)}</dd></div>
           <div><dt>장소</dt><dd>${e(rule.place)}</dd></div>
           <div><dt>투표 마감</dt><dd>${rule.deadlineDays ? `일정 ${e(rule.deadlineDays)}일 전` : '일정 당일'} ${e(rule.deadlineTime)}</dd></div>
+          <div><dt>기본 신청 정원</dt><dd>${state.defaultCapacity == null ? '정원 없이' : `${e(state.defaultCapacity)}명`}</dd></div>
         </dl><div class="form-actions">${action('다음 일정 만들기', 'generate-next', '', {tone: 'primary', symbol: 'plus', extra: rule.enabled ? '' : 'disabled'})}</div>`, {
           actions: rule.enabled ? '<span class="state-word state-due">사용 중</span>' : '<span class="state-word state-quiet">사용 중지</span>'
         });
@@ -486,7 +487,9 @@
       // 새 일정은 지금 이후로만 (the live eventDefaults): once today's usual start has passed, the default is tomorrow.
       const firstDay = `${today}T${state.repeat.time}` > window.clubModel.demoNow ? today : helpers.addDays(today, 1);
       const event = state.events.find(event => event.id === dialog.id) || {
-        ...state.repeat, title:'', date:firstDay, ...(dialog.onDate && {date:dialog.onDate, deadline:helpers.addDays(dialog.onDate, -1)})
+        ...state.repeat, title:'', date:firstDay, ...(dialog.onDate && {date:dialog.onDate, deadline:helpers.addDays(dialog.onDate, -1)}),
+        // 기본 신청 정원 (FLOW.md 19): the demo club's, set in 반복 설정.
+        capacity: state.defaultCapacity ?? null
       };
       // 일정 (what and where, when, what members see) and the 투표 묶음, as the live eventForm (FLOW.md 17). A new event
       // starts as 참석·불참 whatever its kind (사용자 결정 2026-12-09); an answered option keeps its ×'s reason.
@@ -509,9 +512,11 @@
           <small class="form-note aux-note vote-off-note"${on ? ' hidden' : ''}>투표 없이 일정 안내만 보여요. 출석은 운영진이 현장 참석으로 체크해요.</small>
           <fieldset class="vote-settings" data-vote-settings${on ? '' : ' disabled hidden'}><legend class="sr-only">투표 설정</legend><div class="form-grid">
           ${window.clubMemberLabel.voteOptionsEditor(options, {escape: e, answered, x: icon('x', 18)})}
-          ${field('투표 마감일', input('deadline', event.deadline || today, 'type="date" required'), 'pair')}
-          ${field('투표 마감 시간', input('deadlineTime', event.deadlineTime, 'type="time" required'), 'pair')}
-          ${field('신청 정원 (선택)', input('capacity', event.capacity, 'inputmode="numeric" pattern="[0-9]*" maxlength="5" min="1" max="10000" autocomplete="off"') + '<small class="form-note aux-note">정원이 차면 대기로 등록돼요.</small>', true)}</div>
+          ${window.clubMemberLabel.deadlinePicker(dialog.id ? window.clubMemberLabel.deadlinePresetOf(event.date, event.time, `${event.deadline}T${event.deadlineTime}`) : '1440',
+            `${event.deadline || today}T${event.deadlineTime}`,
+            field('투표 마감일', input('deadline', event.deadline || today, 'type="date" required'), 'pair')
+            + field('투표 마감 시간', input('deadlineTime', event.deadlineTime, 'type="time" required'), 'pair'))}
+          ${window.clubMemberLabel.capacityStepper({value: event.capacity ?? state.defaultCapacity ?? 20, none: event.capacity == null, help: '정원이 차면 대기로 등록돼요.'})}</div>
           ${check('mealVote', '식사 여부도 묻기', Boolean(event.mealVote)).replace(' form-field-full', '')}
           ${check('pollOpen', window.clubMemberLabel.voteOpenWords(Boolean(dialog.id), Boolean(event.pollOpen))[0], event.cancelled ? false : event.pollOpen ?? true).replace(' form-field-full', '')}
           <small class="form-note aux-note vote-open-note">${window.clubMemberLabel.voteOpenWords(Boolean(dialog.id), Boolean(event.pollOpen))[1]}</small></fieldset></fieldset>`);
@@ -591,7 +596,9 @@
         + field('종료 시간', input('endTime', rule.endTime, 'type="time" required'), 'pair')
         + slotFields(rule)
         + field('투표 마감 시간', input('deadlineTime', rule.deadlineTime, 'type="time" required'))
-        + field('장소', input('place', rule.place, 'required maxlength="100"'), true));
+        + field('장소', input('place', rule.place, 'required maxlength="100"'), true)
+        // 기본 신청 정원 (환씨 결정 2026-12-10, FLOW.md 19): the live 모임 규칙's, in the demo's club settings.
+        + window.clubMemberLabel.capacityStepper({name: 'defaultCapacity', label: '기본 신청 정원', value: state.defaultCapacity ?? 20, none: state.defaultCapacity == null, help: '새 일정을 만들 때 이 숫자로 시작해요.'}));
     }
 
     function voteDialog(dialog, state) {

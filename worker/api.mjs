@@ -321,6 +321,20 @@ async function saveGuestFee(db, club, body) {
   return { guestFee: { won, how } };
 }
 
+// 기본 신청 정원 (migrations/0023, 환씨 결정 2026-12-10, FLOW.md 19): the 정원 a new event's 일정 창 starts at, 1 to 10000
+// like an event's own, or null (정원 없이 받기). Only the screen reads it: an event saves its own 정원.
+async function readDefaultCapacity(db, club) {
+  const row = await sql(db, 'SELECT default_capacity FROM clubs WHERE id = ?', club).first();
+  return row ? row.default_capacity ?? null : 20;
+}
+
+async function saveDefaultCapacity(db, club, body) {
+  const capacity = body.capacity === null || body.capacity === '' ? null : number(body.capacity, '기본 정원', 10000);
+  if (capacity === 0) bad('기본 정원은 1명 이상으로 설정해 주세요.');
+  await sql(db, 'UPDATE clubs SET default_capacity = ? WHERE id = ?', capacity, club).run();
+  return { defaultCapacity: capacity };
+}
+
 function stockBreakdown(row) {
   if (row.opening_shuttles == null) return null;
   const total = row.opening_shuttles + row.added_shuttles - row.used_shuttles;
@@ -807,7 +821,8 @@ async function listAdmin(db, club) {
       counts: readCounts(row), checked: Boolean(row.checked), recorded: Boolean(row.recorded) })),
     notices: notices.results.map(serializeNotice),
     rules: await readRules(db, club),
-    guestFee: await readGuestFee(db, club)
+    guestFee: await readGuestFee(db, club),
+    defaultCapacity: await readDefaultCapacity(db, club)
   };
 }
 
@@ -1532,6 +1547,15 @@ async function routeAdmin(db, env, url, method, body, user) {
       const result = await saveGuestFee(db, club, body);
       const { won, how } = result.guestFee;
       await record('guest-fee.update', club, () => `${won == null ? '게스트 비용 없음' : `게스트 비용 1인 ${won.toLocaleString('ko-KR')}원`}${how ? ` · ${how}` : ''}`);
+      return json(result);
+    }
+    methodNotAllowed();
+  }
+  if (path === '/api/admin/default-capacity') {
+    if (method === 'GET') return json({ defaultCapacity: await readDefaultCapacity(db, club) });
+    if (method === 'PUT') {
+      const result = await saveDefaultCapacity(db, club, body);
+      await record('default-capacity.update', club, () => result.defaultCapacity == null ? '기본 신청 정원 없음' : `기본 신청 정원 ${result.defaultCapacity}명`);
       return json(result);
     }
     methodNotAllowed();

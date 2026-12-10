@@ -441,7 +441,7 @@ function sectionScreen(voteSaved) {
   if (section === 'members') return membersScreen(state.admin.members, state.admin.organizers, state.user.id, state.memberFilter);
   if (section === 'notices') return noticesScreen(state.admin.notices);
   if (section === 'progress') return progressScreen(state.period.year, state.period.half, state.progress, state.progressRules ?? state.admin.rules, state.progressGender);
-  if (section === 'rules') return rulesScreen(state.admin.rules, state.admin.guestFee);
+  if (section === 'rules') return rulesScreen(state.admin.rules, state.admin.guestFee, state.admin.defaultCapacity);
   return eventScreen(state.admin.events, state.detail, {
     tab: state.eventTab, own: { vote: state.vote, eligible: state.eligible, saved: voteSaved },
     onlyUnmarked: state.onlyUnmarked, myVoteOpen: state.myVoteOpen,
@@ -1043,11 +1043,11 @@ async function doAction(action, itemId, tab, roster = '') {
       showMessage('응답과 출석을 다시 불러왔어요.');
       break;
     case 'new-event':
-      openDialog('새 일정', eventForm(eventDefaults(null, club.defaultPlace, { onDate: itemId || null })));
+      openDialog('새 일정', eventForm(eventDefaults(null, club.defaultPlace, { onDate: itemId || null, defaultCapacity: state.admin.defaultCapacity }), '', {}, state.admin.defaultCapacity));
       break;
     case 'clone-event': {
       const event = itemId ? state.admin.events.find(event => event.id === itemId) : state.detail.event;
-      openDialog('다음 주 일정', eventForm(eventDefaults(event, club.defaultPlace, { keepFuture: Boolean(itemId) })));
+      openDialog('다음 주 일정', eventForm(eventDefaults(event, club.defaultPlace, { keepFuture: Boolean(itemId), defaultCapacity: state.admin.defaultCapacity }), '', {}, state.admin.defaultCapacity));
       break;
     }
     // 더보기 (DESIGN.md 5 더보기 메뉴): what the box shows no icon for. A save in it closes the menu with the redraw
@@ -1065,7 +1065,7 @@ async function doAction(action, itemId, tab, roster = '') {
       eventSnapshot = { ...state.detail.event };
       // 응답이 있는 선택지 (FLOW.md 17): its × says why it stays (platform/form-pickers.js), the server refuses it too.
       openDialog('일정 수정', eventForm(eventSnapshot, state.selectedEvent, Object.fromEntries(state.detail.roster
-        .filter(row => row.slot && row.slot !== 'no').map(row => row.slot).reduce((map, slot) => map.set(slot, (map.get(slot) ?? 0) + 1), new Map()))));
+        .filter(row => row.slot && row.slot !== 'no').map(row => row.slot).reduce((map, slot) => map.set(slot, (map.get(slot) ?? 0) + 1), new Map())), state.admin.defaultCapacity));
       break;
     case 'publish-event': {
       const published = !state.detail.event.published;
@@ -1610,6 +1610,13 @@ async function doSubmit(kind, itemId, data, form) {
         eventKinds: data.getAll('eventKinds'),
       }, '모임 규칙을 저장했어요. 반기 집계와 회원 내 기록에 바로 반영돼요.');
       break;
+    // 기본 신청 정원 (환씨 결정 2026-12-10, FLOW.md 19): 정원 없이 받기 turns the number off, so it is not sent.
+    case 'default-capacity': {
+      const capacity = read(data, 'defaultCapacity');
+      await update('/api/admin/default-capacity', 'PUT', { capacity: capacity === '' ? null : Number(capacity) },
+        '기본 신청 정원을 저장했어요. 새 일정을 만들 때 이 숫자로 시작해요.');
+      break;
+    }
     case 'guest-fee': {
       const won = read(data, 'won');
       await update('/api/admin/guest-fee', 'PUT', { won: won === '' ? null : Number(won), how: read(data, 'how') },
