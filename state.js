@@ -30,7 +30,7 @@
   // 게스트 신청 (FLOW.md 14): 표은솔 (나, m5) brings one guest to the open 일요 정기 운동, waiting for the organisers (신청).
   const invitedGuest = {id: 'g-invite', name: '편수아', level: 'B', invitedMember: 'm5', status: 'pending', arrived: false, paid: false};
   // 게스트 비용 안내 (모임 규칙 in the live club): made-up, as a club would set it.
-  const guestFee = {won: 5000, how: '당일 현장에서 운영진에게'};
+  const guestFee = {won: 8000, how: '당일 현장에서 운영진에게'};
 
   function seed() {
     // Fictional people and events for the design preview.

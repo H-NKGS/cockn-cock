@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { awaitingVote, eventStage, flowOrder, koreanNow, memberOrder } from './public/flow.mjs';
+import { awaitingVote, eventBox, eventBoxes, eventStage, flowOrder, koreanNow, memberBox, memberOrder } from './public/flow.mjs';
+import { boxLine, deadlineFact, homeTop, stageTag } from './public/member-label.mjs';
 
 // FLOW.md 7장의 상황들. 지금은 2026-11-26(목) 12:00, 한국 시각.
 const now = { day: '2026-11-26', minute: '2026-11-26T12:00' };
@@ -95,4 +96,79 @@ test('a vote waits for this member only while it is open, they are on its roster
   assert.equal(awaitingVote(listed('a', '2026-11-29', { mySlot: 'late' })), false);
   assert.equal(awaitingVote(listed('a', '2026-11-29', { eligible: false })), false);
   assert.equal(awaitingVote(listed('a', '2026-11-29', { canVote: false })), false);
+});
+
+// 일정 탭 상태별 상자 (환씨 결정 2026-12-10): 오늘 → 마감 임박 → 투표 중 → 투표 마감 → 마무리 전 → 준비 중 → 예정, empty boxes
+// left out, the nearest date first inside a box; a pinned event keeps its box.
+test('the 일정 tab sorts events into state boxes, nearest first', () => {
+  const boxes = eventBoxes([
+    event('vote-far', '2026-12-13', { deadline: '2026-12-12T20:00' }),
+    event('vote-near', '2026-12-06', { deadline: '2026-12-05T20:00', pinnedAt: 3 }),
+    event('soon', '2026-11-29', { deadline: '2026-11-27T11:00' }),
+    event('closed', '2026-11-28', { deadline: '2026-11-26T08:00' }),
+    event('wrapup', '2026-11-22'),
+    event('draft', '2026-12-20', { published: false }),
+    event('waiting', '2026-12-27', { open: false }),
+    event('no-vote', '2026-12-24', { open: false, voteEnabled: false }),
+    event('today', '2026-11-26'),
+    event('done', '2026-11-08', { settled: true }),
+    event('cancelled', '2026-11-27', { cancelled: true }),
+  ], now).map(([box, list]) => [box, list.map(item => item.id)]);
+  assert.deepEqual(boxes, [['today', ['today']], ['soon', ['soon']], ['voting', ['vote-near', 'vote-far']], ['closed', ['closed']],
+    ['wrapup', ['wrapup']], ['draft', ['draft']], ['planned', ['no-vote', 'waiting']]]);
+  // 마감 임박 is flowOrder's 24 hours: 2026-11-27T12:00 is in, a minute later is not.
+  assert.equal(eventBox(event('a', '2026-11-29', { deadline: '2026-11-27T12:00' }), now), 'soon');
+  assert.equal(eventBox(event('a', '2026-11-29', { deadline: '2026-11-27T12:01' }), now), 'voting');
+  // A vote left open with 투표 받기 off is 예정, not 투표 중.
+  assert.equal(eventBox(event('a', '2026-11-29', { voteEnabled: false }), now), 'planned');
+  assert.equal(eventBox(event('a', '2026-11-08', { settled: true }), now), null);
+});
+
+test('members see a tag only for what they can act on', () => {
+  const listed = (fields) => ({ id: 'a', date: '2026-11-29', deadline: '2026-11-28T20:00', canVote: true, ...fields });
+  assert.equal(memberBox(listed({}), now), 'voting');
+  assert.equal(memberBox(listed({ deadline: '2026-11-26T20:00' }), now), 'soon');
+  assert.equal(memberBox(listed({ canVote: false, deadline: '2026-11-26T08:00' }), now), 'closed');
+  assert.equal(memberBox(listed({ canVote: false }), now), null);
+  assert.equal(memberBox(listed({ date: '2026-11-26' }), now), null);
+  assert.equal(memberBox(listed({ cancelled: true }), now), null);
+});
+
+test('a box row says what that state needs', () => {
+  const plain = value => value;
+  assert.equal(boxLine('soon', { deadline: '2026-11-26T22:00', today: now.day, silent: 4 }, plain), '<span class="deadline-due">마감 오늘 22:00</span> · 미응답 4명');
+  assert.equal(boxLine('soon', { deadline: '2026-11-27T09:00', today: now.day, silent: 0 }, plain), '<span class="deadline-due">마감 내일 09:00</span> · 미응답 0명');
+  assert.equal(boxLine('voting', { deadline: '2026-12-12T10:00', today: now.day, silent: 2 }, plain), '마감 12월 12일 (토) 10:00 · 미응답 2명');
+  assert.equal(boxLine('closed', { coming: 12, absent: 3 }, plain), '참석 12명 · 불참 3명');
+  assert.equal(boxLine('wrapup', { late: 2, step: '마무리 기록 전' }, plain), '2일 지남 · 마무리 기록 전');
+  assert.equal(boxLine('draft', {}, plain), '회원에게 아직 안 보여요');
+  assert.match(stageTag('soon'), /<span class="stage-tag" data-box="soon">마감 임박<\/span>/);
+  assert.match(stageTag('today'), /TODAY/);
+});
+
+// 적대적 검증 (2026-12-10): a vote never opened is 예정 with no time left shown; one the organisers closed before its
+// deadline (voteClosed) is 투표 마감 in its tag, its 일정 tab box and its head alike.
+test('a vote not opened yet stays 예정, one closed early is 투표 마감 in tag, box and head', () => {
+  const at = Date.parse(`${now.minute}:00+09:00`);
+  const waiting = event('waiting', '2026-12-13', { open: false, deadline: '2026-12-12T20:00' });
+  assert.equal(eventBox(waiting, now), 'planned');
+  assert.equal(boxLine('planned', { voteEnabled: true }, value => value), '투표 대기');
+  assert.equal(deadlineFact(waiting, waiting.deadline, at), '마감 12월 12일 (토) 20:00');
+  const open = event('open', '2026-12-13', { deadline: '2026-12-12T20:00' });
+  assert.match(deadlineFact(open, open.deadline, at), /^마감 12월 12일 \(토\) 20:00 · \d+일 남음$/);
+  const early = event('early', '2026-12-13', { open: false, voteClosed: true, deadline: '2026-12-12T20:00' });
+  assert.equal(eventBox(early, now), 'closed');
+  assert.match(stageTag(eventBox(early, now)), />투표 마감</);
+  assert.equal(deadlineFact(early, early.deadline, at), '투표 마감');
+  assert.deepEqual(eventBoxes([early, waiting], now).map(([box, list]) => [box, list.map(item => item.id)]), [['closed', ['early']], ['planned', ['waiting']]]);
+  assert.equal(memberBox({ id: 'early', date: '2026-12-13', deadline: '2026-12-12T20:00', canVote: false, voteClosed: true }, now), 'closed');
+  // A passed deadline reads 투표 마감 whether or not the vote is still marked open.
+  assert.equal(deadlineFact(open, '2026-11-20T10:00', at), '투표 마감');
+});
+
+test('an empty 운영 홈 tile is not a link', () => {
+  const html = homeTop('2026-11-26', [], { voting: 2 }, (box, inner) => `<button data-id="${box}">${inner}</button>`, '', value => value);
+  assert.match(html, /<button data-id="voting">/);
+  assert.doesNotMatch(html, /data-id="soon"|data-id="wrapup"/);
+  assert.equal((html.match(/<div class="home-tile home-tile-empty">/g) ?? []).length, 2);
 });

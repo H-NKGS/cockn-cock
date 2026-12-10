@@ -71,7 +71,7 @@
   const pinLimit = 3;
   const kindLabels = {regular:'정기', flash:'번개', match:'대회', social:'모임'};
   const helpers = {escape, icon, dateLabel, addDays, today, counts, attendanceCounts, stats, avatar, deadlinePassed, settlement, qualification, brandAsset,
-    flowEvents, flowFacts, stageLine, finishedEvents, pinMark, kindPrefix, kindLabels, defaultTab, pinLimit, flowNow, calendar, selectedCalendarDate, eventDone, onlyUnmarked, othersOpen, justChecked};
+    flowEvents, flowFacts, stageLine, finishedEvents, eventBoxes, boxOf, boxDetail, pinMark, kindPrefix, kindLabels, defaultTab, pinLimit, flowNow, calendar, selectedCalendarDate, eventDone, onlyUnmarked, othersOpen, justChecked};
   let currentRoute = {page:'home'};
   let dialogTrigger;
   let toastTimer;
@@ -289,7 +289,23 @@
   function flowEvent(event) {
     return {id:event.id, date:event.date, time:event.time, published:true, open:event.pollOpen,
       deadline:`${event.deadline}T${event.deadlineTime || '23:59'}`, settled:event.finalized, cancelled:event.cancelled,
-      pinnedAt:event.pinnedAt, kind:event.kind, source:event};
+      pinnedAt:event.pinnedAt, kind:event.kind, voteEnabled:event.voteEnabled, voteClosed:event.voteClosed, source:event};
+  }
+  // 일정 탭 상태별 상자 (the live eventList, 환씨 결정 2026-12-10): [[box, events]] in the box order, nearest first.
+  function eventBoxes() {
+    return flow.eventBoxes(state.events.map(flowEvent), flowNow).map(([box, list]) => [box, list.map(item => item.source)]);
+  }
+  function boxOf(event) {
+    return flow.eventBox(flowEvent(event), flowNow);
+  }
+  // A row's grey line in its box (the live boxDetail, member-label.mjs boxLine).
+  function boxDetail(event, box) {
+    const report = counts(event);
+    const late = Math.round((Date.parse(today) - Date.parse(event.date)) / 86400000);
+    const label = window.clubMemberLabel;
+    return `${escape(kindPrefix(event))}${label.boxLine(box, {deadline:`${event.deadline}T${event.deadlineTime || '23:59'}`, today, silent:report.pending,
+      coming:report.yes, absent:report.no, late, step:label.wrapupStep(attendanceCounts(event).present > 0, settlement(event).recorded),
+      place:event.place, voteEnabled:event.voteEnabled}, escape)}`;
   }
   // Every unfinished event in the 운영 홈 order: pinned first, then today, a vote closing within a day, wrap-ups...
   function flowEvents() {
@@ -397,12 +413,16 @@
     const card = window.clubShare.homeVoteCard(state, {...helpers, publicReceipts:ui.publicReceipts, ui});
     const last = state.events.filter(event => event.finalized && !event.cancelled).sort((a,b) => b.date.localeCompare(a.date))[0];
     const latest = state.notices.filter(notice => !notice.archived).sort((a,b) => (a.pinnedAt ?? Infinity) - (b.pinnedAt ?? Infinity) || b.date.localeCompare(a.date)).slice(0,3);
-    const wrapups = flows.filter(event => flowFacts(event).stage === 'wrapup').length;
-    const summary = flows.length ? `진행 중인 일정 ${flows.length}개${wrapups ? ` · 마무리 전 ${wrapups}개` : ''}` : '진행 중인 일정이 없어요.';
     // With no event members can see, the 지금 할 일 card of the first 진행 중인 일정 (공개하기, 마무리하기).
     const pending = card ? null : flows[0];
-    return `<div class="home-page">${(card ?? pending)?.date === today ? '' : window.clubMemberLabel.todayBox(today, state.events.filter(event => event.date === today && !event.cancelled).length, '<a class="btn btn-text today-more" href="#events" data-route="events">일정 더 보기</a>')}
-      <header class="list-tools"><h1 class="sr-only">운영 홈</h1><p>${summary}</p><button class="btn btn-secondary btn-small" type="button" data-action="open-event">${icon('plus',17)} 새 일정</button></header>
+    // 운영 홈 윗부분 (the live homeHead, member-label.mjs homeTop): TODAY, the date, today's events, the three tiles and
+    // 새 일정 만들기.
+    const boxCounts = Object.fromEntries(eventBoxes().map(([box, list]) => [box, list.length]));
+    const todays = state.events.filter(event => event.date === today && !event.cancelled).sort((a, b) => a.time.localeCompare(b.time)).map(event => event.title);
+    const head = window.clubMemberLabel.homeTop(today, todays, boxCounts,
+      (box, inner) => `<a class="home-tile" href="#events" data-route="events" data-box="${box}">${inner}</a>`,
+      `<button class="btn btn-secondary home-new" type="button" data-action="open-event">${icon('plus',17)} 새 일정 만들기</button>`, escape);
+    return `<div class="home-page"><h1 class="sr-only">운영 홈</h1>${head}
       <div id="home-now">${card ? card.html : renderNow(pending)}</div>
       <div id="home-flows">${renderFlows(flows, (card ?? pending)?.id)}</div>
       ${homeList('최근 공지', 'home-notices-title', latest.map(notice => homeRow(`public-notice/${notice.id}`, `${pinMark(notice)}${escape(notice.title)}`,
@@ -611,6 +631,7 @@
       ev.preventDefault();
       // 운영 홈 "미응답 n명 보기" (사용자 결정 2026-12-09): the 참석 투표 tab opens with the 미응답 dialog (hashchange below).
       ui.openRoster = control.dataset.roster || null;
+      ui.openBox = control.dataset.box || null;
       routeTo(control.dataset.route);
       return;
     }
@@ -1216,6 +1237,15 @@
     if (ui.focusMember) {
       app.querySelector(`[data-action="open-member"][data-id="${CSS.escape(ui.focusMember)}"]`)?.focus({preventScroll:true});
       ui.focusMember = null;
+    }
+    // 운영 홈 타일 (the live event-box): the 일정 tab at that state's box.
+    if (ui.openBox) {
+      const box = app.querySelector(`#box-${CSS.escape(ui.openBox)}`);
+      ui.openBox = null;
+      if (box) {
+        box.focus({preventScroll:true});
+        box.scrollIntoView({block:'start'});
+      }
     }
     if (ui.openRoster) {
       const opener = app.querySelector(`.vote-roster [data-action="open-roster"][data-kind="${CSS.escape(ui.openRoster)}"]`);
