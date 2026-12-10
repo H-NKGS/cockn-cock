@@ -32,9 +32,16 @@ test('event stages share one frame', async () => {
   assert.equal(menu.indexOf("button('투표 링크 복사', 'copy-vote-link'"), firstButton, 'the menu starts with the vote link copy');
   assert.doesNotMatch(body(views, 'export function voteShareAction'), /copy-vote-link/, 'the vote tab has no copy button');
   assert.match(body(views, 'export function attendanceSummary'), /class="vote-total"/, 'attendance opens on the summary shape');
-  assert.match(body(views, 'export function settlementPanel'), /class="vote-box"/, 'the settlement opens on the summary shape');
+  assert.match(body(views, 'export function settlementPanel'), /class="vote-box stage-card"/, 'the settlement opens on the summary shape');
+  // 일정 상세의 흰 상자 묶음 (환씨 결정 2026-12-10): the head, the numbers, the guests and 공개 안내 are white boxes, live and demo.
+  const screen = body(views, 'export function eventScreen');
+  assert.match(body(views, 'function eventHead'), /class="event-head stage-card"/, 'the head is a white box');
+  assert.match(screen, /class="vote-box stage-card"/, 'the 참석 투표 numbers are a white box');
+  assert.match(body(views, 'export function guestsPanel'), /guest-list stage-card/, 'the guests are a white box');
   const screens = await readFile('screens.js', 'utf8');
   assert.match(screens, /id="att-summary"/, 'the demo attendance has the summary');
+  for (const shape of ['class="event-head stage-card"', 'class="vote-box stage-card" aria-label="참석 투표 현황"', 'guest-list stage-card', 'class="vote-cells"'])
+    assert(screens.includes(shape) && views.includes(shape), `${shape} on both`);
 });
 
 // 공지는 제목 → 날짜 → 본문 (사용자 결정 2026-12-09): the organisers' notice list, live and demo, title line (with 더보기) first.

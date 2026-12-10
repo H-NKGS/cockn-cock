@@ -4,7 +4,7 @@
 
   function makeView(helpers) {
     const { escape: e, icon, dateLabel, today, counts, stats, deadlinePassed, settlement, qualification,
-      flowEvents, flowFacts, stageLine, finishedEvents, pinMark, kindPrefix, kindLabels, defaultTab, calendar, selectedCalendarDate, eventDone } = helpers;
+      flowEvents, flowFacts, stageLine, finishedEvents, eventBoxes, boxOf, boxDetail, pinMark, kindPrefix, kindLabels, defaultTab, calendar, selectedCalendarDate, eventDone } = helpers;
     const { genderChoices, gradeChoices, memberFacts, memberNameTag, voteOptions, voteSlots, optionLabel, optionName, attending } = window.clubMemberLabel;
 
     function action(text, name, id, options = {}) {
@@ -65,24 +65,30 @@
       return `<li data-date="${e(event.date)}"><a class="event-link" href="#${path}" data-route="${path}"><span><strong>${title}</strong>${window.clubMemberLabel.eventWhen(event.date, event.time)}<small>${detail}</small></span>${icon('chevron-right', 18)}</a></li>`;
     }
 
-    // One row of the 일정 list or of a date in the 달력 dialog (the live eventRow): what to do now in the grey line,
-    // black when it is due.
+    // One row of a date in the 달력 dialog or of 끝난 일정 (the live eventRow): an unfinished event carries its tag by
+    // the title and its box's grey line.
     function eventRow(event) {
-      if (!finishedEvents().includes(event)) {
-        const { title, detail } = flowFacts(event);
-        return eventLink(event, title, detail);
-      }
+      const box = boxOf(event);
+      if (box) return eventLink(event, `${pinMark(event)}${e(event.title)} ${window.clubMemberLabel.stageTag(box)}`, boxDetail(event, box));
       return eventLink(event, e(event.title), e(`${kindPrefix(event)}${event.cancelled ? '취소' : '마무리 완료'}`));
     }
 
-    // 일정 (the live eventList): 계획된 일정 n개 with the 달력 button, every unfinished event in the 운영 홈 order as rows,
-    // then the finished ones folded under 끝난 일정.
+    // One 상태별 상자 (the live eventBoxSection).
+    function eventBoxSection(box, rows) {
+      return `<section class="event-box" id="box-${box}" aria-labelledby="box-${box}-title" tabindex="-1"><header class="event-box-head"><h2 id="box-${box}-title">${window.clubMemberLabel.stageTag(box)}${box === 'today' ? '<span class="sr-only">오늘</span>' : ''}</h2><span class="event-box-count">${rows.length}개</span></header>
+        <ul class="event-list">${rows.join('')}</ul></section>`;
+    }
+
+    // 일정 (the live eventList, 환씨 결정 2026-12-10): 계획된 일정 n개 with the 달력 button, the unfinished events in
+    // 상태별 상자, then the finished ones folded under 끝난 일정.
     function eventList(state) {
-      const flows = flowEvents();
+      const boxes = eventBoxes();
+      const count = boxes.reduce((sum, [, list]) => sum + list.length, 0);
       const past = finishedEvents();
       return `<h1 class="sr-only">일정</h1>
-        <div class="calendar-other-dates"><header class="list-tools"><h2 id="calendar-list-title">계획된 일정 ${flows.length}개</h2>${window.clubCalendar.calendarButton(icon)}</header>
-        ${flows.length ? `<ul class="event-list">${flows.map(eventRow).join('')}</ul>` : '<p class="muted home-empty">진행 중인 일정이 없어요. 새 일정을 만들어 투표를 시작하세요.</p>'}
+        <div class="calendar-other-dates"><header class="list-tools"><h2 id="calendar-list-title">계획된 일정 ${count}개</h2>${window.clubCalendar.calendarButton(icon)}</header>
+        ${count ? boxes.map(([box, list]) => eventBoxSection(box, list.map(event => eventLink(event, `${pinMark(event)}${e(event.title)}`, boxDetail(event, box))))).join('')
+          : '<p class="muted home-empty">진행 중인 일정이 없어요. 새 일정을 만들어 투표를 시작하세요.</p>'}
         ${past.length ? `<details class="event-past"><summary>끝난 일정 ${past.length}개${icon('chevron-right', 16)}</summary><ul class="event-list">${past.map(eventRow).join('')}</ul></details>` : ''}</div>`;
     }
 
@@ -172,18 +178,21 @@
       // has answered in a dialog (rosterLine, 2026-12-09).
       function poll() {
         // 투표 없는 일정 (the live eventScreen, FLOW.md 17): no numbers or names; 출석 체크 takes everyone by 현장 참석.
-        if (event.voteEnabled === false) return `<section class="vote-box" aria-label="참석 투표"><p class="vote-total">투표 없음</p>
+        if (event.voteEnabled === false) return `<section class="vote-box stage-card" aria-label="참석 투표"><p class="vote-total">투표 없음</p>
           <p class="muted">투표 없이 진행하는 일정이에요. 출석은 출석 체크에서 현장 참석으로 기록해요.</p></section>`;
         const report = counts(event);
         const responded = report.yes + report.no + report.waiting;
         const closed = !event.cancelled && !pollAvailable && (event.voteClosed || deadlinePassed(event) || Object.values(event.votes).some(Boolean));
-        return `<section class="vote-box" aria-label="참석 투표 현황"><div id="vote-counts"><p class="vote-total">응답 ${responded} / ${report.total}명</p>
-            ${event.capacity ? `<p class="muted">정원 ${event.capacity}명 · 확정 ${report.yes}명${report.waiting ? ` · 대기 ${report.waiting}명` : ''}</p>` : ''}
-            <p class="muted">${e([...voteOptions(event).map(option => `${option.label} ${report[option.key] ?? 0}`), `불참 ${report.no}`].join(' · '))}${event.mealVote ? ` · 식사 ${report.lunch}` : ''}</p>
-            <svg class="now-meter" viewBox="0 0 ${Math.max(report.total, 1)} 1" preserveAspectRatio="none" role="img" aria-label="응답 ${responded}/${report.total}명"><rect width="${responded}" height="1"/></svg></div>
+        // 응답 흰 상자 (the live voteSummary, 환씨 결정 2026-12-10): the numbers, the bar, a grey cell per 선택지, then
+        // 미응답 · 응답한 side by side, in one white box.
+        const cells = [...voteOptions(event).map(option => [option.label, report[option.key] ?? 0]), ['불참', report.no], ...(event.mealVote ? [['식사', report.lunch]] : [])];
+        return `<section class="vote-box stage-card" aria-label="참석 투표 현황"><div id="vote-counts"><div class="vote-box-top"><p class="vote-total">응답 ${responded} / ${report.total}명</p>
+            ${event.capacity ? `<p class="muted">정원 ${event.capacity}명 · 확정 ${report.yes}명${report.waiting ? ` · 대기 ${report.waiting}명` : ''}</p>` : ''}</div>
+            <svg class="now-meter" viewBox="0 0 ${Math.max(report.total, 1)} 1" preserveAspectRatio="none" role="img" aria-label="응답 ${responded}/${report.total}명"><rect width="${responded}" height="1"/></svg>
+            <ul class="vote-cells">${cells.map(([label, count]) => `<li><span>${e(label)}</span><strong>${count}명</strong></li>`).join('')}</ul></div>
+            ${rosterLine(event, state)}
             ${closed ? `<div class="now-actions">${action('마감 안내 복사', 'copy-vote-closed', event.id, {tone: 'primary', extra: 'data-kind="vote"'})}</div>` : ''}
-</section>
-          ${rosterLine(event, state)}`;
+</section>`;
       }
 
       // 당일 출석 (the live attendancePanel): the name, then 출석 · 콕 2개 · 줄서기 of one tap each; the name opens 출석 상세
@@ -226,16 +235,16 @@
         // 일정 단계 화면 공통 뼈대 (the live attendanceSummary): members here of the 참석 명단, as the bar at the bottom
         // (출석 + 미출석); the guests apart in the details.
         const arrived = event.guests.filter(guest => guest.arrived).length;
-        const summary = `<section class="vote-box" id="att-summary" aria-label="출석 현황"><p class="vote-total">출석 ${here} / ${going.length}명</p>
+        const summary = `<section class="vote-box stage-card" id="att-summary" aria-label="출석 현황"><p class="vote-total">출석 ${here} / ${going.length}명</p>
             <p class="muted">미출석 ${missing} · 게스트 도착 ${arrived} / ${event.guests.filter(guest => guest.status !== 'cancelled').length}</p>
             <svg class="now-meter" viewBox="0 0 ${Math.max(going.length, here, 1)} 1" preserveAspectRatio="none" role="img" aria-label="출석 ${here}/${going.length}명"><rect width="${here}" height="1"/></svg></section>`;
         return `<section id="attendance" class="att" aria-label="출석 체크"${helpers.onlyUnmarked() ? ' data-only="unmarked"' : ''}>
             ${summary}
-            ${note ? `<p class="form-note">${note}</p>` : ''}
+            <div class="stage-card att-card">${note ? `<p class="form-note">${note}</p>` : ''}
             ${members.length ? '' : '<p class="muted home-empty">이 일정에 등록된 멤버가 없어요.</p>'}
-            ${going.length ? list(going) : members.length ? `<p class="muted home-empty">${event.voteEnabled === false ? '투표 없는 일정이에요. 온 회원은 아래에서 현장 참석을 눌러 주세요.' : '참석한다고 응답한 회원이 아직 없어요.'}</p>` : ''}
+            ${going.length ? list(going) : members.length ? `<p class="muted home-empty">${event.voteEnabled === false ? '투표 없는 일정이에요. 온 회원은 아래에서 현장 참석을 눌러 주세요.' : '참석한다고 응답한 회원이 아직 없어요.'}</p>` : ''}</div>
             ${guests()}
-            ${others.length ? `<details class="event-past att-others"${going.length && !helpers.othersOpen() ? '' : ' open'}><summary><span class="stage-title">참석 예정이 아닌 회원 ${others.length}명</span>${icon('chevron-right', 16)}</summary>${list(others)}</details>` : ''}
+            ${others.length ? `<details class="event-past att-others stage-card"${going.length && !helpers.othersOpen() ? '' : ' open'}><summary><span class="stage-title">참석 예정이 아닌 회원 ${others.length}명</span>${icon('chevron-right', 16)}</summary>${list(others)}</details>` : ''}
             <div class="att-foot"><strong id="att-count" role="status">출석 ${here}명 · 미출석 ${missing}명</strong>
               <button class="btn btn-text btn-small" type="button" data-action="att-filter" aria-pressed="${helpers.onlyUnmarked()}">미출석만 보기</button></div>
             ${actions ? `<div class="form-actions att-actions">${actions}</div>` : ''}
@@ -252,7 +261,7 @@
         const rows = event.guests.map(guest => `<li><button class="event-link" type="button" data-action="open-guest" data-id="${e(event.id)}" data-kind="${e(guest.id)}" aria-label="${e(guest.name)} 게스트 수정"${event.finalized ? ' disabled' : ''}>
           <span><strong>${e(guest.name)}</strong><small>${e(facts(guest))}</small></span>${event.finalized ? '' : icon('chevron-right', 18)}</button></li>`);
         const arrived = event.guests.filter(guest => guest.arrived).length;
-        return `<section id="guests" class="home-list guest-list" aria-labelledby="guests-title"><header class="list-tools"><h2 id="guests-title" class="stage-title">게스트 ${event.guests.length}명${event.guests.length ? `<span class="stage-title-meta"> · 도착 ${arrived}명</span>` : ''}</h2>
+        return `<section id="guests" class="home-list guest-list stage-card" aria-labelledby="guests-title"><header class="list-tools"><h2 id="guests-title" class="stage-title">게스트 ${event.guests.length}명${event.guests.length ? `<span class="stage-title-meta"> · 도착 ${arrived}명</span>` : ''}</h2>
             <button class="btn btn-secondary btn-small" type="button" data-action="open-guest" data-id="${e(event.id)}"${event.finalized ? ' disabled' : ''}>${icon('plus', 16)} 게스트 추가</button></header>
           ${rows.length ? `<ul class="event-list">${rows.join('')}</ul>` : ''}${window.clubMemberLabel.guestFeeLine(state.guestFee, e)}</section>`;
       }
@@ -293,12 +302,12 @@
         // 2026-12-09) is the form's one button: it saves, then copies. A finalized event has no form, so its 마무리 글 복사
         // stands alone.
         return `<section id="settlement" class="settle-box" aria-labelledby="settlement-title"><h2 id="settlement-title" class="sr-only">모임 마무리</h2>
-          <div class="vote-box"><p class="vote-total">실제 참여 ${report.total}명</p>
+          <div class="vote-box stage-card"><p class="vote-total">실제 참여 ${report.total}명</p>
           <p class="muted">회원 ${report.members}명 · 게스트 ${report.arrivals}명${report.recorded ? ` · 콕 이월 ${report.closingShuttles}개 · 코트 찬조금 ${report.courtDonation.toLocaleString('ko-KR')}원` : ''}${event.finalized ? ' · 마무리 확정' : ''}${paid ? ` · ${paid}` : ''}</p>
           <svg class="now-meter" viewBox="0 0 ${Math.max(expected, report.total, 1)} 1" preserveAspectRatio="none" role="img" aria-label="실제 참여 ${report.total}/${expected}명"><rect width="${report.total}" height="1"/></svg></div>
-          ${note ? `<p class="form-note">${note}</p>` : ''}
+          ${note || missing || form ? `<div class="stage-card settle-card">${note ? `<p class="form-note">${note}</p>` : ''}
           ${missing ? `<p class="form-note">참석 예정이었는데 출석 안 한 ${missing}명은 불참으로 처리돼요.</p>` : ''}
-          ${form}
+          ${form}</div>` : ''}
           ${ready ? `<div class="now-actions settle-copy">${action('마무리 글 복사', 'copy-settlement', event.id, {tone: 'primary', symbol: 'clipboard'})}</div>` : ''}</section>`;
       }
 
@@ -315,9 +324,17 @@
       // 시안: the same words as its row in the list (a past event says 마무리 전 · n일 지남, not 공개 중 · 투표 마감), black
       // when it is due.
       // 공개 안내 is what members read with the vote: last on 참석 투표 only, not above every tab.
-      const notes = event.notes ? `<section class="event-notes-box"><header class="list-tools"><h2 class="stage-title">공개 안내</h2></header><p class="event-notes">${e(event.notes)}</p></section>` : '';
-      return `<header class="event-head"><h1>${pinMark(event)}${e(event.title)}</h1>${tools}
-          <div class="event-facts"><p>${e(kindPrefix(event))}${e(dateLabel(event.date))} ${eventTime(event)} · ${e(event.place)}</p><p>${stageLine(event)}</p></div></header>${cancelled}`
+      const notes = event.notes ? `<section class="event-notes-box stage-card"><header class="list-tools"><h2 class="stage-title">공개 안내</h2></header><p class="event-notes">${e(event.notes)}</p></section>` : '';
+      // 일정 상세 머리 (the live eventHead, 환씨 결정 2026-12-10): the tag and ··· on one line, the title, and three icon
+      // lines — 날짜·시간, 장소, 마감 with how long is left.
+      const box = boxOf(event);
+      const tag = box ? window.clubMemberLabel.stageTag(box) : `<span class="stage-tag">${event.cancelled ? '취소' : '마무리 완료'}</span>`;
+      const deadline = `${event.deadline}T${event.deadlineTime || '23:59'}`;
+      const left = deadlinePassed(event) || event.voteClosed ? null : window.clubMemberLabel.deadlineRemain(deadline, Date.parse(`${helpers.flowNow.minute}:00+09:00`));
+      const facts = [['calendar', `${kindPrefix(event)}${dateLabel(event.date)} ${event.time}–${event.endTime}`], ['pin', event.place],
+        ...(event.voteEnabled === false ? [] : [['clock', left ? `마감 ${window.clubMemberLabel.whenLabel(event.deadline, event.deadlineTime || '23:59')} · ${left}` : '투표 마감']])];
+      return `<header class="event-head stage-card"><div class="event-head-top">${tag}${tools}</div><h1>${pinMark(event)}${e(event.title)}</h1>
+          <ul class="event-facts">${facts.map(([glyph, text]) => `<li>${icon(glyph, 18)}<span>${e(text)}</span></li>`).join('')}</ul></header>${cancelled}`
         + nav
         + (route.tab === 'attendance' ? attendance() : route.tab === 'settlement' ? finish() : poll() + guests() + notes);
     }

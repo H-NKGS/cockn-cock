@@ -63,6 +63,60 @@ export function eventWhen(date, time) {
   return `<time class="event-when" datetime="${date}T${time}">${whenLabel(date, time)}</time>`;
 }
 
+// 일정 상태 딱지 (환씨 결정 2026-12-10, DESIGN.md 5): a square tag, not a pill, for the box an event is in (flow.mjs
+// eventBox) — the 일정 tab's box heads, the head of an event, the 달력 rows by the title, and on the members' rows only
+// 투표 중, 마감 임박 and 투표 마감. 오늘 is the TODAY mark the home already uses.
+export const boxLabels = { today: '오늘', soon: '마감 임박', voting: '투표 중', closed: '투표 마감', wrapup: '마무리 전', draft: '준비 중', planned: '예정' };
+export function stageTag(box) {
+  if (!boxLabels[box]) return '';
+  return box === 'today' ? '<span class="today-label stage-today">TODAY</span>' : `<span class="stage-tag" data-box="${box}">${boxLabels[box]}</span>`;
+}
+
+// 운영 홈 윗부분 (환씨 결정 2026-12-10): TODAY, the date at --t1 600, a grey line of today's events ("오늘 일정 없음"), then
+// three white tiles — 마감 임박 / 투표 중 / 마무리 전 — each the state's name (a 10px square in its tag colour first) over
+// "n개" at --t1 600, so it reads "which state, how many"; 0 is grey. A tile goes to that box on the 일정 tab (tile(box,
+// inner) gives the element: a button on the live club, a link in the 가상 체험). Then 새 일정 만들기 across the width.
+export function homeTop(day, todayTitles, counts, tile, newEvent, escape) {
+  const date = `${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일 (${weekdays[new Date(`${day}T00:00:00Z`).getUTCDay()]})`;
+  const tiles = ['soon', 'voting', 'wrapup'].map(box => tile(box, `<span class="home-tile-name"><i class="tile-mark" data-box="${box}" aria-hidden="true"></i>${boxLabels[box]}</span><strong${counts[box] ? '' : ' class="tile-zero"'}>${counts[box] ?? 0}개</strong>`));
+  return `<section class="home-today" aria-label="오늘"><span class="today-label">TODAY</span><p class="home-today-date">${date}</p>
+    <p class="home-today-sub">${todayTitles.length ? todayTitles.map(escape).join(' · ') : '오늘 일정 없음'}</p></section>
+    <nav class="home-tiles" aria-label="일정 상태">${tiles.join('')}</nav>${newEvent}`;
+}
+
+// How long a vote has left, for the event head's 시계 줄: "n일 남음" (whole days) from 24 hours on, "n시간 남음", "n분 남음";
+// null once it has passed. deadline "YYYY-MM-DDTHH:MM" in Asia/Seoul, now epoch ms.
+export function deadlineRemain(deadline, now = Date.now()) {
+  const at = Date.parse(`${String(deadline ?? '').slice(0, 16)}:00+09:00`);
+  const minutes = Math.floor((at - now) / 60000);
+  if (!Number.isFinite(at) || at <= now) return null;
+  if (minutes < 60) return `${Math.max(minutes, 1)}분 남음`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}시간 남음`;
+  return `${Math.floor(minutes / (24 * 60))}일 남음`;
+}
+
+// The grey line of a row in the 일정 tab's boxes (환씨 결정 2026-12-10). facts: { deadline, today (YYYY-MM-DD, Korean),
+// silent (미응답), coming, absent, late (days past), step (지금 단계), place, voteEnabled }. 마감 임박's "마감 오늘 22:00" is
+// the one part in --error 600 (.deadline-due).
+export function boxLine(box, facts, escape) {
+  const [day = '', time = ''] = String(facts.deadline ?? '').split('T');
+  const parts = {
+    today: [facts.place, '출석 체크'],
+    soon: [`<span class="deadline-due">마감 ${day === facts.today ? '오늘' : '내일'} ${escape(time)}</span>`, `미응답 ${facts.silent ?? 0}명`],
+    voting: [`마감 ${escape(whenLabel(day, time))}`, `미응답 ${facts.silent ?? 0}명`],
+    closed: [`참석 ${facts.coming ?? 0}명`, `불참 ${facts.absent ?? 0}명`],
+    wrapup: [`${facts.late}일 지남`, facts.step],
+    draft: ['회원에게 아직 안 보여요'],
+    planned: [facts.voteEnabled === false ? '투표 없음' : '투표 대기'],
+  }[box] ?? [];
+  return parts.filter(Boolean).map(part => part.startsWith('<span') ? part : escape(part)).join(' · ');
+}
+
+// 마무리 전's 지금 단계: nobody checked in yet, then the 마무리 numbers not saved, then saved and not confirmed.
+export function wrapupStep(checked, recorded) {
+  return !checked ? '출석 체크 전' : !recorded ? '마무리 기록 전' : '마무리 확정 전';
+}
+
 // 마감 한 줄 (사용자 결정 2026-12-09): under the vote card's buttons, "20명 참여 · 마감 3시간 전 ›" in grey, which opens 투표
 // 현황 (voteStatusBody). How long is left, in Korean time: 24시간 이상 "마감 n일 전" (whole days, rounded down), 1–24시간
 // "마감 n시간 전", under an hour "마감 n분 전" (never 0분), and once it has passed "투표 마감". Within 24 hours (soon) the

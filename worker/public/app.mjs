@@ -1000,6 +1000,16 @@ async function doAction(action, itemId, tab, roster = '') {
     case 'event-list':
       await goTo('event', { list: true });
       break;
+    // 운영 홈 타일 (환씨 결정 2026-12-10): the 일정 tab at that state's box (views.mjs eventBoxSection); with none, the top.
+    case 'event-box': {
+      await goTo('event', { list: true });
+      const box = main.querySelector(`#box-${CSS.escape(itemId)}`);
+      if (box) {
+        box.focus({ preventScroll: true });
+        box.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      }
+      break;
+    }
     // 달력 (계획된 일정 n개's button): this month in a dialog. In it a month arrow keeps its focus and a date shows its
     // events under the month; pressing the chosen date again clears it.
     case 'calendar-open':
