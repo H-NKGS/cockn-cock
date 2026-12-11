@@ -696,10 +696,10 @@ textarea { min-height: 100px; resize: vertical; }
 .rule-choices { display: grid; gap: var(--space-2); margin: 0; padding: 0; border: 0; min-width: 0; }
 .rule-choices legend { margin-bottom: var(--space-4); padding: 0; font-size: var(--t3); font-weight: 600; }
 .rule-choices .form-check, .rules-form .form-note { word-break: keep-all; }
-/* 게스트 비용 안내 (FLOW.md 14): its own form under the 모임 규칙, titled like a form group; under the 게스트 list of the
+/* 게스트 비용 안내 (FLOW.md 14) and 기본 신청 정원 (FLOW.md 19): each its own form under the 모임 규칙, titled like a form group; under the 게스트 list of the
    일정's 참석 투표 one grey line of it. */
-.rules-guest-fee { display: grid; gap: var(--space-16); margin-top: var(--space-32); }
-.rules-guest-fee h2 { margin: 0; font-size: var(--t2); font-weight: 600; }
+:is(.rules-guest-fee, .rules-capacity) { display: grid; gap: var(--space-16); margin-top: var(--space-32); }
+:is(.rules-guest-fee, .rules-capacity) h2 { margin: 0; font-size: var(--t2); font-weight: 600; }
 .guest-fee-line { margin: var(--space-8) 0 0; color: var(--muted); font-size: var(--t3); }
 .form-note { font-size: var(--t3); color: var(--muted); }
 /* 보조 글 (DESIGN.md 2, 사용자 결정 2026-12-09): the one place 14px (--t4) is used, always 400 in --subtle. A help line or
@@ -1299,6 +1299,25 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
   .form-grid > :not(.form-field-pair) { grid-column: 1 / -1; }
   .progress-period .form-grid > * { grid-column: auto; }
 }
+
+/* 투표 마감 빠른 선택 (환씨 결정 2026-12-10, FLOW.md 19): 3시간 전·하루 전·이틀 전·직접 in one 세그먼트 (네 칸이지만 짧은
+   글자라 목록 대신, DESIGN.md 5 예외), under it the deadline in a grey box (16px 600), or on 직접 the fields as before. */
+.deadline-result { margin: 0; padding: var(--space-12) var(--space-16); border-radius: var(--control-radius); background: var(--gray-100); color: var(--ink); font-size: var(--t3); font-weight: 600; }
+:is(.deadline-result, .deadline-custom)[hidden] { display: none; }
+.deadline-custom > .form-grid { gap: var(--space-16) var(--space-12); }
+/* 신청 정원 버튼 칸 (FLOW.md 19): − and + 52px squares either side of the number (16px, typed straight in), 정원 없이 받기
+   under it; off, the number and its buttons are grey. */
+.stepper { display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px; gap: var(--space-8); align-items: stretch; }
+.stepper-button { width: 52px; height: 52px; padding: 0; border: 1px solid var(--field-edge); border-radius: var(--control-radius); background: var(--field-face); color: var(--ink); font: inherit; font-size: var(--t1); font-weight: 600; line-height: 1.5; cursor: pointer; }
+.stepper-button:hover:not(:disabled) { border-color: var(--field-edge-hover); }
+.stepper-button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--field-edge-focus); }
+.stepper-button:disabled { background: var(--gray-100); color: var(--subtle); cursor: default; }
+.form-field .stepper input[data-stepper-input] { min-height: 52px; text-align: center; font-weight: 600; }
+.form-field .stepper input[data-stepper-input]:disabled { background: var(--gray-100); color: var(--subtle); }
+.capacity-field > .form-check { margin-top: var(--space-4); font-weight: 400; }
+.capacity-field > [hidden] { display: none; }
+/* .form-field input is 100% wide; the 정원 없이 받기 box keeps its 22px. */
+.capacity-field input[type="checkbox"] { width: 22px; }
 
 /* 참석 선택지 (환씨 결정 2026-12-09, FLOW.md 17): one row each — 이름, 시간 (선택), × — in the 일정 창's 투표 묶음, the
    names over the columns once; "불참은 자동으로 붙어요" and + 선택지 추가 on one line under them. 360px: 이름 156px. */

@@ -2,7 +2,7 @@ import { shuttlecockMark } from './shuttlecock.mjs';
 import { loadingCenter, shellSkeleton } from './skeleton.mjs';
 import { awaitingVote, eventBox, eventBoxes, finished, flowOrder, koreanNow, memberBox, memberOrder } from './flow.mjs';
 import { calendarBlock, calendarButton, calendarDayPanel } from './calendar.mjs';
-import { boxLine, deadlineFact, homeTop, stageTag, wrapupStep, eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine, nameNotes, nameBox, guestSection, guestFeeLine, guestLevelChoices, guestInviter, newVoteOptions, voteOptions, voteSlots, optionLabel, optionName, attending, comingCount, optionKeys, voteOptionsEditor, voteOpenWords, firstTabLabel } from './member-label.mjs';
+import { boxLine, deadlineFact, homeTop, stageTag, wrapupStep, eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine, nameNotes, nameBox, guestSection, guestFeeLine, guestLevelChoices, guestInviter, newVoteOptions, voteOptions, voteSlots, optionLabel, optionName, attending, comingCount, optionKeys, voteOptionsEditor, voteOpenWords, firstTabLabel, deadlinePicker, deadlinePresetOf, capacityStepper } from './member-label.mjs';
 
 // Markup follows the demo (app.js, screens.js, share.js) so both share styles.css and share.css. See DESIGN.md.
 const escapeChars = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -34,7 +34,9 @@ function addDays(date, daysToAdd) {
   return value.toISOString().slice(0, 10);
 }
 
-export function eventDefaults(previous = null, defaultPlace = '', { keepFuture = false, onDate = null } = {}) {
+// defaultCapacity: 모임 규칙's 기본 신청 정원 (환씨 결정 2026-12-10, FLOW.md 19; null: 정원 없이), which a new event and
+// 다음 주 일정 start from.
+export function eventDefaults(previous = null, defaultPlace = '', { keepFuture = false, onDate = null, defaultCapacity = null } = {}) {
   if (previous) {
     const weeks = keepFuture ? Math.max(1, Math.floor((Date.parse(today()) - Date.parse(previous.date)) / 604800000) + 1) : 1;
     const daysToAdd = weeks * 7;
@@ -45,7 +47,7 @@ export function eventDefaults(previous = null, defaultPlace = '', { keepFuture =
       // 새 일정은 공개·투표 열림으로 시작한다 (50대 사용자 점검, 사용자 결정 2026-12-09); 일정 수정은 저장된 값 그대로.
       open: true,
       published: true,
-      capacity: null,
+      capacity: defaultCapacity,
     };
   }
   const base = today();
@@ -58,7 +60,8 @@ export function eventDefaults(previous = null, defaultPlace = '', { keepFuture =
     place: defaultPlace,
     // 투표 (환씨 결정 2026-12-09, FLOW.md 17): 투표 받기 on, 참석·불참 for any kind; 종류 does not change the list.
     voteEnabled: true, voteOptions: newVoteOptions(),
-    deadline: `${addDays(date, -1)}T15:30`, notes: '', open: true, published: true, kind: 'regular',
+    // 투표 마감 빠른 선택 (FLOW.md 19): 하루 전, from the start.
+    deadline: `${addDays(date, -1)}T10:00`, notes: '', open: true, published: true, kind: 'regular', capacity: defaultCapacity,
     // 식사 옵션 (FLOW.md 16): a new event asks no 식사 unless 식사 여부도 묻기 is checked; 다음 주 일정 keeps the copied value.
     mealVote: false,
   };
@@ -1000,7 +1003,9 @@ function formGroup(legend, body) {
 // 투표 묶음, which holds everything about answering: 투표 받기, the 참석 선택지 (voteOptionsEditor), 투표 마감, 신청 정원,
 // 식사 여부, 투표 열기. With 투표 받기 off the rest of the 묶음 is hidden and not sent (a disabled fieldset;
 // platform/form-pickers.js 투표 선택지 편집). answered: answers per option key, so an answered option is not taken out.
-export function eventForm(event, id = '', answered = {}) {
+// defaultCapacity: the number the 정원 칸 shows while 정원 없이 받기 is on (모임 규칙's, or 20).
+// waiting: 일정 수정's 대기 count, for "대기 n명이 바로 확정돼요." under 정원 없이 받기.
+export function eventForm(event, id = '', answered = {}, defaultCapacity = null, waiting = 0) {
   const time = { type: 'time', attrs: 'required', pair: true };
   const on = event.voteEnabled !== false;
   const options = voteOptions(event).length ? voteOptions(event) : newVoteOptions();
@@ -1023,9 +1028,9 @@ export function eventForm(event, id = '', answered = {}) {
       + `<small class="form-note aux-note vote-off-note"${on ? ' hidden' : ''}>투표 없이 일정 안내만 보여요. 출석은 운영진이 현장 참석으로 체크해요.</small>
       <fieldset class="vote-settings" data-vote-settings${on ? '' : ' disabled hidden'}><legend class="sr-only">투표 설정</legend><div class="form-grid">
       ${voteOptionsEditor(options, { escape: esc, answered, x: icon('x', 18) })}
-      ${field('투표 마감 (한국 시간)', 'deadline', event.deadline, { type: 'datetime-local', wide: true, attrs: 'required' })}
-      ${field('신청 정원 (선택)', 'capacity', event.capacity ?? '', {
-        attrs: 'inputmode="numeric" pattern="[0-9]*" maxlength="5" min="1" max="10000" autocomplete="off"', help: '정원이 차면 대기로 등록돼요.' })}
+      ${deadlinePicker(deadlinePresetOf(event.date, event.time, event.deadline), event.deadline,
+        field('투표 마감 (한국 시간)', 'deadline', event.deadline, { type: 'datetime-local', wide: true, attrs: 'required' }))}
+      ${capacityStepper({ value: event.capacity ?? defaultCapacity ?? 20, none: event.capacity == null, help: '정원이 차면 대기로 등록돼요.', waiting })}
     </div>`
       // 식사 옵션 (환씨 결정 2026-12-09, FLOW.md 16): off for a new event; 일정 수정 and 다음 주 일정 keep the event's value.
       + check('식사 여부도 묻기', 'mealVote', event.mealVote)
@@ -1616,7 +1621,9 @@ export function noticesScreen(notices) {
 // guestFee: 게스트 비용 안내 (FLOW.md 14), its own form under the rules: won per guest and how to pay, both optional;
 // members read them under their guests (member-label.mjs guestSection), organisers under the 게스트 list. No account
 // numbers (PRODUCT.md 개인정보 원칙), said where it is typed.
-export function rulesScreen(rules, guestFee = { won: null, how: '' }) {
+// defaultCapacity: 기본 신청 정원 (환씨 결정 2026-12-10, FLOW.md 19), its own form: the number a new event's 정원 starts at,
+// or none (정원 없이 받기).
+export function rulesScreen(rules, guestFee = { won: null, how: '' }, defaultCapacity = 20) {
   const periods = [[1, '반기 통째로 (6개월)'], [2, '반기를 2구간 (3개월씩)'], [3, '반기를 3구간 (2개월씩)'], [6, '매달 (1개월씩)']];
   const kinds = Object.entries(recognitionLabel).map(([kind, label]) => `<label class="form-check"><input type="checkbox" name="kinds" value="${kind}"${rules.kinds.includes(kind) ? ' checked' : ''}><span>${label}</span></label>`);
   const eventKinds = Object.entries(eventKindLabels).map(([kind, label]) => `<label class="form-check"><input type="checkbox" name="eventKinds" value="${kind}"${rules.eventKinds.includes(kind) ? ' checked' : ''}><span>${label}</span></label>`);
@@ -1633,7 +1640,9 @@ export function rulesScreen(rules, guestFee = { won: null, how: '' }) {
   return `<div class="plain-page">${pageHead('모임 규칙')}
     ${form('rules', body, '규칙 저장', '', 'rules-form')}
     <section class="rules-guest-fee" aria-labelledby="guest-fee-title"><h2 id="guest-fee-title">게스트 비용</h2>
-    ${form('guest-fee', fee, '비용 안내 저장', '', 'rules-form')}</section></div>`;
+    ${form('guest-fee', fee, '비용 안내 저장', '', 'rules-form')}</section>
+    <section class="rules-capacity" aria-labelledby="capacity-title"><h2 id="capacity-title">기본 신청 정원</h2>
+    ${form('default-capacity', `<div class="form-grid">${capacityStepper({ name: 'defaultCapacity', label: '기본 신청 정원', value: defaultCapacity ?? 20, none: defaultCapacity == null, help: '새 일정을 만들 때 이 숫자로 시작해요.' })}</div>`, '기본 정원 저장', '', 'rules-form')}</section></div>`;
 }
 
 export function progressScreen(year, half, members, rules, gender) {

@@ -132,6 +132,8 @@ API 토큰은 Cloudflare → My Profile → API Tokens → Create token에서 �
 3. **적용 뒤 확인:** 운영 메뉴의 일정에서 기존 일정이 "선발 n · 후발 n · 불참 n"으로 예전과 같은 숫자인지, 일정 수정 창의 「투표」 묶음이 "직접 입력"에 선발·후발 두 선택지(이름·시간 그대로)로 열리는지, 출석 체크의 명단 순서가 그대로인지 본다.
 4. **되돌리기:** 화면만 문제면 GitHub에서 PR을 Revert하고 `npx wrangler rollback`으로 이전 Worker로 돌린다. 이전 코드는 옛 칸(`early_time`·`late_time`, 지우지 않고 첫 두 선택지 시간을 비춤)을 읽지만, `votes.slot`이 `o1`·`o2`라 예전 응답을 읽지 못하므로 **DB도 함께 되돌린다:** 원래 폴더에서 `npx wrangler d1 time-travel restore DB --config worker/wrangler.production.local.json --timestamp=<2번의 적용 직전 시각>`(또는 `--bookmark=<북마크>`). 되돌린 시점 뒤의 응답과 로그인은 모든 모임에서 사라지니 적용 직후 바로 판단한다(Time Travel 보존은 D1 Free 기준 7일). 터미널을 쓰지 않으면 에이전트에게 이 명령을 맡긴다.
 
+`0023_default_capacity.sql`(기본 신청 정원, 환씨 결정 2026-12-10, FLOW.md 19)은 `clubs.default_capacity` 칸 하나를 더하는(기존 모임 20) 칸 추가라 0021처럼 머지 → 멈춘 「Deploy live Worker」 → 「운영 DB 구조 변경 적용」 → Re-run 순서입니다.
+
 `0003_one_database.sql`(모든 모임이 D1 하나를 씀)은 이 순서 대신 [PLATFORM.md](PLATFORM.md)의 2단계 이전 절차로 새 D1에 옮깁니다.
 
 ## 화면 변경과 출시 검증

@@ -293,3 +293,32 @@ test('0022 moves 선발·후발 into vote options and each answer onto its optio
     db.close();
   }
 });
+
+// 기본 신청 정원 (환씨 결정 2026-12-10, FLOW.md 19): one column on clubs, 20 for every club already there, NULL for 정원 없이
+// 받기, and the same 1 to 10000 as an event's 정원. No other row changes.
+test('0023 gives every club a 기본 신청 정원 of 20 and changes nothing else', () => {
+  const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: true });
+  try {
+    db.exec(sources[files[0]]);
+    db.exec(sources[files[1]]);
+    seedSingleClub(db);
+    const migration = '0023_default_capacity.sql';
+    for (const file of files.slice(2, files.indexOf(migration))) db.exec(sources[file]);
+    const saved = snapshot(db);
+    const clubs = db.prepare('SELECT * FROM clubs ORDER BY id').all().map(row => ({ ...row }));
+    assert.ok(clubs.length >= 1, 'a club is there');
+    db.exec(sources[migration]);
+    assert.deepEqual(snapshot(db), saved, 'every table keeps its rows');
+    assert.deepEqual(db.prepare('SELECT * FROM clubs ORDER BY id').all().map(({ default_capacity, ...row }) => {
+      assert.equal(default_capacity, 20);
+      return row;
+    }), clubs, 'clubs keep every other field');
+    db.prepare('UPDATE clubs SET default_capacity = NULL').run();
+    db.prepare('UPDATE clubs SET default_capacity = 10000').run();
+    assert.throws(() => db.prepare('UPDATE clubs SET default_capacity = 0').run(), /CHECK/);
+    assert.throws(() => db.prepare('UPDATE clubs SET default_capacity = 10001').run(), /CHECK/);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally {
+    db.close();
+  }
+});

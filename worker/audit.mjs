@@ -10,7 +10,7 @@ export const actionLabels = {
   'event.add': '회차 만들기', 'event.update': '회차 수정', 'event.pin': '일정 상단 고정', 'event.cancel': '일정 취소', 'notice.pin': '공지 상단 고정',
   'vote.override': '대신 응답', 'attendance.set': '출석 기록',
   'guest.add': '게스트 추가', 'guest.update': '게스트 수정', 'settlement.save': '마무리',
-  'guest.request': '회원 게스트 신청', 'guest.withdraw': '회원 게스트 빼기', 'guest-fee.update': '게스트 비용 안내 변경',
+  'guest.request': '회원 게스트 신청', 'guest.withdraw': '회원 게스트 빼기', 'guest-fee.update': '게스트 비용 안내 변경', 'default-capacity.update': '기본 신청 정원 변경',
   'notice.add': '공지 작성', 'notice.update': '공지 수정', 'notice.archive': '공지 보관', 'notice.restore': '공지 다시 공개', 'reward.set': '콕 수령 기록', 'rules.update': '모임 규칙 변경',
 };
 

@@ -163,6 +163,7 @@
       flowDemo: true,
       guestDemo: true,
       guestFee: {...guestFee},
+      defaultCapacity: 20,
       notices: [
         {
           id: 'n-schedule',
@@ -264,6 +265,8 @@
     }
     // 게스트 신청 (FLOW.md 14): a saved demo gets the 게스트 비용 and 표은솔's guest once; what the visitor changed stays.
     state.guestFee ??= {...guestFee};
+    // 기본 신청 정원 (FLOW.md 19): a demo saved before it starts at 20, as the live migrations/0023.
+    if (!('defaultCapacity' in state)) state.defaultCapacity = 20;
     if (!state.guestDemo) {
       const open = state.events.find(event => event.id === 'e-nov28');
       if (open && !open.guests.some(guest => guest.id === invitedGuest.id)) open.guests.push({...invitedGuest});

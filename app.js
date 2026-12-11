@@ -1078,8 +1078,12 @@
       } else target = `members/${member.id}`;
       message = '저장했어요.';
     } else if (type === 'repeat') {
+      // 기본 신청 정원 (FLOW.md 19): 정원 없이 받기 leaves the number out (a disabled field), as the live 모임 규칙.
+      const defaultCapacity = value('defaultCapacity') === '' ? null : Number(value('defaultCapacity'));
+      if (defaultCapacity != null && (!Number.isInteger(defaultCapacity) || defaultCapacity < 1 || defaultCapacity > 10000)) return fieldError(form, 'defaultCapacity', '정원을 확인해 주세요.');
       Object.assign(state.repeat,{enabled:formData.has('enabled'),weekday:Number(value('weekday')),title:value('title'),time:value('time'),endTime:value('endTime'),
         earlyTime:value('earlyTime'),lateTime:value('lateTime'),deadlineTime:value('deadlineTime'),place:value('place'),deadlineDays:Number(value('deadlineDays'))});
+      state.defaultCapacity = defaultCapacity;
       message = '반복 일정 설정을 저장했어요.';
     } else if (type === 'guest' || type === 'settlement') {
       const event = state.events.find(item => item.id === id);

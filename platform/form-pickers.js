@@ -612,6 +612,36 @@
     } else put(form, 'deadline', stamp);
   }
 
+  // 투표 마감 빠른 선택 (환씨 결정 2026-12-10, FLOW.md 19; the markup is worker/public/member-label.mjs deadlinePicker):
+  // 3시간 전·하루 전·이틀 전 put the deadline that far before the start and keep it there as 날짜·시작 시간 move; 직접 shows
+  // the fields as before. When a rule has to move the deadline (gone already, or after the first option), the form goes
+  // to 직접 with the moved value and its note in view.
+  const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+  const presetField = form => form.querySelector('[data-deadline-preset]');
+  const preset = form => {
+    const select = presetField(form);
+    return select && !select.disabled && select.value !== 'custom' ? Number(select.value) : 0;
+  };
+  const presetStamp = form => value(form, 'date') && value(form, 'time') ? shift(`${value(form, 'date')}T${value(form, 'time')}`, -preset(form)) : '';
+  function presetView(form) {
+    const select = presetField(form);
+    if (!select) return;
+    const custom = select.value === 'custom';
+    const result = form.querySelector('[data-deadline-result]');
+    form.querySelector('[data-deadline-custom]').hidden = !custom;
+    const due = deadline(form);
+    result.hidden = custom || !due;
+    result.textContent = custom || !due ? ''
+      : `${Number(due.slice(5, 7))}월 ${Number(due.slice(8, 10))}일 (${weekdays[new Date(`${due.slice(0, 10)}T00:00:00Z`).getUTCDay()]}) ${due.slice(11, 16)}에 마감돼요`;
+  }
+  // After the rules: a deadline that is no longer the chosen one before the start, or one with a problem to show, is 직접.
+  function presetSettle(form, found = {}) {
+    const select = presetField(form);
+    if (!select) return;
+    if (preset(form) && (deadline(form) !== presetStamp(form) || found.deadline || found.deadlineTime)) put(form, 'deadlinePreset', 'custom');
+    presetView(form);
+  }
+
   const start = new WeakMap();
   // 투표 (FLOW.md 17): the 참석 선택지' time fields in order (the 일정 창), or 선발·후발 (the demo's 반복 설정); none while
   // 투표 받기 is off (the 투표 묶음 is a disabled fieldset), when 마감 has no rule either.
@@ -656,7 +686,11 @@
   }
   const ruled = form => ['endTime', 'earlyTime', 'lateTime', 'deadline', 'deadlineTime', ...[...form.querySelectorAll('[data-option-time]')].map(input => input.name)];
   function check(form) {
-    const found = problems(form);
+    let found = problems(form);
+    if (preset(form) && (found.deadline || found.deadlineTime)) {
+      presetSettle(form, found);
+      found = problems(form);
+    } else presetSettle(form);
     for (const name of ruled(form)) {
       const target = field(form, name);
       if (!target) continue;
@@ -719,7 +753,9 @@
     const name = event.target.name;
     const was = start.get(form) ?? {};
     note(form, '');
-    if (name === 'date' && was.date && value(form, 'date')) {
+    if (preset(form) && ['date', 'time', 'deadlinePreset'].includes(name)) {
+      if (presetStamp(form)) setDeadline(form, presetStamp(form));
+    } else if (name === 'date' && was.date && value(form, 'date')) {
       const days = dayGap(was.date, value(form, 'date'));
       const due = deadline(form);
       if (days && due) setDeadline(form, `${addDays(due.slice(0, 10), days)}${due.slice(10)}`);
@@ -731,7 +767,7 @@
       }
     }
     if (!kept || !value(form, 'time')) kept = gaps(form);
-    if (['date', 'time', 'endTime', 'earlyTime', 'lateTime', 'deadline', 'deadlineTime', 'pollOpen', 'open', 'voteEnabled'].includes(name)
+    if (['date', 'time', 'endTime', 'earlyTime', 'lateTime', 'deadline', 'deadlineTime', 'pollOpen', 'open', 'voteEnabled', 'deadlinePreset'].includes(name)
       || event.target.matches('[data-option-time]')) fitDeadline(form);
     start.set(form, { date: value(form, 'date'), time: value(form, 'time'), saved: was.saved, gaps: kept });
     limit(form);
@@ -843,8 +879,14 @@
       sayVote(form, '');
       // The method's cells read the fieldset's state again (segment refresh).
       setting = true;
-      try { field(form, 'votePreset')?.dispatchEvent(new Event('change', { bubbles: true })); } finally { setting = false; }
-      if (event.target.checked) { fitDeadline(form); check(form); }
+      try {
+        for (const cells of ['votePreset', 'deadlinePreset']) field(form, cells)?.dispatchEvent(new Event('change', { bubbles: true }));
+      } finally { setting = false; }
+      if (event.target.checked) {
+        if (preset(form) && presetStamp(form)) setDeadline(form, presetStamp(form));
+        fitDeadline(form);
+        check(form);
+      }
       return;
     }
     if (name === 'votePreset' && !setting) {
@@ -890,6 +932,15 @@
   function prepare(form) {
     if (!managed(form) || start.has(form)) return;
     if (editor(form)) renumber(form);
+    // A new event starts on 하루 전; when that is already gone (an event for tomorrow morning), on 3시간 전 if that is not.
+    if (!form.dataset.id && preset(form) === 1440 && presetStamp(form) && presetStamp(form) <= now(form)) {
+      const select = presetField(form);
+      select.value = '180';
+      if (presetStamp(form) <= now(form)) select.value = '1440';
+      setting = true;
+      try { select.dispatchEvent(new Event('change', { bubbles: true })); } finally { setting = false; }
+    }
+    if (preset(form) && presetStamp(form)) setDeadline(form, presetStamp(form));
     remember(form);
     limit(form);
     // A new event opens with a 마감 that fits (the default day-before 15:30 can be gone on a Saturday evening).
@@ -980,5 +1031,61 @@
     if (field instanceof HTMLInputElement && field.matches('input[name="birthday"]') && /^(?:19|20)\d{6}$/.test(field.value)) {
       field.value = field.value.slice(2);
     }
+  });
+})();
+
+// 신청 정원 버튼 칸 (환씨 결정 2026-12-10, FLOW.md 19; the markup is worker/public/member-label.mjs capacityStepper): −·+
+// move the number one by one, never under 1 nor over the server's limit; a typed number is kept in the same range as it is
+// left. 정원 없이 받기 turns the number and its buttons off (a disabled field is not sent: no 정원), and back on with the
+// number it had.
+(() => {
+  const parts = box => ({ input: box.querySelector('[data-stepper-input]'), buttons: [...box.querySelectorAll('[data-step]')] });
+  const fit = (input, number) => Math.min(Math.max(Math.round(number), 1), Number(input.dataset.max) || 10000);
+  // − off at 1, + off at the limit, both off while 정원 없이 받기 is on. A button turned off under the finger hands its
+  // focus to the number, so the keyboard does not drop to the page.
+  function bounds(box) {
+    const { input, buttons } = parts(box);
+    const number = Number(input.value.trim());
+    for (const button of buttons) {
+      const off = input.disabled || (/^\d+$/.test(input.value.trim())
+        && (Number(button.dataset.step) < 0 ? number <= 1 : number >= (Number(input.dataset.max) || 10000)));
+      if (off && document.activeElement === button && !input.disabled) input.focus();
+      button.disabled = off;
+    }
+  }
+  function set(input, number) {
+    const next = String(fit(input, number));
+    if (input.value === next) return;
+    input.value = next;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  document.addEventListener('click', event => {
+    const button = event.target.closest?.('[data-step]');
+    const box = button?.closest('[data-stepper]');
+    if (!box || button.disabled) return;
+    const { input } = parts(box);
+    if (input.disabled) return;
+    set(input, (Number(input.value) || 0) + Number(button.dataset.step));
+    bounds(box);
+  });
+  document.addEventListener('input', event => {
+    const box = event.target.closest?.('[data-stepper]');
+    if (box && event.target.matches('[data-stepper-input]')) bounds(box);
+  });
+  document.addEventListener('change', event => {
+    const target = event.target;
+    const box = target.closest?.('[data-stepper]');
+    if (!box) return;
+    const { input, buttons } = parts(box);
+    if (target === input && /^\d+$/.test(input.value.trim())) set(input, Number(input.value.trim()));
+    if (target.matches('[data-stepper-none]')) {
+      input.disabled = target.checked;
+      if (!target.checked && !/^\d+$/.test(input.value.trim())) input.value = '20';
+      const waiting = box.querySelector('[data-stepper-waiting]');
+      if (waiting) waiting.hidden = !target.checked;
+      if (!target.checked) input.focus();
+    }
+    bounds(box);
   });
 })();
