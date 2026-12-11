@@ -2,7 +2,7 @@ import { shuttlecockMark } from './shuttlecock.mjs';
 import { loadingCenter, shellSkeleton } from './skeleton.mjs';
 import { awaitingVote, eventBoxes, eventStatus, finished, flowOrder, koreanNow, memberBox, memberOrder, statusCounts } from './flow.mjs';
 import { calendarBlock, calendarButton, calendarDayPanel } from './calendar.mjs';
-import { boxLine, boxTitles, deadlineFact, homeTop, rowTag, stageTag, taggedLine, wrapupStep, eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine, nameNotes, nameBox, guestSection, guestFeeLine, guestLevelChoices, guestInviter, newVoteOptions, voteOptions, voteSlots, optionLabel, optionName, attending, comingCount, optionKeys, voteOptionsEditor, firstTabLabel, deadlinePicker, deadlinePresetOf, capacityStepper } from './member-label.mjs';
+import { boxTitles, deadlineFact, homeTop, rowTag, stageTag, eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine, nameNotes, nameBox, guestSection, guestFeeLine, guestLevelChoices, guestInviter, newVoteOptions, voteOptions, voteSlots, optionLabel, optionName, attending, comingCount, optionKeys, voteOptionsEditor, firstTabLabel, deadlinePicker, deadlinePresetOf, capacityStepper } from './member-label.mjs';
 
 // Markup follows the demo (app.js, screens.js, share.js) so both share styles.css and share.css. See DESIGN.md.
 const escapeChars = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -428,19 +428,19 @@ function placeText(event) {
 
 // What the member can do with one event: 투표하기 / 응답 변경 / 일정 확인 and the sentence that explains it.
 function memberEventState(event, signedIn = true) {
-  if (event.cancelled) return { action: '일정 확인', primary: false, row: '취소됨', note: '이 일정은 취소됐어요.' };
-  if (event.voteEnabled === false) return { action: '일정 확인', primary: false, row: '일정 안내', note: noVoteWords };
+  if (event.cancelled) return { action: '일정 확인', primary: false, note: '이 일정은 취소됐어요.' };
+  if (event.voteEnabled === false) return { action: '일정 확인', primary: false, note: noVoteWords };
   if (event.myWaitingPosition) return { action: event.canVote ? '응답 변경' : '일정 확인', primary: false,
-    row: `대기 ${event.myWaitingPosition}번`, note: `내 응답 <strong>대기 ${event.myWaitingPosition}번</strong>` };
-  if (event.canVote && !signedIn) return { action: '투표하기', primary: true, row: '투표하기', note: '' };
+    note: `내 응답 <strong>대기 ${event.myWaitingPosition}번</strong>` };
+  if (event.canVote && !signedIn) return { action: '투표하기', primary: true, note: '' };
   if (event.canVote && event.eligible) {
     return event.mySlot
-      ? { action: '응답 변경', primary: false, row: '응답 완료', note: `내 응답 <strong>${esc(optionName(event, event.mySlot))}</strong>` }
-      : { action: '투표하기', primary: true, row: '투표하기', note: '' };
+      ? { action: '응답 변경', primary: false, note: `내 응답 <strong>${esc(optionName(event, event.mySlot))}</strong>` }
+      : { action: '투표하기', primary: true, note: '' };
   }
-  if (event.mySlot) return { action: '일정 확인', primary: false, row: '응답 완료', note: `내 응답 <strong>${esc(optionName(event, event.mySlot))}</strong>` };
-  if (event.canVote) return { action: '일정 확인', primary: false, row: '일정 확인', note: '이 일정에 응답할 수 없어요. 운영진에게 참석 명단을 확인해 주세요.' };
-  return { action: '일정 확인', primary: false, row: '일정 확인', note: event.voteClosed || deadlinePassed(event) ? '투표가 마감됐어요.' : '현재는 참석 투표를 받고 있지 않아요.' };
+  if (event.mySlot) return { action: '일정 확인', primary: false, note: `내 응답 <strong>${esc(optionName(event, event.mySlot))}</strong>` };
+  if (event.canVote) return { action: '일정 확인', primary: false, note: '이 일정에 응답할 수 없어요. 운영진에게 참석 명단을 확인해 주세요.' };
+  return { action: '일정 확인', primary: false, note: event.voteClosed || deadlinePassed(event) ? '투표가 마감됐어요.' : '현재는 참석 투표를 받고 있지 않아요.' };
 }
 
 function nextEventCard(event, signedIn) {
@@ -518,8 +518,8 @@ function recordCard(record, { detail = true, title = '내 기록', attended = nu
 
 // One event or notice in the member lists (홈, 일정, 공지); the whole row opens it in the shell. 투표·공지 화면 규칙
 // (사용자 결정 2026-12-09, 줄 모양 환씨 결정 2026-12-11, as the 운영진 rows): the title, then "날짜 시간 · 장소" (and the
-// kind when it is not 정기, member-label.mjs eventWhen), then the tag with the time left and, in grey, where the member
-// stands (응답 완료, 대기 n번, 취소됨); the row ends in › alone (no 투표하기 · 일정 확인 words, no 마감 날짜 줄).
+// kind when it is not 정기, member-label.mjs eventWhen), then the tag with the time left and nothing after it (환씨 결정
+// 2026-12-11, FLOW.md 22: no 응답 완료·대기 n번·취소됨 on the row; the event itself says them); the row ends in › alone.
 // 회원 일정 줄의 딱지 (환씨 결정 2026-12-10): only 마감 임박, 투표 중 and 투표 마감 (flow.mjs memberBox); the 운영 states
 // (마무리 중, 비공개 …) never show here.
 function memberTag(event) {
@@ -528,10 +528,8 @@ function memberTag(event) {
   return box ? `<span class="record-tag">${rowTag(box, { deadline: event.deadline }, now)}</span>` : '';
 }
 
-function memberEventRow(event, signedIn) {
-  const state = memberEventState(event, signedIn);
-  const stands = ['투표하기', '일정 확인'].includes(state.row) ? '' : state.row;
-  const line = memberTag(event) + (stands ? `<span>${esc(stands)}</span>` : '');
+function memberEventRow(event) {
+  const line = memberTag(event);
   return `<li class="member-record" data-date="${esc(event.date)}"><a class="member-record-link" href="#event/${encodeURIComponent(event.id)}">
     <span><strong>${pinMark(event)}${esc(event.title)}</strong>${eventWhen(esc(event.date), esc(event.time), esc(event.place ?? ''), esc(kindPrefix(event).replace(/ · $/, '')))}${line ? `<span class="member-record-meta member-record-parts"><span>${line}</span></span>` : ''}</span>
     <span class="member-record-arrow" aria-hidden="true">${icon('chevron-right', 18)}</span></a></li>`;
@@ -576,8 +574,8 @@ export function homeScreen({ events, notices }, club, user = null, first = null)
   const todays = events.filter(event => event.date === day && !event.cancelled).length;
   const box = next?.date === day ? '' : todayBox(day, todays, '<a class="today-more" href="#event">일정 더 보기</a>');
   return memberPage(`<h1 class="sr-only" tabindex="-1">${esc(club.name)} 모임 홈</h1>${box}${user?.organizer ? pinCard(user) : ''}${big}
-    ${waiting.length ? memberListCard('member-waiting', `응답할 투표 ${waiting.length}개`, waiting.map(event => memberEventRow(event, signedIn)), '') : ''}
-    ${later.length ? memberListCard('member-events', '이후 일정', later.map(event => memberEventRow(event, signedIn)), '') : ''}
+    ${waiting.length ? memberListCard('member-waiting', `응답할 투표 ${waiting.length}개`, waiting.map(event => memberEventRow(event)), '') : ''}
+    ${later.length ? memberListCard('member-events', '이후 일정', later.map(event => memberEventRow(event)), '') : ''}
     ${memberListCard('member-notices', '공지', notices.map(memberNoticeRow), '게시된 공지가 없어요.')}${signedIn ? '' : signInCard}`);
 }
 
@@ -598,7 +596,7 @@ function plannedHead(count) {
 export function calendarScreen(events, { month, selected = '', organizer = false }) {
   const now = koreanNow();
   const day = events.filter(event => event.date === selected).sort((a, b) => a.time.localeCompare(b.time));
-  const rows = day.map(event => organizer ? eventRow(event, now) : memberEventRow(event, true));
+  const rows = day.map(event => organizer ? eventRow(event, now) : memberEventRow(event));
   const action = organizer && selected && selected >= now.day ? button(`${icon('plus', 16)} 일정 추가`, 'new-event', { id: selected, css: 'text small' }) : '';
   return calendarBlock(calendarEvents(events, now), { month, selected, today: now.day, icon })
     + calendarDayPanel(selected, rows, { listClass: organizer ? 'event-list' : 'member-records', action,
@@ -608,7 +606,7 @@ export function calendarScreen(events, { month, selected = '', organizer = false
 // 일정 (회원): every published upcoming event in the member order (FLOW.md 4), each opening its vote.
 export function memberEventsScreen({ events }, user) {
   const now = koreanNow();
-  const rows = memberOrder(events, now).map(event => memberEventRow(event, Boolean(user)));
+  const rows = memberOrder(events, now).map(event => memberEventRow(event));
   const content = `<section class="public-share-card member-list" aria-labelledby="member-events"><div class="public-share-content">
     <h1 id="member-events" class="sr-only" tabindex="-1">일정</h1>
     <div class="calendar-other-dates">${plannedHead(rows.length)}${rows.length ? `<ul class="member-records">${rows.join('')}</ul>` : `<p class="public-form-note">${noEvents}</p>`}</div>
@@ -1085,27 +1083,23 @@ function eventBoxSection(box, rows) {
     <div class="event-box"><ul class="event-list">${rows.join('')}</ul></div></section>`;
 }
 
-// The third line of a row in a box: its state tag with the time left (member-label.mjs rowTag; none in the 오늘 box), then
-// that state's grey words (boxLine).
+// 일정 목록 줄 단순화 (환씨 결정 2026-12-11, FLOW.md 22): a row is 제목 / 날짜 시간 · 장소 / 딱지, nothing after the tag.
+// The third line of a row in a box is its state tag with the time left (member-label.mjs rowTag); the 오늘 box has none,
+// and 투표 없음 shows only at the head of the event, so those rows are two lines.
 function boxRowLine(event, box, now) {
-  const status = eventStatus(event, now);
-  return box === 'today' ? boxDetail(event, status) : taggedLine(statusTag(event, status, now), boxDetail(event, status));
+  return box === 'today' ? '' : statusTag(event, eventStatus(event, now), now);
 }
 
 function statusTag(event, status, now) {
+  if (status === 'novote') return '';
   return rowTag(status, { deadline: event.deadline, late: Math.round((Date.parse(now.day) - Date.parse(event.date)) / 86400000) }, now);
 }
 
-function boxDetail(event, status) {
-  const counts = event.counts ?? {};
-  return boxLine(status, { coming: comingCount(counts), absent: counts.no ?? 0, step: wrapupStep(event.attendanceEnabled === false || event.checked, event.recorded), attendance: event.attendanceEnabled !== false }, esc);
-}
-
-// One row of a date in the 달력 dialog or of 끝난 일정: an unfinished event's third line starts with its state tag (TODAY on
-// the day), as in the boxes; a finished one says it was wrapped up or cancelled.
+// One row of a date in the 달력 dialog or of 끝난 일정: an unfinished event's third line is its state tag (TODAY on the
+// day), as in the boxes; a finished one says it was wrapped up or cancelled.
 export function eventRow(event, now = koreanNow()) {
   const status = eventStatus(event, now);
-  if (status) return eventLink(event, `${pinMark(event)}${esc(event.title)}`, taggedLine(statusTag(event, status, now), boxDetail(event, status)));
+  if (status) return eventLink(event, `${pinMark(event)}${esc(event.title)}`, statusTag(event, status, now));
   return eventLink(event, esc(event.title), event.cancelled ? '취소' : '마무리 완료');
 }
 

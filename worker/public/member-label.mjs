@@ -87,10 +87,6 @@ export function rowTag(status, facts, now) {
 }
 // The 일정 tab's four boxes (flow.mjs eventBoxes): their heads are words and a grey "n개", no tag.
 export const boxTitles = { today: '오늘', voting: '투표 중', wrapup: '마무리할 일정', upcoming: '다가오는 일정' };
-// A row's third line: its tag, then the grey words (boxLine) — "[마무리 중 · 1일 지남] 마무리 확정 전", "[투표 중 · 4일 남음]".
-export function taggedLine(tag, line) {
-  return `${tag}${line}`;
-}
 
 // 운영 홈 윗부분 (환씨 결정 2026-12-10, 딱지 2026-12-11): TODAY, the date at --t1 600, a grey line of today's events
 // ("오늘 일정 없음"), then three white tiles — 마감 임박 / 투표 중 / 마무리 중 — each the state's tag (as long as its words)
@@ -126,22 +122,6 @@ export function deadlineRemain(deadline, now = Date.now()) {
   return `${Math.floor(minutes / (24 * 60))}일 남음`;
 }
 
-// The grey words after a row's tag (환씨 결정 2026-12-10, 줄임 2026-12-11): only 마무리 중's 지금 단계 and 투표 마감's
-// "참석 n명 · 불참 n명" (the 오늘 box, which has no tag, says 출석 체크); the time left is in the tag (rowTag), 미응답 is
-// on the event. facts: { coming, absent, step, attendance } — attendance false (출석 체크 off, FLOW.md 21) leaves 오늘 bare.
-export function boxLine(box, facts, escape) {
-  const parts = {
-    today: [facts.attendance === false ? '' : '출석 체크'],
-    closed: [`참석 ${facts.coming ?? 0}명`, `불참 ${facts.absent ?? 0}명`],
-    wrapup: [facts.step],
-  }[box] ?? [];
-  return parts.filter(Boolean).map(escape).join(' · ');
-}
-
-// 마무리 중's 지금 단계: nobody checked in yet, then the 마무리 numbers not saved, then saved and not confirmed.
-export function wrapupStep(checked, recorded) {
-  return !checked ? '출석 체크 전' : !recorded ? '마무리 기록 전' : '마무리 확정 전';
-}
 
 // 마감 한 줄 (사용자 결정 2026-12-09, 말 맞춤 환씨 결정 2026-12-11): under the vote card's buttons, "20명 참여 · 마감 3시간
 // 남음 ›" in grey, which opens 투표 현황 (voteStatusBody). How long is left, in Korean time, as the row tags say it

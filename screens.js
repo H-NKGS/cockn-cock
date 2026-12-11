@@ -4,7 +4,7 @@
 
   function makeView(helpers) {
     const { escape: e, icon, dateLabel, today, counts, stats, deadlinePassed, settlement, qualification,
-      flowEvents, flowFacts, stageLine, finishedEvents, eventBoxes, boxOf, boxDetail, boxRowLine, statusTag, pinMark, kindPrefix, kindLabels, defaultTab, calendar, selectedCalendarDate, eventDone } = helpers;
+      flowEvents, flowFacts, stageLine, finishedEvents, eventBoxes, boxOf, boxRowLine, statusTag, pinMark, kindPrefix, kindLabels, defaultTab, calendar, selectedCalendarDate, eventDone } = helpers;
     const { genderChoices, gradeChoices, memberFacts, memberNameTag, voteOptions, voteSlots, optionLabel, optionName, attending } = window.clubMemberLabel;
 
     function action(text, name, id, options = {}) {
@@ -69,7 +69,7 @@
     // with its state tag (TODAY on the day); a finished one says it was wrapped up or cancelled.
     function eventRow(event) {
       const status = boxOf(event);
-      if (status) return eventLink(event, `${pinMark(event)}${e(event.title)}`, window.clubMemberLabel.taggedLine(statusTag(event, status), boxDetail(event, status)));
+      if (status) return eventLink(event, `${pinMark(event)}${e(event.title)}`, statusTag(event, status));
       return eventLink(event, e(event.title), event.cancelled ? '취소' : '마무리 완료');
     }
 
