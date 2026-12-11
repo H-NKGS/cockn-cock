@@ -55,7 +55,8 @@ export async function issueOrganizer(scope, name, birthdayInput) {
 
 // The 운영 권한 for someone already on the 회원 명단 (ROLES.md 2단계): the same account, id and PIN. One who signs in with
 // a birthday or a temporary number opens the 운영 메뉴 only after setting their own (api.mjs refuses until then). They
-// stay signed in, but no longer than an organiser's sign-in lasts (auth.mjs adminSessionAge). As when issuing, a second
+// stay signed in, but no longer than an organiser's sign-in lasts (auth.mjs adminSessionAge, 180 days like a member's
+// since 환씨 결정 2026-12-11). As when issuing, a second
 // organiser of the same name is refused.
 export async function grantOrganizer(scope, id) {
   const row = await sql(scope.DB, 'SELECT name, organizer FROM members WHERE id = ? AND club_id = ? AND active = 1',

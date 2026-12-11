@@ -2,9 +2,10 @@ import { audit, organizerActor } from './audit.mjs';
 
 const encoder = new TextEncoder();
 // Members stay signed in on their phone for half a year (사용자 결정, 2026-11-26: name and 6 digits once, not every
-// visit); a PIN change or a reset by the organisers still ends it (credential_version).
+// visit); a PIN change or a reset by the organisers still ends it (credential_version). Organisers stay signed in
+// just as long (환씨 결정 2026-12-11, was 30 days).
 const memberSessionAge = 180 * 24 * 60 * 60;
-export const adminSessionAge = 30 * 24 * 60 * 60;
+export const adminSessionAge = memberSessionAge;
 const invalidLogin = '입력한 로그인 정보를 확인해 주세요.';
 const attemptWindow = 15 * 60;
 const loginNamespace = 'pin-login';
@@ -116,7 +117,7 @@ function cookieName(request, env) {
   return new URL(request.url).protocol === 'https:' ? '__Host-' + scope : scope + '-dev';
 }
 
-// The 운영 권한 keeps the organisers' 30 days (the home-screen app); members stay signed in for half a year (#44).
+// Members (#44) and, since 환씨 결정 2026-12-11, organisers alike stay signed in for half a year.
 function sessionCookie(request, env, token = '', organizer = false) {
   const name = cookieName(request, env);
   const secure = name.startsWith('__Host-') ? '; Secure' : '';
