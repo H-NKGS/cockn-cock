@@ -1116,6 +1116,10 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 /* The demo's 운영진 · 회원 switch in the phone menu, as at the foot of the sidebar. */
 .mobile-nav-account { margin: var(--space-16) var(--space-8) 0; padding-top: var(--space-16); border-top: 1px solid var(--menu-line); }
 .mobile-nav-account .view-switch .btn-text { color: var(--menu-text-2); }
+/* 체험 처음부터 다시 (가상 체험만, 환씨 결정 2026-12-11): under 운영진·회원 in the menu, a quiet text button on its own line. */
+.demo-reset { display: flex; min-height: var(--touch-target); margin: var(--space-8) 0 0 var(--space-8); color: var(--menu-text-2); }
+.demo-reset:hover { background: var(--menu-hover); }
+.mobile-nav-account .demo-reset { margin-left: 0; }
 .mobile-nav-account .view-switch .btn-text:hover { background: var(--menu-hover); }
 
 /* TODAY (사용자 결정 2026-11-29): inside the first card of both homes, never above it. Events today that are not the big

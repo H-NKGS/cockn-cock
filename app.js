@@ -176,7 +176,7 @@
     <div class="menu-panel"><header class="mobile-nav-header">${brand()}</header><div class="mobile-nav-links">
       ${platformHome ? `<a class="platform-link" href="${escape(platformHome)}">콕콕콕! 모임 목록</a>` : ''}
       ${menuLinks(menuPage(), memberView(currentRoute))}
-      <div class="mobile-nav-account">${viewSwitch(memberView(currentRoute))}</div>
+      <div class="mobile-nav-account">${viewSwitch(memberView(currentRoute))}${demoReset()}</div>
     </div></div>`;
 
     navScroll = Math.max(window.scrollY, 0);
@@ -221,6 +221,10 @@
     finish();
   }
   // 보기 전환 (ROLES.md 3단계): in the live club the sign-in decides the menus; here the visitor picks a view.
+  // 체험 처음부터 다시 (환씨 결정 2026-12-11): under 운영진·회원 in the menu (both views); asks once (screens.js demoResetDialog).
+  function demoReset() {
+    return '<button class="btn btn-text btn-small demo-reset" type="button" data-action="open-demo-reset">체험 처음부터 다시</button>';
+  }
   function viewSwitch(member) {
     return `<nav class="view-switch" aria-label="보기 전환">${[['home', '운영진', !member], ['member', '회원', member]].map(([route, label, on]) =>
       `<a class="btn btn-small ${on ? 'btn-secondary' : 'btn-text'}" href="#${route}" data-route="${route}"${on ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
@@ -240,6 +244,7 @@
             <span class="sidebar-user-info"><strong>${member ? escape(state.members.find(item => item.id === model.demoMe)?.name ?? '회원') : '모임 운영진'}</strong><small>가상 데이터 체험</small></span>
           </div>
           ${viewSwitch(member)}
+          ${demoReset()}
         </div>
       </aside>
       <div class="main-shell${schedule ? ' schedule-shell' : ''}">
@@ -648,6 +653,17 @@
     const event = state.events.find(item => item.id === id);
     const openTypes = ['event','notice','repeat','vote','attendance','guest','share','actions','roster','status'];
     if (action === 'open-member') return routeTo(`members/${id || 'new'}`);
+    // 체험 처음부터 다시: the menu closes at once and the ask takes its place; closing the ask goes back to the menu button.
+    if (action === 'open-demo-reset') {
+      const opener = mobileNav.contains(control) ? app.querySelector('.topbar-menu') : control;
+      if (mobileNav.open) closeMobileMenu(false, true);
+      return openDialog('demo-reset', '', opener);
+    }
+    if (action === 'confirm-demo-reset') {
+      model.reset();
+      window.location.hash = '#home';
+      return window.location.reload();
+    }
     // 게스트 신청 (the live add-guest, remove-guest): + 게스트 추가 unfolds the add row; × takes back one's own 신청.
     if (action === 'add-guest') {
       const row = app.querySelector(`#${CSS.escape(control.getAttribute('aria-controls'))}`);
