@@ -152,8 +152,12 @@ p { line-height: 1.58; }
 @media (hover: hover) { .event-link:hover > svg { color: var(--court); translate: 3px 0; } }
 /* 일정 줄의 날짜 칸 (시안: 일정 섹션 정보 순서, member-label.mjs eventWhen): month.day over the day of the week and the
    start, before the title, so a list of 일요 정기 운동 reads by date. */
-/* 일정 줄의 날짜 (투표·공지 화면 규칙 2026-12-09): one line under the title in the one date shape, "11월 29일 (일) 10:00". */
+/* 일정 줄의 날짜 (투표·공지 화면 규칙 2026-12-09): one line under the title in the one date shape, "11월 29일 (일) 10:00",
+   then the place ("· 장소", 환씨 결정 2026-12-11) in the text colour. */
 .event-when { display: block; color: var(--ink); font-size: var(--t3); font-weight: 400; line-height: 1.45; }
+/* 일정 줄 위계 (환씨 결정 2026-12-11): the title of an event row at --t2 600 over the date line and the tag line, on the
+   운영진 lists (상자, 달력, 끝난 일정) and the members' event rows alike. */
+.event-list .event-link strong, .member-record[data-date] .member-record-link strong { font-size: var(--t2); font-weight: 600; line-height: 1.5; }
 /* A quiet line above a list on the page: what the list is (or how many), and one text action at its end. */
 .list-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: var(--touch-target); color: var(--muted); font-size: var(--t3); }
 .list-tools :is(h2, p) { margin: 0; color: inherit; font-size: inherit; font-weight: 400; letter-spacing: 0; }
@@ -457,31 +461,32 @@ button.name-chip { cursor: pointer; }
 .calendar-dialog .calendar { padding-block: 0 var(--space-4); }
 .calendar-dialog .calendar-selection { margin-block-start: var(--space-8); }
 .calendar-other-dates :is(.event-link small, .member-record-meta) { color: var(--muted-soft); }
-/* 일정 탭 상자 (환씨 결정 2026-12-11, DESIGN.md 5): four white boxes, each head words at --t2 600 and a grey "n개";
-   the rows inside as any list, without the page list's outer lines. */
+/* 일정 탭 묶음 (환씨 결정 2026-12-11, DESIGN.md 5): four groups 24px apart, each its words at --t2 600 and a grey "n개"
+   at --t3 on the grey page, then a white box (16px corners) of its rows, without the page list's outer lines. */
 .calendar-other-dates { gap: var(--space-12); }
-.event-box { padding: var(--space-4) var(--space-16); border-radius: 15px; background: var(--surface); scroll-margin-top: var(--space-16); }
-.event-box:focus { outline: none; }
-.event-box-head { display: flex; align-items: center; gap: var(--space-8); min-height: var(--touch-target); }
+.event-group { display: grid; gap: var(--space-8); scroll-margin-top: var(--space-16); }
+.event-group + .event-group { margin-top: var(--space-12); }
+.event-group:focus { outline: none; }
+.event-box { padding: 0 var(--space-16); border-radius: 16px; background: var(--surface); }
+.event-box-head { display: flex; align-items: baseline; gap: var(--space-8); }
 .event-box-head h2 { margin: 0; font-size: var(--t2); font-weight: 600; line-height: 1.5; }
-.event-box-count { color: var(--muted); font-size: var(--t2); line-height: 1.5; }
-.event-page .event-box .event-list { border-block: 0; border-top: 1px solid var(--line); }
+.event-box-count { color: var(--muted); font-size: var(--t3); line-height: 1.5; }
+.event-page .event-box .event-list { border-block: 0; }
 .event-box .event-link small { color: var(--muted); }
 /* 일정 상태 딱지 (환씨 결정 2026-12-10, 색 정리 2026-12-11): a square tag, not a pill — 4px corners, 24px high, --t3 600,
    no border. Colour means three states only: 마감 임박, 투표 중, 마무리 중. 투표 마감, 비공개, 투표 대기, 투표 없음 and
-   the finished ones are grey. */
+   the finished ones are grey. A row's tag says the time with it after a "·" at 400 ("마감 임박 · 22시간 남음"), one line. */
 .stage-tag { display: inline-flex; align-items: center; min-height: 24px; padding: 0 var(--space-8); border-radius: 4px; background: var(--gray-100); color: var(--gray-700); font-size: var(--t3); font-weight: 600; line-height: 1.5; white-space: nowrap; vertical-align: middle; }
 .stage-tag[data-box="voting"] { background: var(--lime); color: var(--ink); }
 .stage-tag[data-box="soon"] { background: var(--error-soft); color: var(--error); }
 .stage-tag[data-box="wrapup"] { background: var(--ink); color: var(--white); }
-/* First on a row's grey line ("[투표 중] 마감 …"), the words after it. */
+.tag-dot { font-weight: 400; white-space: pre; }
+/* First on a row's third line ("[마무리 중 · 1일 지남] 마무리 확정 전"), the words after it. */
 .event-link small .stage-tag, .event-link small .stage-today { margin-right: var(--space-8); }
 /* On the members' rows the parts sit 16px apart with a "·" (share.css); after the tag, 8px and no "·" (a wrapped part
    still starts at the edge). */
 .member-record-parts > span > .record-tag { display: inline-flex; align-items: center; padding-left: var(--space-16); margin-right: calc(var(--space-8) - var(--space-16)); }
 .member-record-parts > span > .record-tag::before, .member-record-parts > span > .record-tag + span::before { content: none; }
-/* 마감 임박's "마감 오늘 22:00": the one part of a row's grey line in the error colour. */
-.deadline-due { color: var(--error); font-weight: 600; }
 /* A cancelled event says so on the 회차 화면 with the way back; 일정 취소 itself is in the 회차 메뉴. */
 .event-cancelled { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--t3); word-break: keep-all; }
 .event-cancelled p { flex: 1 1 14rem; }

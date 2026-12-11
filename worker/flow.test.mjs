@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { awaitingVote, eventBoxes, eventStage, eventStatus, flowOrder, koreanNow, memberBox, memberOrder, statusCounts } from './public/flow.mjs';
-import { boxLine, boxTitles, deadlineFact, homeTop, stageTag, statusLabels } from './public/member-label.mjs';
+import { boxLine, boxTitles, deadlineFact, homeTop, rowTag, stageTag, statusLabels } from './public/member-label.mjs';
 
 // FLOW.md 7장의 상황들. 지금은 2026-11-26(목) 12:00, 한국 시각.
 const now = { day: '2026-11-26', minute: '2026-11-26T12:00' };
@@ -161,14 +161,18 @@ test('members see a tag only for what they can act on', () => {
 
 test('a box row says what that state needs', () => {
   const plain = value => value;
-  assert.equal(boxLine('soon', { deadline: '2026-11-26T22:00', today: now.day, silent: 4 }, plain), '<span class="deadline-due">마감 오늘 22:00</span> · 미응답 4명');
-  assert.equal(boxLine('soon', { deadline: '2026-11-27T09:00', today: now.day, silent: 0 }, plain), '<span class="deadline-due">마감 내일 09:00</span> · 미응답 0명');
-  assert.equal(boxLine('voting', { deadline: '2026-12-12T10:00', today: now.day, silent: 2 }, plain), '마감 12월 12일 (토) 10:00 · 미응답 2명');
+  // 줄임 (환씨 결정 2026-12-11): no 미응답, no 마감 date on a row; only 투표 마감's numbers and 마무리 중's 지금 단계 stay.
+  for (const box of ['soon', 'voting', 'draft', 'waiting', 'novote']) assert.equal(boxLine(box, { coming: 1, absent: 1, step: '출석 체크 전' }, plain), '');
   assert.equal(boxLine('closed', { coming: 12, absent: 3 }, plain), '참석 12명 · 불참 3명');
-  assert.equal(boxLine('wrapup', { late: 2, step: '마무리 기록 전' }, plain), '2일 지남 · 마무리 기록 전');
-  assert.equal(boxLine('draft', {}, plain), '회원에게 아직 안 보여요');
-  assert.equal(boxLine('waiting', {}, plain), '투표를 아직 안 열었어요');
-  assert.equal(boxLine('novote', { place: '가상 체육관' }, plain), '가상 체육관');
+  assert.equal(boxLine('wrapup', { late: 2, step: '마무리 기록 전' }, plain), '마무리 기록 전');
+  assert.equal(boxLine('today', {}, plain), '출석 체크');
+  // The tag says the time with it (deadlineRemain), one line: 마감 임박 · 22시간 남음, 투표 중 · 4일 남음, 마무리 중 · 1일 지남.
+  const tagNow = { day: '2026-11-26', minute: '2026-11-26T12:00' };
+  assert.equal(rowTag('soon', { deadline: '2026-11-27T10:00' }, tagNow), '<span class="stage-tag" data-box="soon">마감 임박<span class="tag-dot"> · </span>22시간 남음</span>');
+  assert.match(rowTag('voting', { deadline: '2026-11-30T15:30' }, tagNow), />투표 중<span class="tag-dot"> · <\/span>4일 남음<\/span>$/);
+  assert.match(rowTag('soon', { deadline: '2026-11-26T12:40' }, tagNow), /40분 남음/);
+  assert.match(rowTag('wrapup', { late: 1 }, tagNow), />마무리 중<span class="tag-dot"> · <\/span>1일 지남<\/span>$/);
+  for (const box of ['closed', 'draft', 'waiting', 'novote']) assert.doesNotMatch(rowTag(box, { deadline: '2026-11-30T15:30', late: 1 }, tagNow), /tag-dot/);
   assert.match(stageTag('soon'), /<span class="stage-tag" data-box="soon">마감 임박<\/span>/);
   assert.match(stageTag('today'), /TODAY/);
   // 마무리 전 → 마무리 중 (환씨 결정 2026-12-11); the 지금 단계 words keep 전.

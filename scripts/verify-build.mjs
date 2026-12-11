@@ -141,7 +141,11 @@ const demoEvents = openDemo(() => '#events').html;
 const boxHeads = [...demoEvents.matchAll(/<h2 id="box-(\w+)-title">([^<]*)<\/h2>/g)].map(match => `${match[1]}:${match[2]}`);
 const boxOrder = ['today:오늘', 'voting:투표 중', 'wrapup:마무리할 일정', 'upcoming:다가오는 일정'];
 assert(boxHeads.length >= 2 && boxHeads.every((head, index) => index === 0 || boxOrder.indexOf(head) > boxOrder.indexOf(boxHeads[index - 1])) && boxHeads.every(head => boxOrder.includes(head)), `the 일정 boxes: ${boxHeads}`);
-assert.match(demoEvents, /<section class="event-box" id="box-voting"[^]*?<small><span class="stage-tag" data-box="(soon|voting)">/);
+// 묶음 머리는 흰 상자 밖, 줄은 제목 / 날짜 시간 · 장소 / 남은 시간이 든 딱지 (환씨 결정 2026-12-11), 미응답 없음.
+assert.match(demoEvents, /<section class="event-group" id="box-voting"[^>]*><header class="event-box-head"><h2 id="box-voting-title">투표 중<\/h2><span class="event-box-count">\d+개<\/span><\/header>\s*<div class="event-box"><ul class="event-list">/);
+assert.match(demoEvents, /<span class="event-when"><time datetime="[^"]+">[^<]+<\/time> · [^<]+<\/span><small><span class="stage-tag" data-box="(soon|voting)">(마감 임박|투표 중)<span class="tag-dot"> · <\/span>\d+(일|시간|분) 남음<\/span><\/small>/);
+assert.match(demoEvents, /data-box="wrapup">마무리 중<span class="tag-dot"> · <\/span>\d+일 지남<\/span>[^<]/);
+assert.doesNotMatch(demoEvents, /미응답 \d+명/);
 assert.doesNotMatch(demoEvents, /data-box="(planned|draft)">(예정|준비 중)/);
 // 회원 화면 (환씨 결정 2026-12-11): only 마감 임박, 투표 중 and 투표 마감, first on the row's grey line; no 운영 state.
 for (const hash of ['#member', '#member-events']) {
@@ -149,6 +153,7 @@ for (const hash of ['#member', '#member-events']) {
   const tags = [...page.matchAll(/class="stage-tag" data-box="(\w+)"/g)].map(match => match[1]);
   assert(tags.length && tags.every(tag => ['soon', 'voting', 'closed'].includes(tag)), `${hash} tags: ${tags}`);
   assert.equal([...page.matchAll(/<span class="member-record-meta member-record-parts"><span><span class="record-tag"><span class="stage-tag"/g)].length, tags.length, `${hash} puts each tag first on the grey line`);
+  assert.doesNotMatch(page, /member-record-parts"><span>(?:(?!<\/a>)[^])*?<span>마감 \d+월/, `${hash} rows have no 마감 date line`);
 }
 assert.match(demoHome, /data-action="open-event">[^]*?새 일정 만들기<\/button>/);
 // The 운영 홈's first card is the members' vote card (사용자 요청 2026-11-29).

@@ -2106,7 +2106,7 @@ if (clubPage && club.name) {
     if (event.persisted) void initialize();
   });
   document.addEventListener('visibilitychange', checkSession);
-  // 마감 한 줄: "마감 3시간 전" says it again every minute the page is shown, and at once when it comes back.
+  // 마감 한 줄: "마감 3시간 남음" says it again every minute the page is shown, and at once when it comes back.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDeadlines(main); });
   await initialize();
   setInterval(refreshVoteCounts, 15_000);

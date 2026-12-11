@@ -71,7 +71,7 @@
   const pinLimit = 3;
   const kindLabels = {regular:'정기', flash:'번개', match:'대회', social:'모임'};
   const helpers = {escape, icon, dateLabel, addDays, today, counts, attendanceCounts, stats, avatar, deadlinePassed, settlement, qualification, brandAsset,
-    flowEvents, flowFacts, stageLine, finishedEvents, eventBoxes, boxOf, boxDetail, boxRowLine, pinMark, kindPrefix, kindLabels, defaultTab, pinLimit, flowNow, calendar, selectedCalendarDate, eventDone, onlyUnmarked, othersOpen, justChecked};
+    flowEvents, flowFacts, stageLine, finishedEvents, eventBoxes, boxOf, boxDetail, boxRowLine, statusTag, pinMark, kindPrefix, kindLabels, defaultTab, pinLimit, flowNow, calendar, selectedCalendarDate, eventDone, onlyUnmarked, othersOpen, justChecked};
   let currentRoute = {page:'home'};
   let dialogTrigger;
   let toastTimer;
@@ -299,18 +299,20 @@
   function boxOf(event) {
     return flow.eventStatus(flowEvent(event), flowNow);
   }
-  // A row's grey line in a box or the 달력 (the live boxRowLine): its state tag (none in the 오늘 box), then boxLine.
+  // A row's third line in a box (the live boxRowLine): its state tag with the time left (none in the 오늘 box), then boxLine.
   function boxRowLine(event, box) {
     const status = boxOf(event);
-    return box === 'today' ? boxDetail(event, status) : window.clubMemberLabel.taggedLine(status, boxDetail(event, status));
+    return box === 'today' ? boxDetail(event, status) : window.clubMemberLabel.taggedLine(statusTag(event, status), boxDetail(event, status));
+  }
+  // The tag of a row (the live statusTag, member-label.mjs rowTag): 마감 임박 · 22시간 남음, 마무리 중 · 1일 지남.
+  function statusTag(event, status) {
+    return window.clubMemberLabel.rowTag(status, {deadline:`${event.deadline}T${event.deadlineTime || '23:59'}`,
+      late:Math.round((Date.parse(today) - Date.parse(event.date)) / 86400000)}, flowNow);
   }
   function boxDetail(event, box) {
     const report = counts(event);
-    const late = Math.round((Date.parse(today) - Date.parse(event.date)) / 86400000);
     const label = window.clubMemberLabel;
-    return `${escape(kindPrefix(event))}${label.boxLine(box, {deadline:`${event.deadline}T${event.deadlineTime || '23:59'}`, today, silent:report.pending,
-      coming:report.yes, absent:report.no, late, step:label.wrapupStep(attendanceCounts(event).present > 0, settlement(event).recorded),
-      place:event.place, voteEnabled:event.voteEnabled}, escape)}`;
+    return `${label.boxLine(box, {coming:report.yes, absent:report.no, step:label.wrapupStep(attendanceCounts(event).present > 0, settlement(event).recorded)}, escape)}`;
   }
   // Every unfinished event in the 운영 홈 order: pinned first, then today, a vote closing within a day, wrap-ups...
   function flowEvents() {

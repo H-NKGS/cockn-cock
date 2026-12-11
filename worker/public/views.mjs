@@ -2,7 +2,7 @@ import { shuttlecockMark } from './shuttlecock.mjs';
 import { loadingCenter, shellSkeleton } from './skeleton.mjs';
 import { awaitingVote, eventBoxes, eventStatus, finished, flowOrder, koreanNow, memberBox, memberOrder, statusCounts } from './flow.mjs';
 import { calendarBlock, calendarButton, calendarDayPanel } from './calendar.mjs';
-import { boxLine, boxTitles, deadlineFact, homeTop, stageTag, taggedLine, wrapupStep, eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine, nameNotes, nameBox, guestSection, guestFeeLine, guestLevelChoices, guestInviter, newVoteOptions, voteOptions, voteSlots, optionLabel, optionName, attending, comingCount, optionKeys, voteOptionsEditor, voteOpenWords, firstTabLabel, deadlinePicker, deadlinePresetOf, capacityStepper } from './member-label.mjs';
+import { boxLine, boxTitles, deadlineFact, homeTop, rowTag, stageTag, taggedLine, wrapupStep, eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine, nameNotes, nameBox, guestSection, guestFeeLine, guestLevelChoices, guestInviter, newVoteOptions, voteOptions, voteSlots, optionLabel, optionName, attending, comingCount, optionKeys, voteOptionsEditor, voteOpenWords, firstTabLabel, deadlinePicker, deadlinePresetOf, capacityStepper } from './member-label.mjs';
 
 // Markup follows the demo (app.js, screens.js, share.js) so both share styles.css and share.css. See DESIGN.md.
 const escapeChars = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -342,7 +342,7 @@ function voteCard(event, vote, eligible, voteSaved = false, signedIn = true, { h
   // (the grey place bar is 112px) and left a lone "·" at the end of the first line (점검 2026-11-29).
   const head = `<p class="vote-when">${esc(dateLabel(event.date))} <span class="nowrap">${esc(event.time)}–${esc(event.endTime)}</span></p>
     <p class="vote-when">${placeText(event)}</p>`;
-  // 마감 한 줄 (사용자 결정 2026-12-09): "20명 참여 · 마감 3시간 전 ›" left the head for the foot of the card, under the
+  // 마감 한 줄 (사용자 결정 2026-12-09): "20명 참여 · 마감 3시간 남음 ›" left the head for the foot of the card, under the
   // button row on the right, in every state (마감, 결과, 로그인 전); it opens 투표 현황 (app.mjs, member-label.mjs).
   const status = voteStatusLine(event.id, answered, event.deadline, event.canVote && !event.cancelled, Date.now(), icon('chevron-right', 16), esc,
     'vote-status', event.counts?.guests ?? 0);
@@ -516,24 +516,23 @@ function recordCard(record, { detail = true, title = '내 기록', attended = nu
 }
 
 // One event or notice in the member lists (홈, 일정, 공지); the whole row opens it in the shell. 투표·공지 화면 규칙
-// (사용자 결정 2026-12-09): the title, then when in the one date shape (member-label.mjs eventWhen, as in the 운영진
-// list), then a grey line of the kind and place, where the member stands (응답 완료, 대기 n번, 취소됨) and, while the
-// vote is open, 마감 …; the row ends in › alone (no 투표하기 · 일정 확인 words).
-// 회원 일정 줄의 딱지 (환씨 결정 2026-12-10, 자리 2026-12-11): only 마감 임박, 투표 중 and 투표 마감 (flow.mjs
-// memberBox), first on the grey line as on the 운영진 rows; the 운영 states (마무리 중, 비공개 …) never show here.
+// (사용자 결정 2026-12-09, 줄 모양 환씨 결정 2026-12-11, as the 운영진 rows): the title, then "날짜 시간 · 장소" (and the
+// kind when it is not 정기, member-label.mjs eventWhen), then the tag with the time left and, in grey, where the member
+// stands (응답 완료, 대기 n번, 취소됨); the row ends in › alone (no 투표하기 · 일정 확인 words, no 마감 날짜 줄).
+// 회원 일정 줄의 딱지 (환씨 결정 2026-12-10): only 마감 임박, 투표 중 and 투표 마감 (flow.mjs memberBox); the 운영 states
+// (마무리 중, 비공개 …) never show here.
 function memberTag(event) {
-  const box = memberBox(event, koreanNow());
-  return box ? `<span class="record-tag">${stageTag(box)}</span>` : '';
+  const now = koreanNow();
+  const box = memberBox(event, now);
+  return box ? `<span class="record-tag">${rowTag(box, { deadline: event.deadline }, now)}</span>` : '';
 }
 
 function memberEventRow(event, signedIn) {
   const state = memberEventState(event, signedIn);
   const stands = ['투표하기', '일정 확인'].includes(state.row) ? '' : state.row;
-  const facts = [kindPrefix(event).replace(/ · $/, ''), event.place ?? '', stands, event.canVote && event.deadline ? deadlineWords(event.deadline) : '']
-    .filter(Boolean).map(part => `<span>${esc(part)}</span>`).join('');
-  const line = memberTag(event) + facts;
+  const line = memberTag(event) + (stands ? `<span>${esc(stands)}</span>` : '');
   return `<li class="member-record" data-date="${esc(event.date)}"><a class="member-record-link" href="#event/${encodeURIComponent(event.id)}">
-    <span><strong>${pinMark(event)}${esc(event.title)}</strong>${eventWhen(esc(event.date), esc(event.time))}${line ? `<span class="member-record-meta member-record-parts"><span>${line}</span></span>` : ''}</span>
+    <span><strong>${pinMark(event)}${esc(event.title)}</strong>${eventWhen(esc(event.date), esc(event.time), esc(event.place ?? ''), esc(kindPrefix(event).replace(/ · $/, '')))}${line ? `<span class="member-record-meta member-record-parts"><span>${line}</span></span>` : ''}</span>
     <span class="member-record-arrow" aria-hidden="true">${icon('chevron-right', 18)}</span></a></li>`;
 }
 
@@ -1043,13 +1042,15 @@ export function eventForm(event, id = '', answered = {}, defaultCapacity = null,
 
 const sessionTabs = [['poll', '참석 투표'], ['attendance', '출석 체크'], ['settlement', '마무리']];
 
-// One event in the 일정 list: the whole row opens its detail (FLOW.md 5 운영 일정 화면).
+// One event in the 일정 list: the whole row opens its detail (FLOW.md 5 운영 일정 화면). 줄 위계 (환씨 결정 2026-12-11):
+// the title at --t2 600, "날짜 시간 · 장소" (and the kind when it is not 정기) in the text colour, then the tag line.
 function eventLink(event, title, detail) {
-  return `<li data-date="${esc(event.date)}"><button type="button" class="event-link" data-action="open-event" data-id="${esc(event.id)}"><span><strong>${title}</strong>${eventWhen(esc(event.date), esc(event.time))}<small>${detail}</small></span>${icon('chevron-right', 18)}</button></li>`;
+  return `<li data-date="${esc(event.date)}"><button type="button" class="event-link" data-action="open-event" data-id="${esc(event.id)}"><span><strong>${title}</strong>${eventWhen(esc(event.date), esc(event.time), esc(event.place ?? ''), esc(kindPrefix(event).replace(/ · $/, '')))}${detail ? `<small>${detail}</small>` : ''}</span>${icon('chevron-right', 18)}</button></li>`;
 }
 
-// 일정 (#event): 계획된 일정 n개 with the 달력 button, then the unfinished events in four boxes (환씨 결정 2026-12-11,
-// flow.mjs eventBoxes): a white box each, its head the words and a grey "n개", each row's grey line led by its state tag;
+// 일정 (#event): 계획된 일정 n개 with the 달력 button, then the unfinished events in four groups (환씨 결정 2026-12-11,
+// flow.mjs eventBoxes): each its words and a grey "n개" on the page, then a white box of its rows, each row's third line
+// led by its state tag;
 // then the finished ones (마무리 확정 or 취소) folded under 끝난 일정, latest first. Each box has an id (#box-voting) the
 // 운영 홈's tiles scroll to.
 function eventList(events) {
@@ -1065,33 +1066,34 @@ function eventList(events) {
     ${past.length ? `<details class="event-past"><summary>끝난 일정 ${past.length}개${icon('chevron-right', 16)}</summary><ul class="event-list">${past.map(event => eventRow(event, now)).join('')}</ul></details>` : ''}</div>`;
 }
 
-// One 일정 상자 (screens.js eventBoxSection has the same markup).
+// One 일정 묶음 (screens.js eventBoxSection has the same markup): the head on the grey page, the rows in a white box.
 function eventBoxSection(box, rows) {
-  return `<section class="event-box" id="box-${box}" aria-labelledby="box-${box}-title" tabindex="-1"><header class="event-box-head"><h2 id="box-${box}-title">${boxTitles[box]}</h2><span class="event-box-count">${rows.length}개</span></header>
-    <ul class="event-list">${rows.join('')}</ul></section>`;
+  return `<section class="event-group" id="box-${box}" aria-labelledby="box-${box}-title" tabindex="-1"><header class="event-box-head"><h2 id="box-${box}-title">${boxTitles[box]}</h2><span class="event-box-count">${rows.length}개</span></header>
+    <div class="event-box"><ul class="event-list">${rows.join('')}</ul></div></section>`;
 }
 
-// The grey line of a row in a box or the 달력: its state tag (none in the 오늘 box), then the event's 종류 when it is not
-// 정기 and that state's words (member-label.mjs boxLine).
+// The third line of a row in a box: its state tag with the time left (member-label.mjs rowTag; none in the 오늘 box), then
+// that state's grey words (boxLine).
 function boxRowLine(event, box, now) {
   const status = eventStatus(event, now);
-  return box === 'today' ? boxDetail(event, status, now) : taggedLine(status, boxDetail(event, status, now));
+  return box === 'today' ? boxDetail(event, status) : taggedLine(statusTag(event, status, now), boxDetail(event, status));
 }
 
-function boxDetail(event, status, now) {
+function statusTag(event, status, now) {
+  return rowTag(status, { deadline: event.deadline, late: Math.round((Date.parse(now.day) - Date.parse(event.date)) / 86400000) }, now);
+}
+
+function boxDetail(event, status) {
   const counts = event.counts ?? {};
-  const late = Math.round((Date.parse(now.day) - Date.parse(event.date)) / 86400000);
-  return `${esc(kindPrefix(event))}${boxLine(status, { deadline: event.deadline, today: now.day, silent: event.waiting ?? 0,
-    coming: comingCount(counts), absent: counts.no ?? 0, late, step: wrapupStep(event.checked, event.recorded),
-    place: event.place, voteEnabled: event.voteEnabled }, esc)}`;
+  return boxLine(status, { coming: comingCount(counts), absent: counts.no ?? 0, step: wrapupStep(event.checked, event.recorded) }, esc);
 }
 
-// One row of a date in the 달력 dialog or of 끝난 일정: an unfinished event's grey line starts with its state tag (TODAY on
+// One row of a date in the 달력 dialog or of 끝난 일정: an unfinished event's third line starts with its state tag (TODAY on
 // the day), as in the boxes; a finished one says it was wrapped up or cancelled.
 export function eventRow(event, now = koreanNow()) {
   const status = eventStatus(event, now);
-  if (status) return eventLink(event, `${pinMark(event)}${esc(event.title)}`, taggedLine(status, boxDetail(event, status, now)));
-  return eventLink(event, esc(event.title), esc(`${kindPrefix(event)}${event.cancelled ? '취소' : '마무리 완료'}`));
+  if (status) return eventLink(event, `${pinMark(event)}${esc(event.title)}`, taggedLine(statusTag(event, status, now), boxDetail(event, status)));
+  return eventLink(event, esc(event.title), event.cancelled ? '취소' : '마무리 완료');
 }
 
 // 일정 상세 머리 (환씨 결정 2026-12-10): one white box — the state tag and the 일정 메뉴 (···) on one line, the title at

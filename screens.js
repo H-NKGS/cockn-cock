@@ -4,7 +4,7 @@
 
   function makeView(helpers) {
     const { escape: e, icon, dateLabel, today, counts, stats, deadlinePassed, settlement, qualification,
-      flowEvents, flowFacts, stageLine, finishedEvents, eventBoxes, boxOf, boxDetail, boxRowLine, pinMark, kindPrefix, kindLabels, defaultTab, calendar, selectedCalendarDate, eventDone } = helpers;
+      flowEvents, flowFacts, stageLine, finishedEvents, eventBoxes, boxOf, boxDetail, boxRowLine, statusTag, pinMark, kindPrefix, kindLabels, defaultTab, calendar, selectedCalendarDate, eventDone } = helpers;
     const { genderChoices, gradeChoices, memberFacts, memberNameTag, voteOptions, voteSlots, optionLabel, optionName, attending } = window.clubMemberLabel;
 
     function action(text, name, id, options = {}) {
@@ -59,28 +59,28 @@
     }
 
     // One event in the 일정 list: the whole row opens its detail (the live eventLink, FLOW.md 5 운영 일정 화면).
-    // 투표·공지 화면 규칙 (2026-12-09): the title, its date in the one shape (member-label.mjs eventWhen), what to do now.
+    // 줄 위계 (환씨 결정 2026-12-11): the title, "날짜 시간 · 장소" (member-label.mjs eventWhen, the kind when not 정기), the tag line.
     function eventLink(event, title, detail) {
       const path = eventPath(event, defaultTab(event));
-      return `<li data-date="${e(event.date)}"><a class="event-link" href="#${path}" data-route="${path}"><span><strong>${title}</strong>${window.clubMemberLabel.eventWhen(event.date, event.time)}<small>${detail}</small></span>${icon('chevron-right', 18)}</a></li>`;
+      return `<li data-date="${e(event.date)}"><a class="event-link" href="#${path}" data-route="${path}"><span><strong>${title}</strong>${window.clubMemberLabel.eventWhen(e(event.date), e(event.time), e(event.place ?? ''), e(kindPrefix(event).replace(/ · $/, '')))}${detail ? `<small>${detail}</small>` : ''}</span>${icon('chevron-right', 18)}</a></li>`;
     }
 
-    // One row of a date in the 달력 dialog or of 끝난 일정 (the live eventRow): an unfinished event's grey line starts
+    // One row of a date in the 달력 dialog or of 끝난 일정 (the live eventRow): an unfinished event's third line starts
     // with its state tag (TODAY on the day); a finished one says it was wrapped up or cancelled.
     function eventRow(event) {
       const status = boxOf(event);
-      if (status) return eventLink(event, `${pinMark(event)}${e(event.title)}`, window.clubMemberLabel.taggedLine(status, boxDetail(event, status)));
-      return eventLink(event, e(event.title), e(`${kindPrefix(event)}${event.cancelled ? '취소' : '마무리 완료'}`));
+      if (status) return eventLink(event, `${pinMark(event)}${e(event.title)}`, window.clubMemberLabel.taggedLine(statusTag(event, status), boxDetail(event, status)));
+      return eventLink(event, e(event.title), event.cancelled ? '취소' : '마무리 완료');
     }
 
-    // One 일정 상자 (the live eventBoxSection): the words and a grey "n개", no tag.
+    // One 일정 묶음 (the live eventBoxSection): the words and a grey "n개" on the page, the rows in a white box.
     function eventBoxSection(box, rows) {
-      return `<section class="event-box" id="box-${box}" aria-labelledby="box-${box}-title" tabindex="-1"><header class="event-box-head"><h2 id="box-${box}-title">${window.clubMemberLabel.boxTitles[box]}</h2><span class="event-box-count">${rows.length}개</span></header>
-        <ul class="event-list">${rows.join('')}</ul></section>`;
+      return `<section class="event-group" id="box-${box}" aria-labelledby="box-${box}-title" tabindex="-1"><header class="event-box-head"><h2 id="box-${box}-title">${window.clubMemberLabel.boxTitles[box]}</h2><span class="event-box-count">${rows.length}개</span></header>
+        <div class="event-box"><ul class="event-list">${rows.join('')}</ul></div></section>`;
     }
 
     // 일정 (the live eventList, 환씨 결정 2026-12-11): 계획된 일정 n개 with the 달력 button, the unfinished events in
-    // four boxes, then the finished ones folded under 끝난 일정.
+    // four groups, then the finished ones folded under 끝난 일정.
     function eventList(state) {
       const boxes = eventBoxes();
       const count = boxes.reduce((sum, [, list]) => sum + list.length, 0);
