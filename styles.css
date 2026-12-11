@@ -1111,7 +1111,7 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
    card: one white card (TODAY, the date, 일정 n개, 일정 더 보기 at its bottom right). Nothing today: no card, one line on
    the page (TODAY, the date · 일정 없음), starting where the page's other bare lines start (진행 중인 일정 n개, 최근 공지). */
 /* 운영 홈 윗부분 (환씨 결정 2026-12-10): TODAY, the date at --t1 600, a grey line of today's events, then three white tiles
-   (마감 임박 / 투표 중 / 마무리 전: the state's name over "n개", a 10px square in the tag colour before the name) and
+   (마감 임박 / 투표 중 / 마무리 중: the state's name over "n개", a 10px square in the tag colour before the name) and
    새 일정 만들기 across the width. */
 .home-today { display: grid; justify-items: start; gap: var(--space-4); }
 .home-today-date { margin: 0; font-size: var(--t1); font-weight: 600; line-height: 1.34; }

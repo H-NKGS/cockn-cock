@@ -353,7 +353,7 @@
       voting:head ? ['투표 중', deadlineText(event)] : [`미응답 ${waiting}명`, deadlineText(event)],
       closed:head ? ['투표 마감'] : ['투표 마감', `미응답 ${waiting}명`],
       today:['오늘', '출석 체크'],
-      wrapup:['마무리 전', `${late}일 지남`]
+      wrapup:['마무리 중', `${late}일 지남`]
     }[event.voteEnabled === false && ['waiting', 'voting', 'closed'].includes(stage) ? 'plain' : stage] ?? ['투표 없음'];
     const due = soon || stage === 'today' || stage === 'wrapup';
     return {stage, due, html:parts.map(part => `<span class="state-word ${due ? 'state-due' : 'state-quiet'}">${escape(part)}</span>`).join(' · ')};

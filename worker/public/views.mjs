@@ -923,7 +923,7 @@ function homeLast(last) {
 }
 
 
-// 운영 홈 윗부분 (member-label.mjs homeTop): TODAY and the date, today's events, the 마감 임박 · 투표 중 · 마무리 전 tiles
+// 운영 홈 윗부분 (member-label.mjs homeTop): TODAY and the date, today's events, the 마감 임박 · 투표 중 · 마무리 중 tiles
 // that open those boxes of the 일정 tab, and 새 일정 만들기.
 function homeHead(events, day) {
   const now = koreanNow();
@@ -1119,7 +1119,7 @@ export function eventScreen(events, detail, { tab = null, own = null, onlyUnmark
   const open = !settlement?.confirmed && !event.cancelled;
   const tools = boxActions(iconAction('more', 'event-menu', { id: event.id, label: `${event.title} 일정 메뉴` }));
   // The event names the screen: its title, one line of when and where, one line of where it stands — the words of its
-  // row in the list (일정 섹션 정보 순서, 사용자 승인 2026-11-30: a past event says 마무리 전 · n일 지남, not 공개 중 ·
+  // row in the list (일정 섹션 정보 순서, 사용자 승인 2026-11-30: a past event says 마무리 중 · n일 지남, not 공개 중 ·
   // 투표 마감), black when it is due. No box.
   const box = eventBox({ ...event, settled: Boolean(settlement?.confirmed) }, koreanNow());
   const head = eventHead(event, box, tools, deadlinePassed(event) || event.voteClosed) + cancelled;

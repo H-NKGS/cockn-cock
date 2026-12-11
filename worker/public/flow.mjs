@@ -4,7 +4,7 @@
 // now: { day: 'YYYY-MM-DD', minute: 'YYYY-MM-DDTHH:MM' }, both Korean time, as events store date and deadline.
 
 // draft 준비 (not public) · waiting 투표 대기 (public, closed, before the deadline) · voting 투표 중 · closed 투표 마감
-// (deadline passed, before the day) · today 당일 · wrapup 마무리 전 (day passed, 마무리 not confirmed) · done 끝 ·
+// (deadline passed, before the day) · today 당일 · wrapup 마무리 중 (day passed, 마무리 not confirmed) · done 끝 ·
 // cancelled 취소 (left the flow, FLOW.md 10).
 export function eventStage(event, now) {
   if (event.cancelled) return 'cancelled';
@@ -16,7 +16,7 @@ export function eventStage(event, now) {
   return event.open ? 'voting' : 'waiting';
 }
 
-// FLOW.md 4장: 상단 고정(고정한 순서) → 오늘 → 마감 24시간 안의 투표 → 마무리 전(오래된 것부터) → 열린 투표 →
+// FLOW.md 4장: 상단 고정(고정한 순서) → 오늘 → 마감 24시간 안의 투표 → 마무리 중(오래된 것부터) → 열린 투표 →
 // 비공개 준비 → 그 외 예정. Votes within a rank go by deadline, the rest by date and time.
 export function flowOrder(events, now) {
   const pinned = events.filter(event => event.pinnedAt && !finished(event, now))
@@ -46,7 +46,7 @@ function urgencyOrder(events, now) {
 
 // 일정 탭 상태별 상자 (환씨 결정 2026-12-10, FLOW.md 5): the 일정 tab sorts the unfinished events into boxes in this
 // order — 오늘 → 마감 임박 (an open vote closing within 24 hours, as flowOrder's) → 투표 중 → 투표 마감 (deadline passed,
-// before the day) → 마무리 전 → 준비 중 (not public) → 예정 (투표 대기, 투표 없는 일정 and the rest). Inside a box the
+// before the day) → 마무리 중 → 준비 중 (not public) → 예정 (투표 대기, 투표 없는 일정 and the rest). Inside a box the
 // nearest date and time come first; 상단 고정 only marks the row. The 운영 홈 keeps flowOrder.
 const boxOrder = ['today', 'soon', 'voting', 'closed', 'wrapup', 'draft', 'planned'];
 

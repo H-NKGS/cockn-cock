@@ -321,7 +321,7 @@
       const open = !event.finalized && !event.cancelled;
       const tools = boxActions(iconAction('more', 'open-actions', event.id, `${event.title} 일정 메뉴`, {kind: 'event'}));
       // The event names the screen (the live event head): its title, one line of when and where, one of where it stands —
-      // 시안: the same words as its row in the list (a past event says 마무리 전 · n일 지남, not 공개 중 · 투표 마감), black
+      // 시안: the same words as its row in the list (a past event says 마무리 중 · n일 지남, not 공개 중 · 투표 마감), black
       // when it is due.
       // 공개 안내 is what members read with the vote: last on 참석 투표 only, not above every tab.
       const notes = event.notes ? `<section class="event-notes-box stage-card"><header class="list-tools"><h2 class="stage-title">공개 안내</h2></header><p class="event-notes">${e(event.notes)}</p></section>` : '';
