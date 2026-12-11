@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { awaitingVote, eventBoxes, eventStage, eventStatus, flowOrder, koreanNow, memberBox, memberOrder, statusCounts } from './public/flow.mjs';
-import { boxLine, boxTitles, deadlineFact, eventWhen, homeTop, rowTag, stageTag, statusLabels } from './public/member-label.mjs';
+import { boxTitles, deadlineFact, eventWhen, homeTop, rowTag, stageTag, statusLabels } from './public/member-label.mjs';
 
 // FLOW.md 7장의 상황들. 지금은 2026-11-26(목) 12:00, 한국 시각.
 const now = { day: '2026-11-26', minute: '2026-11-26T12:00' };
@@ -163,14 +163,6 @@ test('members see a tag only for what they can act on', () => {
 });
 
 test('a box row says what that state needs', () => {
-  const plain = value => value;
-  // 줄임 (환씨 결정 2026-12-11): no 미응답, no 마감 date on a row; only 투표 마감's numbers and 마무리 중's 지금 단계 stay.
-  for (const box of ['soon', 'voting', 'draft', 'novote']) assert.equal(boxLine(box, { coming: 1, absent: 1, step: '출석 체크 전' }, plain), '');
-  assert.equal(boxLine('closed', { coming: 12, absent: 3 }, plain), '참석 12명 · 불참 3명');
-  assert.equal(boxLine('wrapup', { late: 2, step: '마무리 기록 전' }, plain), '마무리 기록 전');
-  assert.equal(boxLine('today', {}, plain), '출석 체크');
-  // 출석 체크 off (FLOW.md 21): the 오늘 row says nothing after the place.
-  assert.equal(boxLine('today', { attendance: false }, plain), '');
   // The tag says the time with it (deadlineRemain), one line: 마감 임박 · 22시간 남음, 투표 중 · 4일 남음, 마무리 중 · 1일 지남.
   const tagNow = { day: '2026-11-26', minute: '2026-11-26T12:00' };
   assert.equal(rowTag('soon', { deadline: '2026-11-27T10:00' }, tagNow), '<span class="stage-tag" data-box="soon">마감 임박<span class="tag-dot"> · </span>22시간 남음</span>');
