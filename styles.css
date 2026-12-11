@@ -152,8 +152,12 @@ p { line-height: 1.58; }
 @media (hover: hover) { .event-link:hover > svg { color: var(--court); translate: 3px 0; } }
 /* 일정 줄의 날짜 칸 (시안: 일정 섹션 정보 순서, member-label.mjs eventWhen): month.day over the day of the week and the
    start, before the title, so a list of 일요 정기 운동 reads by date. */
-/* 일정 줄의 날짜 (투표·공지 화면 규칙 2026-12-09): one line under the title in the one date shape, "11월 29일 (일) 10:00". */
+/* 일정 줄의 날짜 (투표·공지 화면 규칙 2026-12-09): one line under the title in the one date shape, "11월 29일 (일) 10:00",
+   then the place ("· 장소", 환씨 결정 2026-12-11) in the text colour. */
 .event-when { display: block; color: var(--ink); font-size: var(--t3); font-weight: 400; line-height: 1.45; }
+/* 일정 줄 위계 (환씨 결정 2026-12-11): the title of an event row at --t2 600 over the date line and the tag line, on the
+   운영진 lists (상자, 달력, 끝난 일정) and the members' event rows alike. */
+.event-list .event-link strong, .member-record[data-date] .member-record-link strong { font-size: var(--t2); font-weight: 600; line-height: 1.5; }
 /* A quiet line above a list on the page: what the list is (or how many), and one text action at its end. */
 .list-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: var(--touch-target); color: var(--muted); font-size: var(--t3); }
 .list-tools :is(h2, p) { margin: 0; color: inherit; font-size: inherit; font-weight: 400; letter-spacing: 0; }
@@ -457,25 +461,32 @@ button.name-chip { cursor: pointer; }
 .calendar-dialog .calendar { padding-block: 0 var(--space-4); }
 .calendar-dialog .calendar-selection { margin-block-start: var(--space-8); }
 .calendar-other-dates :is(.event-link small, .member-record-meta) { color: var(--muted-soft); }
-/* 일정 탭 상태별 상자 (환씨 결정 2026-12-10, DESIGN.md 5): one white box per state, its head the tag and a grey "n개";
-   the rows inside as any list, without the page list's outer lines. */
+/* 일정 탭 묶음 (환씨 결정 2026-12-11, DESIGN.md 5): four groups 24px apart, each its words at --t2 600 and a grey "n개"
+   at --t3 on the grey page, then a white box (16px corners) of its rows, without the page list's outer lines. */
 .calendar-other-dates { gap: var(--space-12); }
-.event-box { padding: var(--space-4) var(--space-16); border-radius: 15px; background: var(--surface); scroll-margin-top: var(--space-16); }
-.event-box:focus { outline: none; }
-.event-box-head { display: flex; align-items: center; gap: var(--space-8); min-height: var(--touch-target); }
-.event-box-head h2 { display: flex; margin: 0; font-size: var(--t3); }
-.event-box-count { color: var(--muted); font-size: var(--t3); }
-.event-page .event-box .event-list { border-block: 0; border-top: 1px solid var(--line); }
+.event-group { display: grid; gap: var(--space-8); scroll-margin-top: var(--space-16); }
+.event-group + .event-group { margin-top: var(--space-12); }
+.event-group:focus { outline: none; }
+.event-box { padding: 0 var(--space-16); border-radius: 16px; background: var(--surface); }
+.event-box-head { display: flex; align-items: baseline; gap: var(--space-8); }
+.event-box-head h2 { margin: 0; font-size: var(--t2); font-weight: 600; line-height: 1.5; }
+.event-box-count { color: var(--muted); font-size: var(--t3); line-height: 1.5; }
+.event-page .event-box .event-list { border-block: 0; }
 .event-box .event-link small { color: var(--muted); }
-/* 일정 상태 딱지 (환씨 결정 2026-12-10): a square tag, not a pill — 4px corners, 24px high, --t3 600, no border. */
-.stage-tag { display: inline-flex; align-items: center; min-height: 24px; padding: 0 var(--space-8); border-radius: 4px; background: var(--gray-100); color: var(--gray-600); font-size: var(--t3); font-weight: 600; line-height: 1.5; white-space: nowrap; vertical-align: middle; }
+/* 일정 상태 딱지 (환씨 결정 2026-12-10, 색 정리 2026-12-11): a square tag, not a pill — 4px corners, 24px high, --t3 600,
+   no border. Colour means three states only: 마감 임박, 투표 중, 마무리 중. 투표 마감, 비공개, 투표 대기, 투표 없음 and
+   the finished ones are grey. A row's tag says the time with it after a "·" at 400 ("마감 임박 · 22시간 남음"), one line. */
+.stage-tag { display: inline-flex; align-items: center; min-height: 24px; padding: 0 var(--space-8); border-radius: 4px; background: var(--gray-100); color: var(--gray-700); font-size: var(--t3); font-weight: 600; line-height: 1.5; white-space: nowrap; vertical-align: middle; }
 .stage-tag[data-box="voting"] { background: var(--lime); color: var(--ink); }
 .stage-tag[data-box="soon"] { background: var(--error-soft); color: var(--error); }
-.stage-tag[data-box="closed"] { background: var(--gray-200); color: var(--gray-700); }
 .stage-tag[data-box="wrapup"] { background: var(--ink); color: var(--white); }
-:is(.event-link, .member-record-link) strong .stage-tag { margin-left: var(--space-4); }
-/* 마감 임박's "마감 오늘 22:00": the one part of a row's grey line in the error colour. */
-.deadline-due { color: var(--error); font-weight: 600; }
+.tag-dot { font-weight: 400; white-space: pre; }
+/* First on a row's third line ("[마무리 중 · 1일 지남] 마무리 확정 전"), the words after it. */
+.event-link small .stage-tag, .event-link small .stage-today { margin-right: var(--space-8); }
+/* On the members' rows the parts sit 16px apart with a "·" (share.css); after the tag, 8px and no "·" (a wrapped part
+   still starts at the edge). */
+.member-record-parts > span > .record-tag { display: inline-flex; align-items: center; padding-left: var(--space-16); margin-right: calc(var(--space-8) - var(--space-16)); }
+.member-record-parts > span > .record-tag::before, .member-record-parts > span > .record-tag + span::before { content: none; }
 /* A cancelled event says so on the 회차 화면 with the way back; 일정 취소 itself is in the 회차 메뉴. */
 .event-cancelled { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--t3); word-break: keep-all; }
 .event-cancelled p { flex: 1 1 14rem; }
@@ -1111,22 +1122,18 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
    card: one white card (TODAY, the date, 일정 n개, 일정 더 보기 at its bottom right). Nothing today: no card, one line on
    the page (TODAY, the date · 일정 없음), starting where the page's other bare lines start (진행 중인 일정 n개, 최근 공지). */
 /* 운영 홈 윗부분 (환씨 결정 2026-12-10): TODAY, the date at --t1 600, a grey line of today's events, then three white tiles
-   (마감 임박 / 투표 중 / 마무리 중: the state's name over "n개", a 10px square in the tag colour before the name) and
+   (마감 임박 / 투표 중 / 마무리 중: the state's tag, as long as its words, over "n개", 환씨 결정 2026-12-11) and
    새 일정 만들기 across the width. */
 .home-today { display: grid; justify-items: start; gap: var(--space-4); }
 .home-today-date { margin: 0; font-size: var(--t1); font-weight: 600; line-height: 1.34; }
 .home-today-sub { margin: 0; color: var(--muted); font-size: var(--t3); overflow-wrap: anywhere; }
 .home-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8); }
 .home-tile { display: grid; align-content: start; gap: var(--space-4); min-height: var(--touch-target); padding: var(--space-12); border: 0; border-radius: 15px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
-.home-tile-name { display: flex; align-items: center; gap: var(--space-4); font-size: var(--t3); font-weight: 600; white-space: nowrap; }
+.home-tile-name { display: flex; }
 .home-tile strong { font-size: var(--t1); font-weight: 600; line-height: 1.34; font-variant-numeric: tabular-nums; }
 .home-tile strong.tile-zero { color: var(--muted); }
 .home-tile-empty { cursor: default; }
 @media (hover: hover) { .home-tile:not(.home-tile-empty):hover { background: var(--gray-200); } }
-.tile-mark { flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--gray-100); }
-.tile-mark[data-box="soon"] { background: var(--error); }
-.tile-mark[data-box="voting"] { background: var(--lime); }
-.tile-mark[data-box="wrapup"] { background: var(--ink); }
 .home-new { width: 100%; min-height: var(--touch-target); }
 .today-card { display: grid; justify-items: start; gap: var(--space-2); padding: var(--space-16); border-radius: 15px; background: var(--surface); }
 .today-in { display: grid; gap: var(--space-2); margin-bottom: var(--space-8); }
@@ -1324,7 +1331,10 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 .vote-settings { min-width: 0; margin: var(--space-16) 0 0; padding: 0; border: 0; }
 .vote-settings[hidden] { display: none; }
 .vote-settings > .form-check { margin-top: var(--space-4); }
-.vote-off-note:not([hidden]), .vote-open-note { display: block; margin-top: var(--space-4); }
+.vote-off-note:not([hidden]) { display: block; margin-top: var(--space-4); }
+/* 옵션 묶음 (환씨 결정 2026-12-11, FLOW.md 21): 참석 투표 and 출석 체크 side by side, the 투표 설정 opening under them. */
+.option-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8); margin-top: var(--space-4); }
+.option-checks > .form-check { margin-top: 0; }
 .vote-option-head, .vote-option { display: grid; grid-template-columns: minmax(0, 1fr) 6.5rem var(--touch-target); gap: var(--space-8); align-items: center; }
 .vote-option-head > span:last-child { grid-column: 2 / -1; }
 .vote-option-list { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }

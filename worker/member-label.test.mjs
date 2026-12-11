@@ -8,17 +8,17 @@ test('the 마감 line says days, hours, minutes and 투표 마감 at their edges
   const at = Date.parse('2026-11-28T15:30:00+09:00');
   const minute = 60_000;
   const left = ms => deadlineLeft(deadline, at - ms);
-  assert.deepEqual(left(3 * 24 * 60 * minute + 5 * minute), { text: '마감 3일 전', soon: false });
-  assert.deepEqual(left(47 * 60 * minute), { text: '마감 1일 전', soon: false });
-  assert.deepEqual(left(24 * 60 * minute), { text: '마감 1일 전', soon: false });
-  assert.deepEqual(left(23 * 60 * minute + 59 * minute), { text: '마감 23시간 전', soon: true });
-  assert.deepEqual(left(60 * minute), { text: '마감 1시간 전', soon: true });
-  assert.deepEqual(left(59 * minute), { text: '마감 59분 전', soon: true });
-  assert.deepEqual(left(30_000), { text: '마감 1분 전', soon: true });
+  assert.deepEqual(left(3 * 24 * 60 * minute + 5 * minute), { text: '마감 3일 남음', soon: false });
+  assert.deepEqual(left(47 * 60 * minute), { text: '마감 1일 남음', soon: false });
+  assert.deepEqual(left(24 * 60 * minute), { text: '마감 1일 남음', soon: false });
+  assert.deepEqual(left(23 * 60 * minute + 59 * minute), { text: '마감 23시간 남음', soon: true });
+  assert.deepEqual(left(60 * minute), { text: '마감 1시간 남음', soon: true });
+  assert.deepEqual(left(59 * minute), { text: '마감 59분 남음', soon: true });
+  assert.deepEqual(left(30_000), { text: '마감 1분 남음', soon: true });
   assert.deepEqual(left(0), { text: '투표 마감', soon: false });
   assert.deepEqual(left(-minute), { text: '투표 마감', soon: false });
   // 15:30 in Seoul is 06:30 UTC, whatever the device's own zone.
-  assert.equal(deadlineLeft(deadline, Date.parse('2026-11-28T06:00:00Z')).text, '마감 30분 전');
+  assert.equal(deadlineLeft(deadline, Date.parse('2026-11-28T06:00:00Z')).text, '마감 30분 남음');
 });
 
 test('the 마감 line is a text button; a closed vote says 투표 마감 and is not refreshed', () => {
@@ -26,16 +26,16 @@ test('the 마감 line is a text button; a closed vote says 투표 마감 and is 
   const now = Date.parse('2026-11-28T12:30:00+09:00');
   const open = voteStatusLine('e1', 20, '2026-11-28T15:30', true, now, '›', escape);
   assert.match(open, /^<button type="button" class="vote-status" data-action="vote-status" data-id="e1"/);
-  assert.match(open, /<span>20명 참여<\/span><span aria-hidden="true">·<\/span><span class="vote-left" data-deadline="2026-11-28T15:30" data-soon>마감 3시간 전<\/span>›<\/button>$/);
+  assert.match(open, /<span>20명 참여<\/span><span aria-hidden="true">·<\/span><span class="vote-left" data-deadline="2026-11-28T15:30" data-soon>마감 3시간 남음<\/span>›<\/button>$/);
   const closed = voteStatusLine('e1', 3, '2026-11-30T15:30', false, now, '›', escape);
   assert.match(closed, /<span class="vote-left">투표 마감<\/span>/);
   // Every minute: the text moves on and, past the deadline, stops being refreshed.
-  const node = { textContent: '마감 3시간 전', dataset: { deadline: '2026-11-28T15:30' }, attributes: new Set(['data-soon', 'data-deadline']),
+  const node = { textContent: '마감 3시간 남음', dataset: { deadline: '2026-11-28T15:30' }, attributes: new Set(['data-soon', 'data-deadline']),
     toggleAttribute(name, on) { if (on) this.attributes.add(name); else this.attributes.delete(name); },
     removeAttribute(name) { this.attributes.delete(name); } };
   const root = { querySelectorAll: () => (node.attributes.has('data-deadline') ? [node] : []) };
   refreshDeadlines(root, Date.parse('2026-11-28T15:00:00+09:00'));
-  assert.equal(node.textContent, '마감 30분 전');
+  assert.equal(node.textContent, '마감 30분 남음');
   refreshDeadlines(root, Date.parse('2026-11-28T15:31:00+09:00'));
   assert.equal(node.textContent, '투표 마감');
   assert.deepEqual([...node.attributes], []);

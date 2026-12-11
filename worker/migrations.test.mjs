@@ -322,3 +322,33 @@ test('0023 gives every club a 기본 신청 정원 of 20 and changes nothing els
     db.close();
   }
 });
+
+// 출석 체크 옵션 (환씨 결정 2026-12-11, FLOW.md 21): one column on events, on (1) for every event already there; 0 or 1 only.
+// No other row changes.
+test('0024 keeps 출석 체크 on for every event and changes nothing else', () => {
+  const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: true });
+  try {
+    db.exec(sources[files[0]]);
+    db.exec(sources[files[1]]);
+    seedSingleClub(db);
+    const migration = '0024_attendance_option.sql';
+    for (const file of files.slice(2, files.indexOf(migration))) db.exec(sources[file]);
+    const saved = snapshot(db);
+    const events = db.prepare('SELECT * FROM events ORDER BY id').all().map(row => ({ ...row }));
+    assert.ok(events.length >= 1, 'an event is there');
+    db.exec(sources[migration]);
+    const after = snapshot(db);
+    after.events = after.events.map(({ attendance_enabled: _on, ...row }) => row);
+    assert.deepEqual(after, saved, 'every table keeps its rows');
+    assert.deepEqual(db.prepare('SELECT * FROM events ORDER BY id').all().map(({ attendance_enabled, ...row }) => {
+      assert.equal(attendance_enabled, 1);
+      return row;
+    }), events, 'events keep every other field');
+    db.prepare('UPDATE events SET attendance_enabled = 0').run();
+    assert.throws(() => db.prepare('UPDATE events SET attendance_enabled = 2').run(), /CHECK/);
+    assert.throws(() => db.prepare('UPDATE events SET attendance_enabled = NULL').run(), /NOT NULL/);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally {
+    db.close();
+  }
+});

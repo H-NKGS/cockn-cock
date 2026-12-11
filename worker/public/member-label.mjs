@@ -58,40 +58,61 @@ export function whenLabel(date, time = '') {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? ''))) return String(date ?? '');
   return `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일 (${weekdays[new Date(`${date}T00:00:00Z`).getUTCDay()]})${time ? ` ${time}` : ''}`;
 }
-// The 일정 row's date line, under its title (it was a column of "11.29" over "일 10:00" before 2026-12-09).
-export function eventWhen(date, time) {
-  return `<time class="event-when" datetime="${date}T${time}">${whenLabel(date, time)}</time>`;
+// The 일정 row's second line, under its title (it was a column of "11.29" over "일 10:00" before 2026-12-09): the date and
+// time, then the place (환씨 결정 2026-12-11: "11월 28일 (토) 10:00 · 장소") and the other facts given. Arguments come
+// escaped. The "·" holds on to the part before it (a no-break space), so a narrow row never starts a line with it.
+export function eventWhen(date, time, ...facts) {
+  const rest = facts.filter(Boolean).map(fact => `&nbsp;· ${fact}`).join('');
+  return `<span class="event-when"><time datetime="${date}T${time}">${whenLabel(date, time)}</time>${rest}</span>`;
 }
 
-// 일정 상태 딱지 (환씨 결정 2026-12-10, DESIGN.md 5): a square tag, not a pill, for the box an event is in (flow.mjs
-// eventBox) — the 일정 tab's box heads, the head of an event, the 달력 rows by the title, and on the members' rows only
-// 투표 중, 마감 임박 and 투표 마감. 오늘 is the TODAY mark the home already uses.
-export const boxLabels = { today: '오늘', soon: '마감 임박', voting: '투표 중', closed: '투표 마감', wrapup: '마무리 중', draft: '준비 중', planned: '예정' };
-export function stageTag(box) {
-  if (!boxLabels[box]) return '';
-  return box === 'today' ? '<span class="today-label stage-today">TODAY</span>' : `<span class="stage-tag" data-box="${box}">${boxLabels[box]}</span>`;
+// 일정 상태 딱지 (환씨 결정 2026-12-10, 정리 2026-12-11, DESIGN.md 5): a square tag, not a pill, for an event's state
+// (flow.mjs eventStatus) — first on the grey line of each row in the 일정 tab's boxes and the 달력 rows, at the head of
+// an event, on the 운영 홈 tiles, and on the members' rows only 투표 중, 마감 임박 and 투표 마감 (flow.mjs memberBox).
+// 오늘 is the TODAY mark the home already uses. Colour means only 마감 임박, 투표 중 and 마무리 중; the rest are grey.
+export const statusLabels = { today: '오늘', soon: '마감 임박', voting: '투표 중', closed: '투표 마감', wrapup: '마무리 중', draft: '비공개', novote: '투표 없음' };
+// extra: what the tag says after a "·" in the same colour at 400 — "22시간 남음", "1일 지남" (rowTag).
+export function stageTag(status, extra = '') {
+  if (!statusLabels[status]) return '';
+  if (status === 'today') return '<span class="today-label stage-today">TODAY</span>';
+  return `<span class="stage-tag" data-box="${status}">${statusLabels[status]}${extra ? `<span class="tag-dot"> · </span>${extra}` : ''}</span>`;
+}
+// A row's tag (환씨 결정 2026-12-11): 마감 임박 and 투표 중 with the time left (deadlineRemain: n일 from 24 hours, then
+// n시간, n분), 마무리 중 with the days since; 투표 마감, 비공개 and 투표 없음 the words alone. facts: { deadline,
+// late }; now: { minute } in Korean time (flow.mjs koreanNow).
+export function rowTag(status, facts, now) {
+  const at = Date.parse(`${now.minute}:00+09:00`);
+  const extra = status === 'soon' || status === 'voting' ? deadlineRemain(facts.deadline, at) : status === 'wrapup' ? `${facts.late}일 지남` : '';
+  return stageTag(status, extra ?? '');
+}
+// The 일정 tab's four boxes (flow.mjs eventBoxes): their heads are words and a grey "n개", no tag.
+export const boxTitles = { today: '오늘', voting: '투표 중', wrapup: '마무리할 일정', upcoming: '다가오는 일정' };
+// A row's third line: its tag, then the grey words (boxLine) — "[마무리 중 · 1일 지남] 마무리 확정 전", "[투표 중 · 4일 남음]".
+export function taggedLine(tag, line) {
+  return `${tag}${line}`;
 }
 
-// 운영 홈 윗부분 (환씨 결정 2026-12-10): TODAY, the date at --t1 600, a grey line of today's events ("오늘 일정 없음"), then
-// three white tiles — 마감 임박 / 투표 중 / 마무리 중 — each the state's name (a 10px square in its tag colour first) over
-// "n개" at --t1 600, so it reads "which state, how many"; 0 is grey. A tile goes to that box on the 일정 tab (tile(box,
-// inner) gives the element: a button on the live club, a link in the 가상 체험). Then 새 일정 만들기 across the width.
+// 운영 홈 윗부분 (환씨 결정 2026-12-10, 딱지 2026-12-11): TODAY, the date at --t1 600, a grey line of today's events
+// ("오늘 일정 없음"), then three white tiles — 마감 임박 / 투표 중 / 마무리 중 — each the state's tag (as long as its words)
+// over "n개" at --t1 600; 0 is grey. counts is flow.mjs statusCounts, so 투표 중 is the open votes that are not 마감 임박.
+// A tile goes to its box on the 일정 tab — 마감 임박 and 투표 중 to 투표 중, 마무리 중 to 마무리할 일정 (tile(box, inner)
+// gives the element: a button on the live club, a link in the 가상 체험). Then 새 일정 만들기 across the width.
+const tileBox = { soon: 'voting', voting: 'voting', wrapup: 'wrapup' };
 export function homeTop(day, todayTitles, counts, tile, newEvent, escape) {
   const date = `${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일 (${weekdays[new Date(`${day}T00:00:00Z`).getUTCDay()]})`;
   // A tile with nothing in it is not a link (it would only open the top of the 일정 tab): a plain cell, same look.
-  const tiles = ['soon', 'voting', 'wrapup'].map(box => (counts[box] ? tile : (_, inner) => `<div class="home-tile home-tile-empty">${inner}</div>`)(box, `<span class="home-tile-name"><i class="tile-mark" data-box="${box}" aria-hidden="true"></i>${boxLabels[box]}</span><strong${counts[box] ? '' : ' class="tile-zero"'}>${counts[box] ?? 0}개</strong>`));
+  const tiles = ['soon', 'voting', 'wrapup'].map(status => (counts[status] ? tile : (_, inner) => `<div class="home-tile home-tile-empty">${inner}</div>`)(tileBox[status], `<span class="home-tile-name">${stageTag(status)}</span><strong${counts[status] ? '' : ' class="tile-zero"'}>${counts[status] ?? 0}개</strong>`));
   return `<section class="home-today" aria-label="오늘"><span class="today-label">TODAY</span><p class="home-today-date">${date}</p>
     <p class="home-today-sub">${todayTitles.length ? todayTitles.map(escape).join(' · ') : '오늘 일정 없음'}</p></section>
     <nav class="home-tiles" aria-label="일정 상태">${tiles.join('')}</nav>${newEvent}`;
 }
 
-// The event head's 시계 줄: "마감 12월 12일 (토) 10:00 · 2일 남음" while the vote is open, just the deadline while it has not
-// been opened yet (투표 대기), "투표 마감" once it has passed or the organisers closed it early (voteClosed).
+// The event head's 시계 줄: "마감 12월 12일 (토) 10:00 · 2일 남음" while the vote is open, "투표 마감" once it has passed or
+// the vote is not open (closed early, or an older row never opened: 투표 대기 is gone, FLOW.md 21).
 export function deadlineFact(event, deadline, now = Date.now()) {
   const [day, time] = String(deadline ?? '').split('T');
-  const closed = event.voteClosed || !deadlineRemain(deadline, now);
-  if (closed) return '투표 마감';
-  return event.open ? `마감 ${whenLabel(day, time)} · ${deadlineRemain(deadline, now)}` : `마감 ${whenLabel(day, time)}`;
+  if (!event.open || !deadlineRemain(deadline, now)) return '투표 마감';
+  return `마감 ${whenLabel(day, time)} · ${deadlineRemain(deadline, now)}`;
 }
 
 // How long a vote has left, for the event head's 시계 줄: "n일 남음" (whole days) from 24 hours on, "n시간 남음", "n분 남음";
@@ -105,21 +126,16 @@ export function deadlineRemain(deadline, now = Date.now()) {
   return `${Math.floor(minutes / (24 * 60))}일 남음`;
 }
 
-// The grey line of a row in the 일정 tab's boxes (환씨 결정 2026-12-10). facts: { deadline, today (YYYY-MM-DD, Korean),
-// silent (미응답), coming, absent, late (days past), step (지금 단계), place, voteEnabled }. 마감 임박's "마감 오늘 22:00" is
-// the one part in --error 600 (.deadline-due).
+// The grey words after a row's tag (환씨 결정 2026-12-10, 줄임 2026-12-11): only 마무리 중's 지금 단계 and 투표 마감's
+// "참석 n명 · 불참 n명" (the 오늘 box, which has no tag, says 출석 체크); the time left is in the tag (rowTag), 미응답 is
+// on the event. facts: { coming, absent, step, attendance } — attendance false (출석 체크 off, FLOW.md 21) leaves 오늘 bare.
 export function boxLine(box, facts, escape) {
-  const [day = '', time = ''] = String(facts.deadline ?? '').split('T');
   const parts = {
-    today: [facts.place, '출석 체크'],
-    soon: [`<span class="deadline-due">마감 ${day === facts.today ? '오늘' : '내일'} ${escape(time)}</span>`, `미응답 ${facts.silent ?? 0}명`],
-    voting: [`마감 ${escape(whenLabel(day, time))}`, `미응답 ${facts.silent ?? 0}명`],
+    today: [facts.attendance === false ? '' : '출석 체크'],
     closed: [`참석 ${facts.coming ?? 0}명`, `불참 ${facts.absent ?? 0}명`],
-    wrapup: [`${facts.late}일 지남`, facts.step],
-    draft: ['회원에게 아직 안 보여요'],
-    planned: [facts.voteEnabled === false ? '투표 없음' : '투표 대기'],
+    wrapup: [facts.step],
   }[box] ?? [];
-  return parts.filter(Boolean).map(part => part.startsWith('<span') ? part : escape(part)).join(' · ');
+  return parts.filter(Boolean).map(escape).join(' · ');
 }
 
 // 마무리 중's 지금 단계: nobody checked in yet, then the 마무리 numbers not saved, then saved and not confirmed.
@@ -127,17 +143,16 @@ export function wrapupStep(checked, recorded) {
   return !checked ? '출석 체크 전' : !recorded ? '마무리 기록 전' : '마무리 확정 전';
 }
 
-// 마감 한 줄 (사용자 결정 2026-12-09): under the vote card's buttons, "20명 참여 · 마감 3시간 전 ›" in grey, which opens 투표
-// 현황 (voteStatusBody). How long is left, in Korean time: 24시간 이상 "마감 n일 전" (whole days, rounded down), 1–24시간
-// "마감 n시간 전", under an hour "마감 n분 전" (never 0분), and once it has passed "투표 마감". Within 24 hours (soon) the
+// 마감 한 줄 (사용자 결정 2026-12-09, 말 맞춤 환씨 결정 2026-12-11): under the vote card's buttons, "20명 참여 · 마감 3시간
+// 남음 ›" in grey, which opens 투표 현황 (voteStatusBody). How long is left, in Korean time, as the row tags say it
+// (deadlineRemain): 24시간 이상 "마감 n일 남음" (whole days, rounded down), 1–24시간 "마감 n시간 남음", under an hour
+// "마감 n분 남음" (never 0분), and once it has passed "투표 마감". Within 24 hours (soon) the
 // 마감 part is the text colour at 600, never red. deadline is "YYYY-MM-DDTHH:MM" in Asia/Seoul; now is epoch ms.
 export function deadlineLeft(deadline, now = Date.now()) {
   const at = Date.parse(`${String(deadline ?? '').slice(0, 16)}:00+09:00`);
   const minutes = Math.floor((at - now) / 60000);
   if (!Number.isFinite(at) || at <= now) return { text: '투표 마감', soon: false };
-  if (minutes < 60) return { text: `마감 ${Math.max(minutes, 1)}분 전`, soon: true };
-  if (minutes < 24 * 60) return { text: `마감 ${Math.floor(minutes / 60)}시간 전`, soon: true };
-  return { text: `마감 ${Math.floor(minutes / (24 * 60))}일 전`, soon: false };
+  return { text: `마감 ${deadlineRemain(deadline, now)}`, soon: minutes < 24 * 60 };
 }
 
 // The line itself, a text button like the 응답 명단's "미응답 n명 ›" (arrow: the chevron icon). open: the vote still takes
@@ -250,12 +265,6 @@ export function voteOptionsEditor(options, { escape, answered = {}, x = '×' }) 
     <div class="vote-option-none"><input value="불참" disabled aria-label="불참 (늘 자동으로 붙어요, 고칠 수 없어요)"></div>
     <p class="form-note" data-vote-note role="status" hidden></p>
     <div class="vote-option-foot"><small class="form-note aux-note">불참 말고 어떤 항목을 골라도 참석으로 세요.</small><button type="button" class="btn btn-text btn-small" data-vote-edit="add"${options.length >= optionLimit ? ' hidden' : ''}>+ 항목 추가</button></div></div>`;
-}
-// 투표 열기 in the 일정 창 (적대적 검증 U1, 2026-12-09): not to be read as 투표 받기. A new event says what happens at 만들기;
-// 일정 수정 says how the vote stands now and what the check changes.
-export function voteOpenWords(editing, open) {
-  if (!editing) return ['만들면 바로 투표 열기', '끄면 일정 메뉴에서 나중에 열어요.'];
-  return open ? ['투표 열림', '끄면 투표를 닫아요. 일정 메뉴에서 다시 열 수 있어요.'] : ['투표 열기', '켜면 저장할 때 투표가 열려요.'];
 }
 // 일정 단계의 첫 탭 (U2): 참석 투표, or 일정 안내 for an event without a vote.
 export function firstTabLabel(event) {

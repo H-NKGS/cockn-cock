@@ -1796,3 +1796,44 @@ test('vote options: an answered key is not reused, a vote with 참석 answers st
   assert.match((await admin.request(`${edit}/votes/${memberId}`, {method:'PUT', expect:409, body:{slot:'o1', lunch:false}})).error, /투표를 받지 않아요/);
   assert.equal((await DB.prepare('SELECT slot FROM votes WHERE event_id = ?').bind(event.id).first()).slot, 'no');
 });
+
+// 일정은 일정만, 참석 투표·출석 체크는 옵션 (환씨 결정 2026-12-11, FLOW.md 21): a published event with 참석 투표 opens its
+// vote when saved (no 투표 대기); publishing later or turning the vote on opens it; 투표 마감 and 투표 다시 열기 stay the
+// organisers'. 출석 체크 starts on; off, the event takes no check-in, and it cannot go off once someone is checked in.
+test('a vote opens with publishing, and 출석 체크 is an option that guards its records', async t => {
+  const {client} = setup(t);
+  const admin = client();
+  await admin.adminLogin();
+  const {open: _ignored, ...base} = futureEvent();
+  const created = (await admin.request('/api/admin/events', {method:'POST', expect:201, body:{...base, voteEnabled:true}})).event;
+  assert.equal(created.open, true);
+  assert.equal(created.attendanceEnabled, true);
+  // 비공개 makes it a closed vote; 공개 again opens it while the deadline is ahead.
+  const path = '/api/admin/events/' + created.id;
+  assert.equal((await admin.request(path, {method:'PATCH', body:{published:false}})).event.open, false);
+  assert.equal((await admin.request(path, {method:'PATCH', body:{published:true}})).event.open, true);
+  // 투표 마감 before the deadline, then 투표 다시 열기; an edit of something else keeps the vote as it is.
+  assert.equal((await admin.request(path, {method:'PATCH', body:{open:false}})).event.open, false);
+  assert.equal((await admin.request(path, {method:'PATCH', body:{notes:'가상 변경 안내'}})).event.open, false);
+  assert.equal((await admin.request(path, {method:'PATCH', body:{open:true}})).event.open, true);
+  // 참석 투표 off: no vote to open; on again, it opens.
+  assert.equal((await admin.request(path, {method:'PATCH', body:{voteEnabled:false}})).event.open, false);
+  assert.equal((await admin.request(path, {method:'PATCH', body:{voteEnabled:true, deadline:base.deadline}})).event.open, true);
+  // A 비공개 new event keeps its vote closed until it is published.
+  const draft = (await admin.request('/api/admin/events', {method:'POST', expect:201, body:{...base, published:false}})).event;
+  assert.equal(draft.open, false);
+
+  // 출석 체크 off: the event takes no check-in.
+  const today = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const {member} = await admin.request('/api/admin/members', {method:'POST', expect:201, body:{name:'가상 출석 옵션 회원', birthday:'19880306'}});
+  const day = {...base, date:today, time:'00:05', endTime:'00:06', deadline:today + 'T00:00', open:false, earlyTime:'00:03', lateTime:'00:04'};
+  const {event: off} = await pastEvent(admin, {...day, attendanceEnabled:false});
+  assert.equal(off.attendanceEnabled, false);
+  const offMark = '/api/admin/events/' + off.id + '/attendance/' + member.id;
+  assert.match((await admin.request(offMark, {method:'PUT', expect:409, body:{present:true, recognition:null}})).error, /출석 체크를 하지 않아요/);
+  // On, a check-in saves; then 출석 체크 cannot go off.
+  const {event: on} = await pastEvent(admin, day);
+  await admin.request('/api/admin/events/' + on.id + '/attendance/' + member.id, {method:'PUT', body:{present:true, recognition:null}});
+  assert.match((await admin.request('/api/admin/events/' + on.id, {method:'PATCH', expect:409, body:{attendanceEnabled:false}})).error, /출석 기록이 있어 출석 체크를 끌 수 없어요/);
+  assert.equal((await admin.request('/api/admin/events/' + on.id)).event.attendanceEnabled, true);
+});

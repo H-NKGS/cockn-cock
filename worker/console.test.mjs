@@ -427,7 +427,7 @@ test('changes are recorded per club with who and what, never birthdays or PINs, 
     '가상 기록 운영진: 운영진 번호 변경', '총괄: 운영진 추가', '총괄: 모임 만들기',
   ]);
   const summary = what => rows.find(row => row[1] === what)[2];
-  assert.match(summary('회차 수정'), /가상 기록 회차 · 장소, 공개, 투표 열기, 식사 묻기$/);
+  assert.match(summary('회차 수정'), /가상 기록 회차 · 장소, 공개, 투표 다시 열기, 식사 묻기$/);
   assert.match(summary('대신 응답'), /가상 기록 회원 · 선발, 식사$/);
   assert.match(summary('출석 기록'), /가상 기록 회원 · 출석 \(직접 인정\)$/);
   assert.match(summary('회원 수정'), /^가상 기록 회원 · 활동 중지$/);

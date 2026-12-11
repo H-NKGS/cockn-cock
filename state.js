@@ -147,7 +147,8 @@
     ];
     practice.settlement = {priorSingles: 21, priorTubes: 4, remainingSingles: 6, courtDonation: 3000};
 
-    // 여러 일정이 한 주에 겹치는 흐름 (FLOW.md 7): 마감이 하루 안에 다가오는 평일 번개와, 아직 투표를 열지 않은 송년 모임.
+    // 여러 일정이 한 주에 겹치는 흐름 (FLOW.md 7): 마감이 하루 안에 다가오는 평일 번개와, 참석 투표 없이 안내만 하는 송년 모임
+    // (환씨 결정 2026-12-11, FLOW.md 21: 일정은 일정만, 투표는 옵션).
     const flash = regularEvent('e-nov26-flash', '2026-11-26', roster);
     // 번개 and 모임 ask 참석 or 불참 (FLOW.md 17: the kind's own method); the 대회 example takes no vote at all.
     Object.assign(flash, {title: '목요 번개', kind: 'flash', time: '19:00', endTime: '21:00', voteOptions: [{key: 'o1', label: '참석', time: ''}],
@@ -155,7 +156,8 @@
     flash.votes = Object.fromEntries(roster.slice(0, 6).map((id, index) => [id, index < 4 ? 'o1' : 'no']));
     const yearEnd = regularEvent('e-dec20-social', '2026-12-20', roster);
     Object.assign(yearEnd, {title: '송년 모임', kind: 'social', time: '18:00', endTime: '21:00', voteOptions: [{key: 'o1', label: '참석', time: ''}],
-      place: '예시 식당', deadline: '2026-12-13', deadlineTime: '15:30', notes: '운동 없이 저녁만 함께해요.', mealVote: false});
+      place: '예시 식당', deadline: '2026-12-20', deadlineTime: '18:00', notes: '운동 없이 저녁만 함께해요.', mealVote: false,
+      voteEnabled: false, pollOpen: false});
 
     return {
       members,
@@ -242,6 +244,12 @@
     // keep their 점심 answers in the live 0021; the seeded 번개·연습·송년 and the visitor's own events do not.
     const noMeal = new Set(['e-nov26-flash', 'e-nov23', 'e-dec20-social']);
     for (const event of state.events) if (event.mealVote === undefined) event.mealVote = !noMeal.has(event.id) && event.title === state.repeat.title;
+    // 송년 모임 (FLOW.md 21): a saved demo's 송년, its vote never opened and unanswered, becomes an event without a vote.
+    for (const event of state.events) {
+      if (event.id === 'e-dec20-social' && event.voteEnabled !== false && !event.pollOpen && !Object.values(event.votes ?? {}).some(Boolean)) {
+        Object.assign(event, {voteEnabled: false, deadline: event.date, deadlineTime: event.time, capacity: null});
+      }
+    }
     // The weekday 번개 is on Thursday 11월 26일: a saved demo still named 수요 번개 takes the day's name (2026-12-08).
     for (const event of state.events) {
       if (event.id === 'e-nov26-flash' && event.date === '2026-11-26' && event.title === '수요 번개') event.title = '목요 번개';
@@ -363,9 +371,11 @@
       .every(key => Number.isSafeInteger(event.settlement?.[key]));
     const guests = event.guests || [];
     const paid = guests.filter(guest => guest.paid);
-    const members = attendanceCounts(event).present;
+    // 출석 체크 off (the live actualMembers, FLOW.md 21): the 참석 answers (대기 aside) when there is a vote, else no number.
+    const members = event.attendanceEnabled !== false ? attendanceCounts(event).present
+      : event.voteEnabled === false ? null : counts(event).yes;
     const arrivals = guests.filter(guest => guest.arrived).length;
-    return {members, arrivals, total: members + arrivals, recorded, guestPaid: paid.length,
+    return {members, arrivals, total: (members ?? 0) + arrivals, recorded, guestPaid: paid.length,
       transferWon: paid.reduce((sum, guest) => sum + (guest.transferWon ?? 0), 0),
       receivedShuttles: paid.reduce((sum, guest) => sum + (guest.receivedShuttles ?? 0), 0),
       legacy, priorSingles, priorTubes, remainingSingles, courtDonation,
@@ -379,7 +389,8 @@
     const boundaries = laterHalf
       ? [`${year}-07-01`, `${year}-10-01`, `${year + 1}-01-01`]
       : [`${year}-01-01`, `${year}-04-01`, `${year}-07-01`];
-    const events = state.events.filter(event => event.finalized && event.date >= boundaries[0] && event.date < boundaries[2]);
+    // 출석 체크를 끈 일정은 반기 집계에 들어가지 않는다 (FLOW.md 21).
+    const events = state.events.filter(event => event.finalized && event.attendanceEnabled !== false && event.date >= boundaries[0] && event.date < boundaries[2]);
     const byMember = state.members.filter(member => member.status === 'active').map(member => {
       const halves = [0, 0];
       for (const event of events) {
@@ -396,7 +407,7 @@
 
   function stats(state, month, selected = null) {
     const events = state.events
-      .filter(event => event.finalized && (!month || event.date.slice(0, 7) === month))
+      .filter(event => event.finalized && event.attendanceEnabled !== false && (!month || event.date.slice(0, 7) === month))
       .sort((a, b) => a.date.localeCompare(b.date));
 
     const allowed = selected && new Set(selected.map(member => member.id));
