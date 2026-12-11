@@ -4,7 +4,7 @@
 
   function makeView(helpers) {
     const { escape: e, icon, dateLabel, today, counts, stats, deadlinePassed, settlement, qualification,
-      flowEvents, flowFacts, stageLine, finishedEvents, eventBoxes, boxOf, boxDetail, pinMark, kindPrefix, kindLabels, defaultTab, calendar, selectedCalendarDate, eventDone } = helpers;
+      flowEvents, flowFacts, stageLine, finishedEvents, eventBoxes, boxOf, boxDetail, boxRowLine, pinMark, kindPrefix, kindLabels, defaultTab, calendar, selectedCalendarDate, eventDone } = helpers;
     const { genderChoices, gradeChoices, memberFacts, memberNameTag, voteOptions, voteSlots, optionLabel, optionName, attending } = window.clubMemberLabel;
 
     function action(text, name, id, options = {}) {
@@ -65,29 +65,29 @@
       return `<li data-date="${e(event.date)}"><a class="event-link" href="#${path}" data-route="${path}"><span><strong>${title}</strong>${window.clubMemberLabel.eventWhen(event.date, event.time)}<small>${detail}</small></span>${icon('chevron-right', 18)}</a></li>`;
     }
 
-    // One row of a date in the 달력 dialog or of 끝난 일정 (the live eventRow): an unfinished event carries its tag by
-    // the title and its box's grey line.
+    // One row of a date in the 달력 dialog or of 끝난 일정 (the live eventRow): an unfinished event's grey line starts
+    // with its state tag (TODAY on the day); a finished one says it was wrapped up or cancelled.
     function eventRow(event) {
-      const box = boxOf(event);
-      if (box) return eventLink(event, `${pinMark(event)}${e(event.title)} ${window.clubMemberLabel.stageTag(box)}`, boxDetail(event, box));
+      const status = boxOf(event);
+      if (status) return eventLink(event, `${pinMark(event)}${e(event.title)}`, window.clubMemberLabel.taggedLine(status, boxDetail(event, status)));
       return eventLink(event, e(event.title), e(`${kindPrefix(event)}${event.cancelled ? '취소' : '마무리 완료'}`));
     }
 
-    // One 상태별 상자 (the live eventBoxSection).
+    // One 일정 상자 (the live eventBoxSection): the words and a grey "n개", no tag.
     function eventBoxSection(box, rows) {
-      return `<section class="event-box" id="box-${box}" aria-labelledby="box-${box}-title" tabindex="-1"><header class="event-box-head"><h2 id="box-${box}-title">${window.clubMemberLabel.stageTag(box)}${box === 'today' ? '<span class="sr-only">오늘</span>' : ''}</h2><span class="event-box-count">${rows.length}개</span></header>
+      return `<section class="event-box" id="box-${box}" aria-labelledby="box-${box}-title" tabindex="-1"><header class="event-box-head"><h2 id="box-${box}-title">${window.clubMemberLabel.boxTitles[box]}</h2><span class="event-box-count">${rows.length}개</span></header>
         <ul class="event-list">${rows.join('')}</ul></section>`;
     }
 
-    // 일정 (the live eventList, 환씨 결정 2026-12-10): 계획된 일정 n개 with the 달력 button, the unfinished events in
-    // 상태별 상자, then the finished ones folded under 끝난 일정.
+    // 일정 (the live eventList, 환씨 결정 2026-12-11): 계획된 일정 n개 with the 달력 button, the unfinished events in
+    // four boxes, then the finished ones folded under 끝난 일정.
     function eventList(state) {
       const boxes = eventBoxes();
       const count = boxes.reduce((sum, [, list]) => sum + list.length, 0);
       const past = finishedEvents();
       return `<h1 class="sr-only">일정</h1>
         <div class="calendar-other-dates"><header class="list-tools"><h2 id="calendar-list-title">계획된 일정 ${count}개</h2>${window.clubCalendar.calendarButton(icon)}</header>
-        ${count ? boxes.map(([box, list]) => eventBoxSection(box, list.map(event => eventLink(event, `${pinMark(event)}${e(event.title)}`, boxDetail(event, box))))).join('')
+        ${count ? boxes.map(([box, list]) => eventBoxSection(box, list.map(event => eventLink(event, `${pinMark(event)}${e(event.title)}`, boxRowLine(event, box))))).join('')
           : '<p class="muted home-empty">진행 중인 일정이 없어요. 새 일정을 만들어 투표를 시작하세요.</p>'}
         ${past.length ? `<details class="event-past"><summary>끝난 일정 ${past.length}개${icon('chevron-right', 16)}</summary><ul class="event-list">${past.map(eventRow).join('')}</ul></details>` : ''}</div>`;
     }

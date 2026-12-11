@@ -344,18 +344,20 @@
     const link = (kind, id) => `href="#public-${kind}/${escape(id)}" data-route="public-${kind}/${escape(id)}"`;
     // 투표·공지 화면 규칙 (사용자 결정 2026-12-09), as the live memberEventRow: the title, when in the one date shape, a
     // grey line of kind · place · where the member stands · 마감 …, and › alone at the end.
-    // 회원 일정 줄의 딱지 (the live memberTag, 환씨 결정 2026-12-10): only 마감 임박, 투표 중 and 투표 마감.
+    // 회원 일정 줄의 딱지 (the live memberTag, 환씨 결정 2026-12-10, 자리 2026-12-11): only 마감 임박, 투표 중 and 투표 마감,
+    // first on the grey line.
     const tag = event => {
       const box = window.clubFlow.memberBox(event, helpers.flowNow);
-      return box ? ` ${window.clubMemberLabel.stageTag(box)}` : '';
+      return box ? `<span class="record-tag">${window.clubMemberLabel.stageTag(box)}</span>` : '';
     };
     const eventRow = event => {
       const { row } = eventState(event);
       const stands = ['투표하기', '일정 확인'].includes(row) ? '' : row;
       const facts = [helpers.kindPrefix(event).replace(/ · $/, ''), event.place, stands, event.canVote ? `마감 ${window.clubMemberLabel.whenLabel(event.deadlineDate, event.deadline.slice(11))}` : '']
         .filter(Boolean).map(part => `<span>${escape(part)}</span>`).join('');
+      const line = tag(event) + facts;
       return `<li class="member-record" data-date="${escape(event.date)}"><a class="member-record-link" ${link('vote', event.id)}>
-        <span><strong>${helpers.pinMark(event)}${escape(event.title)}${tag(event)}</strong>${window.clubMemberLabel.eventWhen(event.date, event.time)}${facts ? `<span class="member-record-meta member-record-parts"><span>${facts}</span></span>` : ''}</span>
+        <span><strong>${helpers.pinMark(event)}${escape(event.title)}</strong>${window.clubMemberLabel.eventWhen(event.date, event.time)}${line ? `<span class="member-record-meta member-record-parts"><span>${line}</span></span>` : ''}</span>
         <span class="member-record-arrow" aria-hidden="true">${helpers.icon('chevron-right', 18)}</span></a></li>`;
     };
     const noticeRow = notice => `<li class="member-record"><a class="member-record-link" ${link('notice', notice.id)}>

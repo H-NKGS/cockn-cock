@@ -63,23 +63,32 @@ export function eventWhen(date, time) {
   return `<time class="event-when" datetime="${date}T${time}">${whenLabel(date, time)}</time>`;
 }
 
-// 일정 상태 딱지 (환씨 결정 2026-12-10, DESIGN.md 5): a square tag, not a pill, for the box an event is in (flow.mjs
-// eventBox) — the 일정 tab's box heads, the head of an event, the 달력 rows by the title, and on the members' rows only
-// 투표 중, 마감 임박 and 투표 마감. 오늘 is the TODAY mark the home already uses.
-export const boxLabels = { today: '오늘', soon: '마감 임박', voting: '투표 중', closed: '투표 마감', wrapup: '마무리 중', draft: '준비 중', planned: '예정' };
-export function stageTag(box) {
-  if (!boxLabels[box]) return '';
-  return box === 'today' ? '<span class="today-label stage-today">TODAY</span>' : `<span class="stage-tag" data-box="${box}">${boxLabels[box]}</span>`;
+// 일정 상태 딱지 (환씨 결정 2026-12-10, 정리 2026-12-11, DESIGN.md 5): a square tag, not a pill, for an event's state
+// (flow.mjs eventStatus) — first on the grey line of each row in the 일정 tab's boxes and the 달력 rows, at the head of
+// an event, on the 운영 홈 tiles, and on the members' rows only 투표 중, 마감 임박 and 투표 마감 (flow.mjs memberBox).
+// 오늘 is the TODAY mark the home already uses. Colour means only 마감 임박, 투표 중 and 마무리 중; the rest are grey.
+export const statusLabels = { today: '오늘', soon: '마감 임박', voting: '투표 중', closed: '투표 마감', wrapup: '마무리 중', draft: '비공개', waiting: '투표 대기', novote: '투표 없음' };
+export function stageTag(status) {
+  if (!statusLabels[status]) return '';
+  return status === 'today' ? '<span class="today-label stage-today">TODAY</span>' : `<span class="stage-tag" data-box="${status}">${statusLabels[status]}</span>`;
+}
+// The 일정 tab's four boxes (flow.mjs eventBoxes): their heads are words and a grey "n개", no tag.
+export const boxTitles = { today: '오늘', voting: '투표 중', wrapup: '마무리할 일정', upcoming: '다가오는 일정' };
+// A row's grey line with its tag first ("[투표 중] 마감 11월 28일 (토) 15:30 · 미응답 4명"); the 오늘 box's rows leave it out.
+export function taggedLine(status, line) {
+  return `${stageTag(status)}${line}`;
 }
 
-// 운영 홈 윗부분 (환씨 결정 2026-12-10): TODAY, the date at --t1 600, a grey line of today's events ("오늘 일정 없음"), then
-// three white tiles — 마감 임박 / 투표 중 / 마무리 중 — each the state's name (a 10px square in its tag colour first) over
-// "n개" at --t1 600, so it reads "which state, how many"; 0 is grey. A tile goes to that box on the 일정 tab (tile(box,
-// inner) gives the element: a button on the live club, a link in the 가상 체험). Then 새 일정 만들기 across the width.
+// 운영 홈 윗부분 (환씨 결정 2026-12-10, 딱지 2026-12-11): TODAY, the date at --t1 600, a grey line of today's events
+// ("오늘 일정 없음"), then three white tiles — 마감 임박 / 투표 중 / 마무리 중 — each the state's tag (as long as its words)
+// over "n개" at --t1 600; 0 is grey. counts is flow.mjs statusCounts, so 투표 중 is the open votes that are not 마감 임박.
+// A tile goes to its box on the 일정 tab — 마감 임박 and 투표 중 to 투표 중, 마무리 중 to 마무리할 일정 (tile(box, inner)
+// gives the element: a button on the live club, a link in the 가상 체험). Then 새 일정 만들기 across the width.
+const tileBox = { soon: 'voting', voting: 'voting', wrapup: 'wrapup' };
 export function homeTop(day, todayTitles, counts, tile, newEvent, escape) {
   const date = `${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일 (${weekdays[new Date(`${day}T00:00:00Z`).getUTCDay()]})`;
   // A tile with nothing in it is not a link (it would only open the top of the 일정 tab): a plain cell, same look.
-  const tiles = ['soon', 'voting', 'wrapup'].map(box => (counts[box] ? tile : (_, inner) => `<div class="home-tile home-tile-empty">${inner}</div>`)(box, `<span class="home-tile-name"><i class="tile-mark" data-box="${box}" aria-hidden="true"></i>${boxLabels[box]}</span><strong${counts[box] ? '' : ' class="tile-zero"'}>${counts[box] ?? 0}개</strong>`));
+  const tiles = ['soon', 'voting', 'wrapup'].map(status => (counts[status] ? tile : (_, inner) => `<div class="home-tile home-tile-empty">${inner}</div>`)(tileBox[status], `<span class="home-tile-name">${stageTag(status)}</span><strong${counts[status] ? '' : ' class="tile-zero"'}>${counts[status] ?? 0}개</strong>`));
   return `<section class="home-today" aria-label="오늘"><span class="today-label">TODAY</span><p class="home-today-date">${date}</p>
     <p class="home-today-sub">${todayTitles.length ? todayTitles.map(escape).join(' · ') : '오늘 일정 없음'}</p></section>
     <nav class="home-tiles" aria-label="일정 상태">${tiles.join('')}</nav>${newEvent}`;
@@ -117,7 +126,8 @@ export function boxLine(box, facts, escape) {
     closed: [`참석 ${facts.coming ?? 0}명`, `불참 ${facts.absent ?? 0}명`],
     wrapup: [`${facts.late}일 지남`, facts.step],
     draft: ['회원에게 아직 안 보여요'],
-    planned: [facts.voteEnabled === false ? '투표 없음' : '투표 대기'],
+    waiting: ['투표를 아직 안 열었어요'],
+    novote: [facts.place],
   }[box] ?? [];
   return parts.filter(Boolean).map(part => part.startsWith('<span') ? part : escape(part)).join(' · ');
 }

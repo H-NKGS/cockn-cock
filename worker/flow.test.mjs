@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { awaitingVote, eventBox, eventBoxes, eventStage, flowOrder, koreanNow, memberBox, memberOrder } from './public/flow.mjs';
-import { boxLine, deadlineFact, homeTop, stageTag } from './public/member-label.mjs';
+import { awaitingVote, eventBoxes, eventStage, eventStatus, flowOrder, koreanNow, memberBox, memberOrder, statusCounts } from './public/flow.mjs';
+import { boxLine, boxTitles, deadlineFact, homeTop, stageTag, statusLabels } from './public/member-label.mjs';
 
 // FLOW.md 7장의 상황들. 지금은 2026-11-26(목) 12:00, 한국 시각.
 const now = { day: '2026-11-26', minute: '2026-11-26T12:00' };
@@ -98,9 +98,9 @@ test('a vote waits for this member only while it is open, they are on its roster
   assert.equal(awaitingVote(listed('a', '2026-11-29', { canVote: false })), false);
 });
 
-// 일정 탭 상태별 상자 (환씨 결정 2026-12-10): 오늘 → 마감 임박 → 투표 중 → 투표 마감 → 마무리 중 → 준비 중 → 예정, empty boxes
-// left out, the nearest date first inside a box; a pinned event keeps its box.
-test('the 일정 tab sorts events into state boxes, nearest first', () => {
+// 일정 탭 상자 (환씨 결정 2026-12-11): 오늘 → 투표 중 (마감 임박 first) → 마무리할 일정 → 다가오는 일정 (투표 마감, 비공개,
+// 투표 대기, 투표 없음), empty boxes left out, the nearest date first inside a box; a pinned event keeps its box.
+test('the 일정 tab sorts events into four boxes, nearest first and 마감 임박 first in 투표 중', () => {
   const boxes = eventBoxes([
     event('vote-far', '2026-12-13', { deadline: '2026-12-12T20:00' }),
     event('vote-near', '2026-12-06', { deadline: '2026-12-05T20:00', pinnedAt: 3 }),
@@ -114,14 +114,39 @@ test('the 일정 tab sorts events into state boxes, nearest first', () => {
     event('done', '2026-11-08', { settled: true }),
     event('cancelled', '2026-11-27', { cancelled: true }),
   ], now).map(([box, list]) => [box, list.map(item => item.id)]);
-  assert.deepEqual(boxes, [['today', ['today']], ['soon', ['soon']], ['voting', ['vote-near', 'vote-far']], ['closed', ['closed']],
-    ['wrapup', ['wrapup']], ['draft', ['draft']], ['planned', ['no-vote', 'waiting']]]);
+  assert.deepEqual(boxes, [['today', ['today']], ['voting', ['soon', 'vote-near', 'vote-far']], ['wrapup', ['wrapup']],
+    ['upcoming', ['closed', 'draft', 'no-vote', 'waiting']]]);
+  assert.deepEqual(boxes.map(([box]) => boxTitles[box]), ['오늘', '투표 중', '마무리할 일정', '다가오는 일정']);
+  // 마감 임박 comes first in 투표 중 even when its day is later.
+  const vote = eventBoxes([event('near', '2026-11-28', { deadline: '2026-11-27T20:00' }), event('late-soon', '2026-12-05', { deadline: '2026-11-27T10:00' })], now);
+  assert.deepEqual(vote.map(([box, list]) => [box, list.map(item => item.id)]), [['voting', ['late-soon', 'near']]]);
   // 마감 임박 is flowOrder's 24 hours: 2026-11-27T12:00 is in, a minute later is not.
-  assert.equal(eventBox(event('a', '2026-11-29', { deadline: '2026-11-27T12:00' }), now), 'soon');
-  assert.equal(eventBox(event('a', '2026-11-29', { deadline: '2026-11-27T12:01' }), now), 'voting');
-  // A vote left open with 투표 받기 off is 예정, not 투표 중.
-  assert.equal(eventBox(event('a', '2026-11-29', { voteEnabled: false }), now), 'planned');
-  assert.equal(eventBox(event('a', '2026-11-08', { settled: true }), now), null);
+  assert.equal(eventStatus(event('a', '2026-11-29', { deadline: '2026-11-27T12:00' }), now), 'soon');
+  assert.equal(eventStatus(event('a', '2026-11-29', { deadline: '2026-11-27T12:01' }), now), 'voting');
+  // A vote left open with 투표 받기 off is 투표 없음, not 투표 중.
+  assert.equal(eventStatus(event('a', '2026-11-29', { voteEnabled: false }), now), 'novote');
+  assert.equal(eventStatus(event('a', '2026-12-20', { published: false }), now), 'draft');
+  assert.equal(statusLabels.draft, '비공개');
+  assert.equal(eventStatus(event('a', '2026-11-08', { settled: true }), now), null);
+});
+
+// 운영 홈 타일 (환씨 결정 2026-12-11): 마감 임박 · 투표 중 · 마무리 중 never count one event twice.
+test('the 운영 홈 tiles count each event once', () => {
+  const events = [
+    event('soon', '2026-11-29', { deadline: '2026-11-27T11:00' }),
+    event('vote', '2026-12-06', { deadline: '2026-12-05T20:00' }),
+    event('vote-2', '2026-12-13', { deadline: '2026-12-12T20:00' }),
+    event('wrapup', '2026-11-22'),
+    event('closed', '2026-11-28', { deadline: '2026-11-26T08:00' }),
+  ];
+  const counts = statusCounts(events, now);
+  assert.deepEqual([counts.soon, counts.voting, counts.wrapup], [1, 2, 1]);
+  assert.equal(Object.values(counts).reduce((sum, n) => sum + n, 0), events.length);
+  const html = homeTop('2026-11-26', [], counts, (box, inner) => `<button data-id="${box}">${inner}</button>`, '', value => value);
+  // 마감 임박 and 투표 중 open the 투표 중 box, 마무리 중 the 마무리할 일정 box; each tile has the tag, not a square.
+  assert.deepEqual([...html.matchAll(/data-id="(\w+)"/g)].map(match => match[1]), ['voting', 'voting', 'wrapup']);
+  assert.match(html, /<span class="home-tile-name"><span class="stage-tag" data-box="soon">마감 임박<\/span><\/span><strong>1개<\/strong>/);
+  assert.doesNotMatch(html, /tile-mark/);
 });
 
 test('members see a tag only for what they can act on', () => {
@@ -142,27 +167,29 @@ test('a box row says what that state needs', () => {
   assert.equal(boxLine('closed', { coming: 12, absent: 3 }, plain), '참석 12명 · 불참 3명');
   assert.equal(boxLine('wrapup', { late: 2, step: '마무리 기록 전' }, plain), '2일 지남 · 마무리 기록 전');
   assert.equal(boxLine('draft', {}, plain), '회원에게 아직 안 보여요');
+  assert.equal(boxLine('waiting', {}, plain), '투표를 아직 안 열었어요');
+  assert.equal(boxLine('novote', { place: '가상 체육관' }, plain), '가상 체육관');
   assert.match(stageTag('soon'), /<span class="stage-tag" data-box="soon">마감 임박<\/span>/);
   assert.match(stageTag('today'), /TODAY/);
   // 마무리 전 → 마무리 중 (환씨 결정 2026-12-11); the 지금 단계 words keep 전.
   assert.match(stageTag('wrapup'), /<span class="stage-tag" data-box="wrapup">마무리 중<\/span>/);
 });
 
-// 적대적 검증 (2026-12-10): a vote never opened is 예정 with no time left shown; one the organisers closed before its
+// 적대적 검증 (2026-12-10): a vote never opened is 투표 대기 with no time left shown; one the organisers closed before its
 // deadline (voteClosed) is 투표 마감 in its tag, its 일정 tab box and its head alike.
-test('a vote not opened yet stays 예정, one closed early is 투표 마감 in tag, box and head', () => {
+test('a vote not opened yet is 투표 대기, one closed early is 투표 마감 in tag, box and head', () => {
   const at = Date.parse(`${now.minute}:00+09:00`);
   const waiting = event('waiting', '2026-12-13', { open: false, deadline: '2026-12-12T20:00' });
-  assert.equal(eventBox(waiting, now), 'planned');
-  assert.equal(boxLine('planned', { voteEnabled: true }, value => value), '투표 대기');
+  assert.equal(eventStatus(waiting, now), 'waiting');
+  assert.match(stageTag('waiting'), />투표 대기</);
   assert.equal(deadlineFact(waiting, waiting.deadline, at), '마감 12월 12일 (토) 20:00');
   const open = event('open', '2026-12-13', { deadline: '2026-12-12T20:00' });
   assert.match(deadlineFact(open, open.deadline, at), /^마감 12월 12일 \(토\) 20:00 · \d+일 남음$/);
   const early = event('early', '2026-12-13', { open: false, voteClosed: true, deadline: '2026-12-12T20:00' });
-  assert.equal(eventBox(early, now), 'closed');
-  assert.match(stageTag(eventBox(early, now)), />투표 마감</);
+  assert.equal(eventStatus(early, now), 'closed');
+  assert.match(stageTag(eventStatus(early, now)), />투표 마감</);
   assert.equal(deadlineFact(early, early.deadline, at), '투표 마감');
-  assert.deepEqual(eventBoxes([early, waiting], now).map(([box, list]) => [box, list.map(item => item.id)]), [['closed', ['early']], ['planned', ['waiting']]]);
+  assert.deepEqual(eventBoxes([early, waiting], now).map(([box, list]) => [box, list.map(item => item.id)]), [['upcoming', ['early', 'waiting']]]);
   assert.equal(memberBox({ id: 'early', date: '2026-12-13', deadline: '2026-12-12T20:00', canVote: false, voteClosed: true }, now), 'closed');
   // A passed deadline reads 투표 마감 whether or not the vote is still marked open.
   assert.equal(deadlineFact(open, '2026-11-20T10:00', at), '투표 마감');
