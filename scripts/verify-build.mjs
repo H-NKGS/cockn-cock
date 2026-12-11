@@ -131,7 +131,7 @@ for (const label of ['홈', '일정', '공지', '회원 관리', '반기 집계'
 // 일정 흐름 (FLOW.md): the demo home holds the first of the 진행 중인 일정 in the 지금 할 일 card and links the remaining
 // count to 일정; the member home bundles the votes still to answer.
 const demoHome = openDemo(() => '#home').html;
-// 운영 홈 윗부분 (환씨 결정 2026-12-10): TODAY and the date, then the 마감 임박 · 투표 중 · 마무리 전 tiles to the 일정 boxes.
+// 운영 홈 윗부분 (환씨 결정 2026-12-10): TODAY and the date, then the 마감 임박 · 투표 중 · 마무리 중 tiles to the 일정 boxes.
 assert.match(demoHome, /<section class="home-today" aria-label="오늘"><span class="today-label">TODAY<\/span><p class="home-today-date">\d+월 \d+일 \([일월화수목금토]\)<\/p>/);
 assert.equal([...demoHome.matchAll(/<a class="home-tile" href="#events" data-route="events" data-box="(soon|voting|wrapup)">/g)].map(match => match[1]).join(), 'soon,voting,wrapup');
 assert.match(demoHome, /data-action="open-event">[^]*?새 일정 만들기<\/button>/);

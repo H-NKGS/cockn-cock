@@ -303,11 +303,11 @@ test('shared login assigns role and cookie lifetime on the server', async t => {
   assert.deepEqual(wrongId, wrongPin);
   await admin.request('/api/login', {method:'POST', body:{name:adminId, credential:adminPin}, requestOrigin:'https://unrelated.test', expect:403});
   const {user: organizer} = await admin.adminLogin();
-  // One account, one session (ROLES.md 1단계): the organiser signs in with the member cookie, kept 30 days.
+  // One account, one session (ROLES.md 1단계): the organiser signs in with the member cookie, kept 180 days like a member's.
   assert.match(admin.setCookie, /^__Host-suncok19-member=/);
-  assert.match(admin.setCookie, /Max-Age=2592000/);
+  assert.match(admin.setCookie, /Max-Age=15552000/);
   const lifetime = (await DB.prepare('SELECT expires_at - unixepoch() AS seconds FROM sessions WHERE member_id = ?').bind(organizer.id).first()).seconds;
-  assert.ok(lifetime <= 2592000 && lifetime >= 2591999);
+  assert.ok(lifetime <= 15552000 && lifetime >= 15551999);
   assert.equal((await admin.request('/api/admin/session')).user.role, 'admin');
   // The same session opens the member screens: organisers vote too, and the member home shows their own 내 기록.
   assert.deepEqual((await admin.request('/api/session')).user, {...organizer, role:'member'});
@@ -409,7 +409,7 @@ test('the 운영 권한 turns on for an existing member, who opens the 운영 �
   assert.equal((await DB.prepare('SELECT COUNT(*) AS count FROM members WHERE name = ?').bind(name).first()).count, 1, 'no second account');
   // Still signed in, but no longer than an organiser's sign-in lasts.
   const ends = await sessionEnds();
-  assert(ends <= now + 30 * 86400 + 5 && ends > now + 29 * 86400, 'the sign-in is cut to 30 days');
+  assert(ends <= now + 180 * 86400 + 5 && ends > now + 179 * 86400, 'the sign-in stays within 180 days');
   const {user} = await phone.request('/api/session');
   assert.equal(user.organizer, true);
   assert.equal(user.mustChange, true);

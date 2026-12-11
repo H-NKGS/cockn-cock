@@ -66,14 +66,14 @@ export function eventWhen(date, time) {
 // 일정 상태 딱지 (환씨 결정 2026-12-10, DESIGN.md 5): a square tag, not a pill, for the box an event is in (flow.mjs
 // eventBox) — the 일정 tab's box heads, the head of an event, the 달력 rows by the title, and on the members' rows only
 // 투표 중, 마감 임박 and 투표 마감. 오늘 is the TODAY mark the home already uses.
-export const boxLabels = { today: '오늘', soon: '마감 임박', voting: '투표 중', closed: '투표 마감', wrapup: '마무리 전', draft: '준비 중', planned: '예정' };
+export const boxLabels = { today: '오늘', soon: '마감 임박', voting: '투표 중', closed: '투표 마감', wrapup: '마무리 중', draft: '준비 중', planned: '예정' };
 export function stageTag(box) {
   if (!boxLabels[box]) return '';
   return box === 'today' ? '<span class="today-label stage-today">TODAY</span>' : `<span class="stage-tag" data-box="${box}">${boxLabels[box]}</span>`;
 }
 
 // 운영 홈 윗부분 (환씨 결정 2026-12-10): TODAY, the date at --t1 600, a grey line of today's events ("오늘 일정 없음"), then
-// three white tiles — 마감 임박 / 투표 중 / 마무리 전 — each the state's name (a 10px square in its tag colour first) over
+// three white tiles — 마감 임박 / 투표 중 / 마무리 중 — each the state's name (a 10px square in its tag colour first) over
 // "n개" at --t1 600, so it reads "which state, how many"; 0 is grey. A tile goes to that box on the 일정 tab (tile(box,
 // inner) gives the element: a button on the live club, a link in the 가상 체험). Then 새 일정 만들기 across the width.
 export function homeTop(day, todayTitles, counts, tile, newEvent, escape) {
@@ -122,7 +122,7 @@ export function boxLine(box, facts, escape) {
   return parts.filter(Boolean).map(part => part.startsWith('<span') ? part : escape(part)).join(' · ');
 }
 
-// 마무리 전's 지금 단계: nobody checked in yet, then the 마무리 numbers not saved, then saved and not confirmed.
+// 마무리 중's 지금 단계: nobody checked in yet, then the 마무리 numbers not saved, then saved and not confirmed.
 export function wrapupStep(checked, recorded) {
   return !checked ? '출석 체크 전' : !recorded ? '마무리 기록 전' : '마무리 확정 전';
 }

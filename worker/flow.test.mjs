@@ -98,7 +98,7 @@ test('a vote waits for this member only while it is open, they are on its roster
   assert.equal(awaitingVote(listed('a', '2026-11-29', { canVote: false })), false);
 });
 
-// 일정 탭 상태별 상자 (환씨 결정 2026-12-10): 오늘 → 마감 임박 → 투표 중 → 투표 마감 → 마무리 전 → 준비 중 → 예정, empty boxes
+// 일정 탭 상태별 상자 (환씨 결정 2026-12-10): 오늘 → 마감 임박 → 투표 중 → 투표 마감 → 마무리 중 → 준비 중 → 예정, empty boxes
 // left out, the nearest date first inside a box; a pinned event keeps its box.
 test('the 일정 tab sorts events into state boxes, nearest first', () => {
   const boxes = eventBoxes([
@@ -144,6 +144,8 @@ test('a box row says what that state needs', () => {
   assert.equal(boxLine('draft', {}, plain), '회원에게 아직 안 보여요');
   assert.match(stageTag('soon'), /<span class="stage-tag" data-box="soon">마감 임박<\/span>/);
   assert.match(stageTag('today'), /TODAY/);
+  // 마무리 전 → 마무리 중 (환씨 결정 2026-12-11); the 지금 단계 words keep 전.
+  assert.match(stageTag('wrapup'), /<span class="stage-tag" data-box="wrapup">마무리 중<\/span>/);
 });
 
 // 적대적 검증 (2026-12-10): a vote never opened is 예정 with no time left shown; one the organisers closed before its

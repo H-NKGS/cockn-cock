@@ -359,7 +359,7 @@ async function load() {
   }
   if (state.section === 'home') {
     // The big card is the same vote card as the members' home (사용자 요청 2026-11-29): organisers vote as members.
-    // With no event members can see (only 공개 전 or 마무리 전 ones), it is the 지금 할 일 card of the first of those.
+    // With no event members can see (only 공개 전 or 마무리 중 ones), it is the 지금 할 일 card of the first of those.
     await loadHomeVote();
     const now = koreanNow();
     const [first] = memberOrder(state.listing.events, now).length ? [] : flowOrder(events, now);

@@ -807,7 +807,7 @@ async function listAdmin(db, club) {
       (SELECT COUNT(*) FROM roster r JOIN members m ON m.id = r.member_id
         LEFT JOIN votes v ON v.event_id = r.event_id AND v.member_id = r.member_id
         WHERE r.event_id = events.id AND m.active = 1 AND v.member_id IS NULL) AS waiting,
-      -- 일정 탭 상태별 상자 (FLOW.md 5): 투표 마감's 참석·불참 and 마무리 전's 지금 단계 (anyone checked in, 마무리 saved).
+      -- 일정 탭 상태별 상자 (FLOW.md 5): 투표 마감's 참석·불참 and 마무리 중's 지금 단계 (anyone checked in, 마무리 saved).
       ${countColumns('events')}, EXISTS (SELECT 1 FROM attendance a WHERE a.event_id = events.id AND a.present = 1) AS checked,
       EXISTS (SELECT 1 FROM settlements s WHERE s.event_id = events.id) AS recorded
       FROM events WHERE club_id = ? ORDER BY date DESC, time DESC, id`, club),
