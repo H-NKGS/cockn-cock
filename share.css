@@ -841,6 +841,9 @@ html { scroll-padding-bottom: var(--bars-bottom); }
 .member-record-link > span:first-child { display: grid; gap: var(--space-4); min-width: 0; }
 /* The card's own date (.public-share-card time) sits 8 under its title; a row's date keeps the row's 4. */
 .member-record-link time { margin-top: 0; }
+/* 일정 줄 둘째 줄 (member-label.mjs eventWhen): the date runs on into "· 장소" on one line, as on the 운영진 rows — not the
+   block date of a share card (환씨 확인 2026-12-11: "11월 26일 (목) 19:00" / "· 예시 체육관" split in two). */
+.public-share-card .event-when time { display: inline; margin-top: 0; font-size: inherit; }
 .member-record-link:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 .member-record-meta { display: block; color: var(--muted); font-size: var(--t3); line-height: 1.45; font-variant-numeric: tabular-nums; }
 /* 일정 줄의 회색 줄 (2026-12-09): each part keeps its words together and the line breaks only between parts. The "·"

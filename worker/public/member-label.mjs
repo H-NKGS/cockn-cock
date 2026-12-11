@@ -60,9 +60,9 @@ export function whenLabel(date, time = '') {
 }
 // The 일정 row's second line, under its title (it was a column of "11.29" over "일 10:00" before 2026-12-09): the date and
 // time, then the place (환씨 결정 2026-12-11: "11월 28일 (토) 10:00 · 장소") and the other facts given. Arguments come
-// escaped.
+// escaped. The "·" holds on to the part before it (a no-break space), so a narrow row never starts a line with it.
 export function eventWhen(date, time, ...facts) {
-  const rest = facts.filter(Boolean).map(fact => ` · ${fact}`).join('');
+  const rest = facts.filter(Boolean).map(fact => `&nbsp;· ${fact}`).join('');
   return `<span class="event-when"><time datetime="${date}T${time}">${whenLabel(date, time)}</time>${rest}</span>`;
 }
 

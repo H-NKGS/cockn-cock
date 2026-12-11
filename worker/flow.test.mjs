@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { awaitingVote, eventBoxes, eventStage, eventStatus, flowOrder, koreanNow, memberBox, memberOrder, statusCounts } from './public/flow.mjs';
-import { boxLine, boxTitles, deadlineFact, homeTop, rowTag, stageTag, statusLabels } from './public/member-label.mjs';
+import { boxLine, boxTitles, deadlineFact, eventWhen, homeTop, rowTag, stageTag, statusLabels } from './public/member-label.mjs';
 
 // FLOW.md 7장의 상황들. 지금은 2026-11-26(목) 12:00, 한국 시각.
 const now = { day: '2026-11-26', minute: '2026-11-26T12:00' };
@@ -204,4 +204,12 @@ test('an empty 운영 홈 tile is not a link', () => {
   assert.match(html, /<button data-id="voting">/);
   assert.doesNotMatch(html, /data-id="soon"|data-id="wrapup"/);
   assert.equal((html.match(/<div class="home-tile home-tile-empty">/g) ?? []).length, 2);
+});
+
+// 일정 줄 둘째 줄 (환씨 결정 2026-12-11): "날짜 시간 · 장소", the "·" held to the part before it so a wrapped line never
+// starts with it; the 운영진 and the members' rows share it.
+test("a row's date line keeps its dot with the part before it", () => {
+  assert.equal(eventWhen('2026-11-26', '19:00', '예시 체육관', '', '번개'),
+    '<span class="event-when"><time datetime="2026-11-26T19:00">11월 26일 (목) 19:00</time>&nbsp;· 예시 체육관&nbsp;· 번개</span>');
+  assert.equal(eventWhen('2026-11-26', '19:00'), '<span class="event-when"><time datetime="2026-11-26T19:00">11월 26일 (목) 19:00</time></span>');
 });
