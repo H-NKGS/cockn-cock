@@ -1082,8 +1082,8 @@ async function doAction(action, itemId, tab, roster = '') {
         showMessage('투표 마감 시각이 지났어요. 일정 수정에서 마감 시각을 먼저 바꿔 주세요.', true);
         break;
       }
-      await update(adminEventPath(), 'PATCH', { open }, open ? '투표를 열었어요.' : '투표를 닫았어요.');
-      if (open && !state.detail.event.canVote) showMessage('투표를 열었지만 회원은 아직 응답할 수 없어요. 마감 시각을 확인해 주세요.', true);
+      await update(adminEventPath(), 'PATCH', { open }, open ? '투표를 다시 열었어요.' : '투표를 마감했어요.');
+      if (open && !state.detail.event.canVote) showMessage('투표를 다시 열었지만 회원은 아직 응답할 수 없어요. 마감 시각을 확인해 주세요.', true);
       break;
     }
     case 'copy-vote':
@@ -1383,21 +1383,21 @@ async function doAction(action, itemId, tab, roster = '') {
 const raw = (data, key) => String(data.get(key) ?? '');
 const read = (data, key) => raw(data, key).trim();
 
-// 투표 (FLOW.md 17): with 투표 받기 off the 투표 묶음 is a disabled fieldset, so 마감·정원·식사·투표 열기 are not in data;
+// 투표 (FLOW.md 17, 옵션 FLOW.md 21): with 참석 투표 off the 투표 설정 is a disabled fieldset, so 마감·정원·식사 are not in data;
 // the 참석 선택지 are still sent as they stand (so turning it on again finds them), unless one is left without a name.
 function buildEvent(data, form) {
   const fields = ['title', 'kind', 'date', 'time', 'endTime', 'place', 'deadline', 'notes'];
   const event = Object.fromEntries(fields.map(key => [key, read(data, key)]));
   event.voteEnabled = data.has('voteEnabled');
   event.capacity = read(data, 'capacity') === '' ? null : Number(read(data, 'capacity'));
-  event.open = data.has('open');
+  // No 투표 열기 칸 (FLOW.md 21): the server opens the vote when the event is published (api.mjs voteOpenOnSave).
+  event.attendanceEnabled = data.has('attendanceEnabled');
   event.published = data.has('published');
   event.mealVote = data.has('mealVote');
   const options = voteOptionsFrom(form);
   if (event.voteEnabled || options.every(option => option.label)) event.voteOptions = options;
   else if (!form.dataset.id) event.voteOptions = [{ label: '참석', time: '' }];
   if (!event.voteEnabled) delete event.deadline;
-  if (!event.published && event.open) throw new Error('웹 투표를 열려면 회원에게 일정을 공개해 주세요.');
   return event;
 }
 

@@ -312,7 +312,7 @@
   function boxDetail(event, box) {
     const report = counts(event);
     const label = window.clubMemberLabel;
-    return `${label.boxLine(box, {coming:report.yes, absent:report.no, step:label.wrapupStep(attendanceCounts(event).present > 0, settlement(event).recorded)}, escape)}`;
+    return `${label.boxLine(box, {coming:report.yes, absent:report.no, step:label.wrapupStep(event.attendanceEnabled === false || attendanceCounts(event).present > 0, settlement(event).recorded), attendance:event.attendanceEnabled !== false}, escape)}`;
   }
   // Every unfinished event in the 운영 홈 order: pinned first, then today, a vote closing within a day, wrap-ups...
   function flowEvents() {
@@ -337,7 +337,7 @@
   }
   // The tab a session opens on, as the live defaultTab: the vote before the day, check-in on the day, wrap-up after it.
   function defaultTab(event) {
-    return event.date > today ? 'poll' : event.date === today ? 'attendance' : 'settlement';
+    return event.date > today ? 'poll' : event.date === today ? (event.attendanceEnabled === false ? 'poll' : 'attendance') : 'settlement';
   }
   // What one unfinished event shows in the 운영 홈 rows and the 일정 list (the live flowFacts).
   // 시안 (일정 섹션 정보 순서): the row says what to do first; when it is (date, day and start) moves to its own column
@@ -356,12 +356,11 @@
     const parts = {
       cancelled:[head ? '취소한 일정' : '취소'], done:['마무리 완료'],
       draft:head ? ['공개 전', '회원에게 보이지 않아요'] : ['공개 전'],
-      waiting:['투표 닫힘'],
       voting:head ? ['투표 중', deadlineText(event)] : [`미응답 ${waiting}명`, deadlineText(event)],
       closed:head ? ['투표 마감'] : ['투표 마감', `미응답 ${waiting}명`],
-      today:['오늘', '출석 체크'],
+      today:event.attendanceEnabled === false ? ['오늘'] : ['오늘', '출석 체크'],
       wrapup:['마무리 중', `${late}일 지남`]
-    }[event.voteEnabled === false && ['waiting', 'voting', 'closed'].includes(stage) ? 'plain' : stage] ?? ['투표 없음'];
+    }[event.voteEnabled === false && ['voting', 'closed'].includes(stage) ? 'plain' : stage] ?? ['투표 없음'];
     const due = soon || stage === 'today' || stage === 'wrapup';
     return {stage, due, html:parts.map(part => `<span class="state-word ${due ? 'state-due' : 'state-quiet'}">${escape(part)}</span>`).join(' · ')};
   }
@@ -440,9 +439,10 @@
   function sessionStage(event) {
     return event.finalized ? 4 : event.date < today ? 3 : event.date === today ? 2 : 1;
   }
-  const stepNames = ['일정 준비', '참석 투표', '출석 체크', '마무리'];
-  function nowSteps(stage) {
+  // 출석 체크 off (the live nowSteps, FLOW.md 21): the third step is 당일 진행.
+  function nowSteps(stage, event = {}) {
     const at = Math.min(stage, 3);
+    const stepNames = ['일정 준비', '참석 투표', event.attendanceEnabled === false ? '당일 진행' : '출석 체크', '마무리'];
     return `<ol class="now-steps" aria-label="일정 진행 ${at + 1}/4단계: ${stepNames[at]}">${stepNames.map((name, index) => {
       const step = stage === 4 || index < at ? 'done' : index === at ? 'now' : 'next';
       return `<li data-step="${step}"${step === 'now' ? ' aria-current="step"' : ''}><i></i>${name}</li>`;
@@ -466,18 +466,19 @@
     const present = attendanceCounts(event).present;
     const arrived = event.guests.filter(guest => guest.arrived).length;
     const open = (label, tab, roster = '') => `<a class="btn btn-primary" href="#event/${id}/${tab}" data-route="event/${id}/${tab}"${roster ? ` data-roster="${roster}"` : ''}>${label}</a>`;
-    const attendance = () => nowStats(stage === 2 ? [['참석 예정', yes], ['출석', present], ['게스트', arrived]]
+    const noCheck = event.attendanceEnabled === false;
+    const attendance = () => noCheck ? `<p class="now-note">출석 체크 없이 진행하는 일정이에요.${event.voteEnabled === false ? '' : ` 참석 예정 ${yes}명`}${arrived ? ` · 게스트 ${arrived}명` : ''}</p>` : nowStats(stage === 2 ? [['참석 예정', yes], ['출석', present], ['게스트', arrived]]
       : [['출석', present], ['게스트', arrived], ['참석 예정', yes]], present, yes, `출석 ${present}/${yes}명`);
     const closed = !pollIsOpen(event) && (event.voteClosed || deadlinePassed(event) || Object.values(event.votes).some(Boolean));
     const vote = pollIsOpen(event) ? deadlineText(event) : closed ? '투표가 마감됐어요' : '투표가 닫혀 있어요';
     const [kicker, fact, numbers, actions] = {
       // 투표 없는 일정 (the live homeNow, FLOW.md 17): nothing to count before the day.
-      1:() => event.voteEnabled === false ? ['다음 일정', `${escape(event.place)} · 투표 없음`, '<p class="now-note">투표 없이 진행하는 일정이에요. 출석은 당일 현장 참석으로 체크해요.</p>',
+      1:() => event.voteEnabled === false ? ['다음 일정', `${escape(event.place)} · 투표 없음`, `<p class="now-note">투표 없이 진행하는 일정이에요.${noCheck ? '' : ' 출석은 당일 현장 참석으로 체크해요.'}</p>`,
         `<button class="btn btn-secondary" type="button" data-action="copy-link" data-kind="vote" data-id="${id}">일정 링크 복사</button>`] : ['다음 일정', `${escape(event.place)} · ${escape(vote)}`,
         nowStats([...window.clubMemberLabel.voteOptions(event).map(option => [option.label, report[option.key] ?? 0]), ...(event.mealVote ? [['식사', lunch]] : []), ['불참', no], ...(event.capacity ? [['대기', waiting]] : []), ['미응답', pending]], yes + no + waiting, total, `응답 ${yes + no + waiting}/${total}명`),
         open(pending > 0 ? `미응답 ${pending}명 보기` : '응답 명단 보기', 'poll', pending > 0 ? 'silent' : '')
           + `<button class="btn btn-secondary" type="button" data-action="${closed ? 'copy-vote-closed' : 'copy-link'}" data-kind="vote" data-id="${id}">${closed ? '마감 안내 복사' : '투표 링크 복사'}</button>`],
-      2:() => ['오늘 일정', escape(event.place), attendance(), open('출석 체크', 'attendance')],
+      2:() => ['오늘 일정', escape(event.place), attendance(), noCheck ? open('일정 보기', 'poll') : open('출석 체크', 'attendance')],
       3:() => ['마무리할 일정', '운동이 끝났어요. 마무리만 남았어요.', attendance(), open('마무리하기', 'settlement')],
       4:() => ['마무리한 일정', '마무리를 확정했어요.', attendance(), open('마무리 보기', 'settlement')]
     }[stage]();
@@ -485,7 +486,7 @@
       ${event.date === today ? `<div class="today-in">${window.clubMemberLabel.todayHead(today)}</div><p class="now-when">${escape(kindPrefix(event))}${escape(event.time)}${event.endTime ? '–'+escape(event.endTime) : ''}</p>`
         : `<p class="now-when">${kicker} · ${escape(kindPrefix(event))}${dateLabel(event.date)} ${escape(event.time)}${event.endTime ? '–'+escape(event.endTime) : ''}</p>`}
       <h2 id="next-event-title">${pinMark(event)}${escape(event.title)}</h2>
-      <p class="now-fact">${fact}</p>${nowSteps(stage)}${numbers}
+      <p class="now-fact">${fact}</p>${nowSteps(stage, event)}${numbers}
       <div class="now-actions">${actions}</div></section>`;
   }
   // A list on the page itself (the live homeList and homeRow): a quiet label with one action, then whole rows.
@@ -561,7 +562,7 @@
     const previous = state.events.filter(event => event.title === repeat.title && event.place === repeat.place).sort((a, b) => a.date.localeCompare(b.date)).at(-1);
     const event = {
       id:idFor('event'), title:repeat.title, date, time:repeat.time, endTime:repeat.endTime, place:repeat.place,
-      voteEnabled:true, voteOptions:[{key:'o1',label:'선발',time:repeat.earlyTime},{key:'o2',label:'후발',time:repeat.lateTime}], deadline:addDays(date,-repeat.deadlineDays),
+      voteEnabled:true, attendanceEnabled:true, voteOptions:[{key:'o1',label:'선발',time:repeat.earlyTime},{key:'o2',label:'후발',time:repeat.lateTime}], deadline:addDays(date,-repeat.deadlineDays),
       deadlineTime:repeat.deadlineTime, notes:'', pollOpen:true, finalized:false, kind:'regular', pinnedAt:null, cancelled:false, mealVote:Boolean(previous?.mealVote),
       roster:state.members.filter(member => member.status === 'active').map(member => member.id),
       votes:{}, lunch:{}, attendance:{}, recognized:{}, guests:[], settlement:{}
@@ -594,7 +595,7 @@
   function settlementText(event) {
     const report = settlement(event);
     return [`썬콕19 모임 마무리 · ${fullDate(event.date)}`, `운동 ${event.time}–${event.endTime} · ${event.place}`,
-      `총 ${report.total}명 (회원 ${report.members}명 · 게스트 ${report.arrivals}명)`,
+      report.members == null ? `게스트 ${report.arrivals}명` : `총 ${report.total}명 (${event.attendanceEnabled === false ? '참석 응답 ' : ''}회원 ${report.members}명 · 게스트 ${report.arrivals}명)`,
       `콕 최종 잔량 ${report.closingShuttles}개`,
       `코트 찬조금 ${report.courtDonation.toLocaleString('ko-KR')}원`].filter(Boolean).join('\n');
   }
@@ -862,11 +863,11 @@
       copy(settlementText(event)).then(result => notifyCopy(result,'가상 모임 마무리 공지를 복사했어요.'));
       return;
     }
-    if (action === 'toggle-poll' && !event.finalized && !event.cancelled && !deadlinePassed(event)) {
+    if (action === 'toggle-poll' && event.voteEnabled !== false && !event.finalized && !event.cancelled && !deadlinePassed(event)) {
       event.pollOpen = !event.pollOpen;
       event.voteClosed = !event.pollOpen;
-      persist(pollIsOpen(event) ? '참석 투표를 열었어요.' : '참석 투표를 닫았어요.');
-    } else if (action === 'mark-attendance' && event.date <= today && !event.finalized && event.roster.includes(member)) {
+      persist(pollIsOpen(event) ? '투표를 다시 열었어요.' : '투표를 마감했어요.');
+    } else if (action === 'mark-attendance' && event.attendanceEnabled !== false && event.date <= today && !event.finalized && event.roster.includes(member)) {
       // 출석 or not (사용자 결정 2026-12-09: no 결석); a 현장 참석 is the same 출석.
       if (value === 'present') event.attendance[member] = value;
       else delete event.attendance[member];
@@ -1010,7 +1011,12 @@
       if (event?.finalized && value('date') > today) return fieldError(form,'date','출석을 확정한 모임은 미래 날짜로 옮길 수 없어요.');
       // 참석 응답이 있는 투표는 끌 수 없다 (the live updateEvent, 적대적 검증 M2).
       if (event?.voteEnabled !== false && !formData.has('voteEnabled') && Object.values(event?.votes ?? {}).some(model.participates)) {
-        return fieldError(form, 'voteEnabled', '참석 응답이 있어 투표를 끌 수 없어요. 투표를 그만 받으려면 투표 닫기나 투표 마감을 쓰세요.');
+        return fieldError(form, 'voteEnabled', '참석 응답이 있어 투표를 끌 수 없어요. 투표를 그만 받으려면 일정 메뉴의 투표 마감을 쓰세요.');
+      }
+      // 출석 기록이 있으면 출석 체크를 끌 수 없다 (the live refuseAttendanceOff, FLOW.md 21).
+      if (event?.attendanceEnabled !== false && !formData.has('attendanceEnabled')
+        && (Object.values(event?.attendance ?? {}).some(Boolean) || Object.values(event?.recognized ?? {}).some(Boolean))) {
+        return fieldError(form, 'attendanceEnabled', '출석 기록이 있어 출석 체크를 끌 수 없어요.');
       }
       // 참석 선택지 이름 (the live voteOptionsOrThrow): 불참 comes by itself, and no two alike.
       if (formData.has('voteEnabled')) {
@@ -1026,9 +1032,11 @@
         state.events.push(event);
       }
       Object.assign(event, Object.fromEntries(['title','date','time','endTime','place','notes'].map(key => [key,value(key)])));
-      // 투표 (FLOW.md 17): with 투표 받기 off the 투표 묶음 is not sent: the deadline is the start, 정원·식사·투표 열기 off; the
+      // 투표 (FLOW.md 17): with 참석 투표 off the 투표 설정 is not sent: the deadline is the start, 정원·식사 off; the
       // options stay as they were typed (or 참석, with a name left empty), as the live buildEvent and validateEvent.
+      const wasOn = Boolean(id) && event.voteEnabled !== false;
       event.voteEnabled = formData.has('voteEnabled');
+      event.attendanceEnabled = formData.has('attendanceEnabled');
       const optionsNow = window.clubMemberLabel.voteOptionsFrom(form);
       const usable = optionsNow.every(option => option.label);
       // A new option never takes the key of answers still held (the live voteOptionsOrThrow reserved).
@@ -1047,7 +1055,9 @@
       event.capacity = event.voteEnabled ? capacity : null;
       event.kind = kindLabels[value('kind')] ? value('kind') : 'regular';
       event.mealVote = event.voteEnabled && formData.has('mealVote');
-      const open = formData.has('pollOpen') && !event.finalized && !event.cancelled;
+      // 투표는 공개와 함께 열린다 (the live voteOpenOnSave, FLOW.md 21; 가상 체험의 일정은 늘 공개): a new event, or one whose
+      // 참석 투표 was just turned on, opens while its deadline is ahead; otherwise 투표 마감·다시 열기 stay the menu's.
+      const open = event.voteEnabled && !event.finalized && !event.cancelled && (wasOn ? Boolean(event.pollOpen) : !deadlinePassed(event));
       if (open || event.pollOpen) event.voteClosed = !open;
       event.pollOpen = open;
       target = 'event/'+event.id+'/poll';

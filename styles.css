@@ -1331,7 +1331,10 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 .vote-settings { min-width: 0; margin: var(--space-16) 0 0; padding: 0; border: 0; }
 .vote-settings[hidden] { display: none; }
 .vote-settings > .form-check { margin-top: var(--space-4); }
-.vote-off-note:not([hidden]), .vote-open-note { display: block; margin-top: var(--space-4); }
+.vote-off-note:not([hidden]) { display: block; margin-top: var(--space-4); }
+/* 옵션 묶음 (환씨 결정 2026-12-11, FLOW.md 21): 참석 투표 and 출석 체크 side by side, the 투표 설정 opening under them. */
+.option-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8); margin-top: var(--space-4); }
+.option-checks > .form-check { margin-top: 0; }
 .vote-option-head, .vote-option { display: grid; grid-template-columns: minmax(0, 1fr) 6.5rem var(--touch-target); gap: var(--space-8); align-items: center; }
 .vote-option-head > span:last-child { grid-column: 2 / -1; }
 .vote-option-list { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }

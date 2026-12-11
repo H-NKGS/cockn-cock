@@ -3,8 +3,8 @@
 //
 // now: { day: 'YYYY-MM-DD', minute: 'YYYY-MM-DDTHH:MM' }, both Korean time, as events store date and deadline.
 
-// draft 준비 (not public) · waiting 투표 대기 (public, closed, before the deadline) · voting 투표 중 · closed 투표 마감
-// (deadline passed, before the day) · today 당일 · wrapup 마무리 중 (day passed, 마무리 not confirmed) · done 끝 ·
+// draft 준비 (not public) · voting 투표 중 · closed 투표 마감 (deadline passed or closed early, before the day; no
+// 투표 대기 since 환씨 결정 2026-12-11, FLOW.md 21: a vote opens when the event is published) · today 당일 · wrapup 마무리 중 (day passed, 마무리 not confirmed) · done 끝 ·
 // cancelled 취소 (left the flow, FLOW.md 10).
 export function eventStage(event, now) {
   if (event.cancelled) return 'cancelled';
@@ -13,7 +13,7 @@ export function eventStage(event, now) {
   if (event.date === now.day) return 'today';
   if (!event.published) return 'draft';
   if (event.deadline <= now.minute) return 'closed';
-  return event.open ? 'voting' : 'waiting';
+  return event.open ? 'voting' : 'closed';
 }
 
 // FLOW.md 4장: 상단 고정(고정한 순서) → 오늘 → 마감 24시간 안의 투표 → 마무리 중(오래된 것부터) → 열린 투표 →
@@ -46,22 +46,21 @@ function urgencyOrder(events, now) {
 
 // 일정 상태 (환씨 결정 2026-12-10, 정리 2026-12-11, FLOW.md 18): each unfinished event has one state, its tag's name —
 // 오늘, 마감 임박 (an open vote closing within 24 hours, as flowOrder's), 투표 중, 투표 마감 (deadline passed or closed
-// early, before the day), 마무리 중, 비공개 (not public), 투표 대기 (not opened yet) or 투표 없음.
+// early, before the day), 마무리 중, 비공개 (not public) or 투표 없음. A published vote that is not open is 투표 마감 —
+// also an older row never opened (투표 대기 is gone, FLOW.md 21), which the organisers can open with 투표 다시 열기.
 export function eventStatus(event, now) {
   const stage = eventStage(event, now);
   if (stage === 'done' || stage === 'cancelled') return null;
   if (stage === 'today' || stage === 'wrapup' || stage === 'draft') return stage;
   if (event.voteEnabled === false) return 'novote';
-  // 운영진이 마감 전에 닫은 투표 (voteClosed) is 투표 마감 like a passed deadline; one never opened is 투표 대기.
-  if (stage === 'waiting') return event.voteClosed ? 'closed' : 'waiting';
   if (stage === 'voting') return event.deadline <= soonLimit(now) ? 'soon' : 'voting';
   return 'closed';
 }
 
 // 일정 탭 상자 (환씨 결정 2026-12-11): four boxes, in this order — 오늘 → 투표 중 (마감 임박 and 투표 중) → 마무리할 일정
-// (마무리 중) → 다가오는 일정 (투표 마감, 비공개, 투표 대기, 투표 없음). Inside a box the nearest date and time come first;
+// (마무리 중) → 다가오는 일정 (투표 마감, 비공개, 투표 없음). Inside a box the nearest date and time come first;
 // in 투표 중 the 마감 임박 ones come before the rest. 상단 고정 only marks the row. The 운영 홈 keeps flowOrder.
-const statusBox = { today: 'today', soon: 'voting', voting: 'voting', wrapup: 'wrapup', closed: 'upcoming', draft: 'upcoming', waiting: 'upcoming', novote: 'upcoming' };
+const statusBox = { today: 'today', soon: 'voting', voting: 'voting', wrapup: 'wrapup', closed: 'upcoming', draft: 'upcoming', novote: 'upcoming' };
 const boxOrder = ['today', 'voting', 'wrapup', 'upcoming'];
 
 // [[box, events]] for the boxes that hold any, in boxOrder.
@@ -88,7 +87,7 @@ export function statusCounts(events, now) {
 export function memberBox(event, now) {
   if (event.cancelled || event.voteEnabled === false || !event.deadline || event.date <= now.day) return null;
   if (event.canVote) return event.deadline <= soonLimit(now) ? 'soon' : 'voting';
-  return event.deadline <= now.minute || event.voteClosed ? 'closed' : null;
+  return 'closed';
 }
 
 // Finished events leave the 진행 중인 일정: a confirmed 마무리 or a cancel.

@@ -31,7 +31,7 @@ const eventKinds = ['regular', 'flash', 'match', 'social'];
 const pinLimit = 3;
 const guestStates = ['pending', 'confirmed', 'arrived', 'cancelled'];
 const bodyLimit = 24 * 1024;
-const eventFields = 'id, title, date, time, end_time, place, deadline, deadline_at, early_time, late_time, notes, open, published, kind, capacity, meal_vote, vote_enabled, vote_options';
+const eventFields = 'id, title, date, time, end_time, place, deadline, deadline_at, early_time, late_time, notes, open, published, kind, capacity, meal_vote, vote_enabled, vote_options, attendance_enabled';
 const noticeFields = 'id, title, body, date, published';
 // pinned_at and cancelled_at are set only by pinning and cancelling (setPinned, setCancelled), never by the event or
 // notice forms, so they stay out of the field lists above.
@@ -229,7 +229,9 @@ function serializeEvent(row) {
     ...(row.vote_closed_at != null && { voteClosed: true }),
     ...(row.capacity != null && { capacity: row.capacity }),
     // 식사 옵션 (FLOW.md 16): whether the vote also asks 식사 함께해요.
-    mealVote: row.meal_vote !== 0
+    mealVote: row.meal_vote !== 0,
+    // 출석 체크 옵션 (0024, FLOW.md 21): off, the event has no 출석 체크 and counts in no 반기 집계.
+    attendanceEnabled: row.attendance_enabled !== 0
   };
 }
 
@@ -420,7 +422,9 @@ function validateEvent(input, strict = true, reserved = new Set()) {
     kind: input.kind ?? 'regular',
     capacity: input.capacity == null ? null : number(input.capacity, '정원', 10000),
     // 식사 옵션 (FLOW.md 16): off for a new event unless asked; 일정 수정 sends the saved value back with the rest.
-    mealVote: boolean(input.mealVote ?? false, '식사 여부 묻기')
+    mealVote: boolean(input.mealVote ?? false, '식사 여부 묻기'),
+    // 출석 체크 옵션 (FLOW.md 21): on unless the 일정 창 turns it off; an app from before never sends it.
+    attendanceEnabled: boolean(input.attendanceEnabled ?? true, '출석 체크')
   };
   if (fields.capacity === 0) bad('정원은 1명 이상으로 설정해 주세요.');
   if (!eventKinds.includes(fields.kind)) bad('일정 종류를 확인해 주세요.');
@@ -452,7 +456,7 @@ function legacyTimes(options) {
 function eventParams(event) {
   return [event.title, event.date, event.time, event.endTime, event.place, event.deadline, toEpoch(event.deadline),
     ...legacyTimes(event.voteOptions), event.notes, +event.open, +event.published, event.kind, event.capacity ?? null, +event.mealVote,
-    +event.voteEnabled, JSON.stringify(event.voteOptions)];
+    +event.voteEnabled, JSON.stringify(event.voteOptions), +event.attendanceEnabled];
 }
 
 async function fetchEvent(db, club, id) {
@@ -605,7 +609,7 @@ async function listPublic(db, club, memberId, month = null) {
 // Binds club, member, each counted 일정 종류.
 const attendedMarks = eventKinds => `FROM attendance a JOIN events e ON a.event_id = e.id
       JOIN settlements s ON s.event_id = e.id AND s.confirmed = 1
-      WHERE e.club_id = ? AND a.member_id = ? AND a.present = 1 AND e.kind IN (${eventKinds.map(() => '?').join(', ')})`;
+      WHERE e.club_id = ? AND a.member_id = ? AND a.present = 1 AND e.attendance_enabled = 1 AND e.kind IN (${eventKinds.map(() => '?').join(', ')})`;
 
 // 내 기록: this member's 줄서기 인정 in this half by 구간, each with its date and kind like the club's 출석완료자 명단
 // sheet, counted exactly as the organisers' 반기 집계 (progress) counts them under the 모임 규칙; and their 출석, by
@@ -649,7 +653,7 @@ async function roster(db, club, date) {
     sql(db, 'SELECT id, name, gender, grade, birth_year, affiliation, organizer FROM members WHERE club_id = ? AND active = 1 ORDER BY name, id', club),
     sql(db, `SELECT a.member_id, COUNT(*) AS count FROM attendance a JOIN events e ON a.event_id = e.id
       JOIN settlements s ON s.event_id = e.id AND s.confirmed = 1
-      WHERE e.club_id = ? AND a.present = 1 AND e.kind IN (${rules.eventKinds.map(() => '?').join(', ')}) AND e.date >= ? AND e.date < ?
+      WHERE e.club_id = ? AND a.present = 1 AND e.attendance_enabled = 1 AND e.kind IN (${rules.eventKinds.map(() => '?').join(', ')}) AND e.date >= ? AND e.date < ?
       GROUP BY a.member_id`, club, ...rules.eventKinds, start, end)
   ]);
   const counts = new Map(report.members.map(row => [row.id, row]));
@@ -944,13 +948,25 @@ async function resetMember(env, id, body = {}) {
   return { name: target.name };
 }
 
+// 참석 투표는 공개와 함께 열린다 (환씨 결정 2026-12-11, FLOW.md 21): no 투표 대기 any more. A new event with 참석 투표
+// opens its vote when it is published; an edit that publishes it (or turns 참석 투표 on while published) opens it while
+// its deadline is ahead, and one that takes it down closes it. Otherwise the vote stays as it was: 투표 마감 (open off
+// before the deadline) and 투표 다시 열기 are the organisers' own, sent as open.
+function voteOpenOnSave(event, previous, body) {
+  if (!event.published || event.voteEnabled === false) return false;
+  if ('open' in body) return Boolean(body.open);
+  if (!previous) return true;
+  const opening = !previous.published || !previous.voteEnabled;
+  return opening ? toEpoch(event.deadline) > currentSeconds() : previous.open;
+}
+
 function ensureVoteStartsBeforeDeadline(event, previous) {
   if (!event.open || (previous?.open && previous.deadline === event.deadline && (previous.published || !event.published))) return;
   if (toEpoch(event.deadline) <= currentSeconds()) bad('투표 마감이 이미 지났어요. 지금 이후로 정해 주세요.');
 }
 
 async function addEvent(db, club, body) {
-  const data = validateEvent(body);
+  const data = validateEvent({ ...body, open: voteOpenOnSave({ published: body.published ?? false, voteEnabled: body.voteEnabled ?? true }, null, body) });
   // 새 일정은 지금 이후로만 (사용자 결정 2026-11-27 달력, 2026-11-29 만들기 창): a start that has gone leaves no time for
   // a vote deadline. A past event's record is still fixed through 일정 수정 (updateEvent), which does not check this.
   if (toEpoch(data.date + 'T' + data.time) <= currentSeconds()) bad('일정은 지금 이후 시각으로만 만들 수 있어요.');
@@ -959,7 +975,7 @@ async function addEvent(db, club, body) {
   await db.batch([
     sql(db, `
       INSERT INTO events (club_id, ${eventFields})
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, club, id, ...eventParams(data)),
     sql(db, 'INSERT INTO roster (event_id, member_id) SELECT ?, id FROM members WHERE club_id = ? AND active = 1', id, club)
   ]);
@@ -974,6 +990,7 @@ async function updateEvent(db, club, id, body) {
   const merged = { ...previous, ...body, ...(legacy && { voteOptions: previous.voteOptions.map(option =>
     option.key === 'o1' && 'earlyTime' in body ? { ...option, time: body.earlyTime }
       : option.key === 'o2' && 'lateTime' in body ? { ...option, time: body.lateTime } : option) }) };
+  merged.open = voteOpenOnSave({ published: Boolean(merged.published), voteEnabled: merged.voteEnabled ?? true, deadline: String(merged.deadline ?? '') }, previous, body);
   const timesOf = options => JSON.stringify(Array.isArray(options) ? options.map(option => [option?.key, option?.time]) : options);
   // 응답이 있는 선택지는 지우지 못한다 (FLOW.md 17): its name and time can change, it cannot go, and its key is not given
   // to a new option (voteOptionsOrThrow reserved).
@@ -996,11 +1013,19 @@ async function updateEvent(db, club, id, body) {
   // 투표를 끄기 (FLOW.md 17): not while someone has answered 참석 — they would stay on the 참석 명단 of an event without a vote.
   const refuseVoteOff = slots => {
     if (previous.voteEnabled && !data.voteEnabled && slots.length) {
-      throw new ApiError(409, '참석 응답이 있어 투표를 끌 수 없어요. 투표를 그만 받으려면 투표 닫기나 투표 마감을 쓰세요.');
+      throw new ApiError(409, '참석 응답이 있어 투표를 끌 수 없어요. 투표를 그만 받으려면 일정 메뉴의 투표 마감을 쓰세요.');
+    }
+  };
+  // 출석 체크를 끄기 (FLOW.md 21): not once someone's 출석 is recorded — it would drop out of the 반기 집계 unseen.
+  const marked = async () => Boolean(await sql(db, 'SELECT 1 FROM attendance WHERE event_id = ? AND (present IS NOT NULL OR recognition IS NOT NULL)', id).first());
+  const refuseAttendanceOff = async () => {
+    if (previous.attendanceEnabled && !data.attendanceEnabled && await marked()) {
+      throw new ApiError(409, '출석 기록이 있어 출석 체크를 끌 수 없어요.');
     }
   };
   refuseAnswered(answered);
   refuseVoteOff(answered);
+  await refuseAttendanceOff();
   if (data.open && previous.cancelled) throw new ApiError(409, '취소한 일정은 투표를 열 수 없어요. 먼저 취소를 풀어 주세요.');
   try {
     ensureVoteStartsBeforeDeadline(data, previous);
@@ -1015,11 +1040,13 @@ async function updateEvent(db, club, id, body) {
   const updates = await sql(db, `
     UPDATE events SET title=?, date=?, time=?, end_time=?, place=?, deadline=?, deadline_at=?,
       early_time=?, late_time=?, notes=?, open=?, published=?, kind=?, capacity=?, meal_vote=?, vote_enabled=?, vote_options=?,
-      vote_closed_at=CASE WHEN ?=1 THEN NULL WHEN open=1 THEN unixepoch() ELSE vote_closed_at END
+      attendance_enabled=?, vote_closed_at=CASE WHEN ?=1 THEN NULL WHEN open=1 THEN unixepoch() ELSE vote_closed_at END
     WHERE id=? AND club_id=?
       AND title=? AND date=? AND time=? AND end_time=? AND place=? AND deadline=? AND deadline_at=?
       AND ? IS NOT NULL AND ? IS NOT NULL AND notes=? AND open=? AND published=? AND kind=? AND capacity IS ? AND meal_vote=?
-      AND vote_enabled=? AND json(vote_options)=json(?)
+      AND vote_enabled=? AND json(vote_options)=json(?) AND attendance_enabled=?
+      AND (attendance_enabled=0 OR ?=1 OR NOT EXISTS (SELECT 1 FROM attendance ka WHERE ka.event_id=events.id
+        AND (ka.present IS NOT NULL OR ka.recognition IS NOT NULL)))
       -- (early_time and late_time, the mirror of 0022, are not compared: vote_options is what they were.)
       AND NOT EXISTS (SELECT 1 FROM votes kv WHERE kv.event_id=events.id AND kv.slot<>'no'
         AND (kv.slot NOT IN (SELECT json_extract(value, '$.key') FROM json_each(?)) OR kv.slot IN (SELECT value FROM json_each(?))
@@ -1032,11 +1059,12 @@ async function updateEvent(db, club, id, body) {
         (date=? AND ?=0 AND ?=0) OR NOT EXISTS (SELECT 1 FROM settlements WHERE event_id=? AND confirmed=1)
       )
       AND (?=0 OR cancelled_at IS NULL)
-  `, ...eventParams(data), +data.open, id, club, ...eventParams(previous), JSON.stringify(data.voteOptions), JSON.stringify(added), +data.voteEnabled, data.capacity, data.capacity, data.capacity, data.date, today, today, data.date, +data.open, +changedCapacity, id, +data.open).run();
+  `, ...eventParams(data), +data.open, id, club, ...eventParams(previous), +data.attendanceEnabled, JSON.stringify(data.voteOptions), JSON.stringify(added), +data.voteEnabled, data.capacity, data.capacity, data.capacity, data.date, today, today, data.date, +data.open, +changedCapacity, id, +data.open).run();
   if (!updates.meta.changes) {
     const now = await answeredSlots();
     refuseAnswered(now);
     refuseVoteOff(now);
+    await refuseAttendanceOff();
     if (changedCapacity) {
       const current = await fetchEvent(db, club, id);
       const saved = eventParams(previous);
@@ -1135,6 +1163,7 @@ async function setAttendance(db, club, id, memberId, body) {
     bad('직접·대타 인정은 당일 출석으로 표시한 뒤 선택해 주세요.');
   }
   if (shuttles === true && present !== true) bad('콕 2개는 당일 출석으로 표시한 뒤 체크해 주세요.');
+  if ((await fetchEvent(db, club, id)).attendanceEnabled === false) throw new ApiError(409, '이 일정은 출석 체크를 하지 않아요. 일정 수정에서 출석 체크를 켜 주세요.');
   await ensureRoster(db, club, id, memberId);
   const given = shuttles === undefined ? null : +shuttles;
   const [result, saved] = await db.batch([sql(db, `
@@ -1271,7 +1300,7 @@ function periodOf(date, half, rules) {
 // [start, end). Binds club, each 인정 방식, each 일정 종류, start, end.
 const recognisedMarks = ({ kinds, eventKinds }) => `FROM attendance a JOIN events e ON a.event_id = e.id
       JOIN settlements s ON s.event_id = e.id AND s.confirmed = 1
-      WHERE e.club_id = ? AND a.recognition IN (${kinds.map(() => '?').join(', ')})
+      WHERE e.club_id = ? AND e.attendance_enabled = 1 AND a.recognition IN (${kinds.map(() => '?').join(', ')})
         AND e.kind IN (${eventKinds.map(() => '?').join(', ')}) AND e.date >= ? AND e.date < ?`;
 
 async function progress(db, club, year, half) {
@@ -1454,7 +1483,8 @@ async function memberLabel(db, club, id) {
 function eventChanges(body) {
   const words = [...new Set(Object.keys(body).map(key => eventWords[key]).filter(Boolean))];
   if (body.published !== undefined) words.push(body.published ? '공개' : '비공개');
-  if (body.open !== undefined) words.push(body.open ? '투표 열기' : '투표 닫기');
+  if (body.open !== undefined) words.push(body.open ? '투표 다시 열기' : '투표 마감');
+  if (body.attendanceEnabled !== undefined) words.push(body.attendanceEnabled ? '출석 체크' : '출석 체크 안 함');
   if (body.mealVote !== undefined) words.push(body.mealVote ? '식사 묻기' : '식사 안 묻기');
   if (body.voteEnabled !== undefined) words.push(body.voteEnabled ? '투표 받기' : '투표 안 받기');
   return words.join(', ');

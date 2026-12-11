@@ -868,7 +868,7 @@
       // 참석 응답이 있는 투표는 끌 수 없다 (적대적 검증 M2; the server refuses it too): the check comes back on and says why.
       if (!event.target.checked && rows(form).some(row => Number(row.dataset.answered) > 0)) {
         event.target.checked = true;
-        sayVote(form, '참석 응답이 있어 투표를 끌 수 없어요. 투표를 그만 받으려면 투표 닫기나 투표 마감을 쓰세요.');
+        sayVote(form, '참석 응답이 있어 투표를 끌 수 없어요. 투표를 그만 받으려면 일정 메뉴의 투표 마감을 쓰세요.');
         form.querySelector('[data-vote-note]')?.scrollIntoView({ block: 'nearest' });
         return;
       }
@@ -957,7 +957,7 @@
   }, true);
 
   // A refusal from the server names its field by its words (worker/api.mjs validateEvent and friends).
-  const words = [[/투표를 끌 수/, 'voteEnabled'], [/투표 마감/, 'deadline'], [/종료 시간/, 'endTime'], [/항목 시간/, 'optionTime'], [/항목|불참/, 'optionLabel'], [/후발/, 'lateTime'], [/선발/, 'earlyTime'],
+  const words = [[/출석 체크를 끌 수/, 'attendanceEnabled'], [/투표를 끌 수/, 'voteEnabled'], [/투표 마감/, 'deadline'], [/종료 시간/, 'endTime'], [/항목 시간/, 'optionTime'], [/항목|불참/, 'optionLabel'], [/후발/, 'lateTime'], [/선발/, 'earlyTime'],
     [/지금 이후|시작 시간/, 'time'], [/날짜/, 'date'], [/정원/, 'capacity'], [/제목/, 'title'], [/장소/, 'place'], [/종류/, 'kind']];
   window.clubEventTimes = {
     fieldFor(form, message) {

@@ -134,6 +134,8 @@ API 토큰은 Cloudflare → My Profile → API Tokens → Create token에서 �
 
 `0023_default_capacity.sql`(기본 신청 정원, 환씨 결정 2026-12-10, FLOW.md 19)은 `clubs.default_capacity` 칸 하나를 더하는(기존 모임 20) 칸 추가라 0021처럼 머지 → 멈춘 「Deploy live Worker」 → 「운영 DB 구조 변경 적용」 → Re-run 순서입니다.
 
+`0024_attendance_option.sql`(출석 체크 옵션, 환씨 결정 2026-12-11, FLOW.md 21)은 `events.attendance_enabled` 칸 하나를 더하는(기존 일정 모두 1 = 출석 체크 켜짐) 칸 추가라 0023과 같은 순서입니다. 새 Worker는 이 칸을 읽고 쓰므로 적용 전에 배포가 끝나면 일정 화면이 오류를 냅니다: 머지 → 멈춘 「Deploy live Worker」 → 「운영 DB 구조 변경 적용」(`0024_attendance_option.sql` 확인) → Re-run. 되돌릴 때 칸은 남겨 둬도 옛 Worker가 읽지 않으니 Worker만 `npx wrangler rollback`으로 돌리면 됩니다.
+
 `0003_one_database.sql`(모든 모임이 D1 하나를 씀)은 이 순서 대신 [PLATFORM.md](PLATFORM.md)의 2단계 이전 절차로 새 D1에 옮깁니다.
 
 ## 화면 변경과 출시 검증

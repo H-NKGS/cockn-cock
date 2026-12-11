@@ -70,7 +70,7 @@ export function eventWhen(date, time, ...facts) {
 // (flow.mjs eventStatus) — first on the grey line of each row in the 일정 tab's boxes and the 달력 rows, at the head of
 // an event, on the 운영 홈 tiles, and on the members' rows only 투표 중, 마감 임박 and 투표 마감 (flow.mjs memberBox).
 // 오늘 is the TODAY mark the home already uses. Colour means only 마감 임박, 투표 중 and 마무리 중; the rest are grey.
-export const statusLabels = { today: '오늘', soon: '마감 임박', voting: '투표 중', closed: '투표 마감', wrapup: '마무리 중', draft: '비공개', waiting: '투표 대기', novote: '투표 없음' };
+export const statusLabels = { today: '오늘', soon: '마감 임박', voting: '투표 중', closed: '투표 마감', wrapup: '마무리 중', draft: '비공개', novote: '투표 없음' };
 // extra: what the tag says after a "·" in the same colour at 400 — "22시간 남음", "1일 지남" (rowTag).
 export function stageTag(status, extra = '') {
   if (!statusLabels[status]) return '';
@@ -78,7 +78,7 @@ export function stageTag(status, extra = '') {
   return `<span class="stage-tag" data-box="${status}">${statusLabels[status]}${extra ? `<span class="tag-dot"> · </span>${extra}` : ''}</span>`;
 }
 // A row's tag (환씨 결정 2026-12-11): 마감 임박 and 투표 중 with the time left (deadlineRemain: n일 from 24 hours, then
-// n시간, n분), 마무리 중 with the days since; 투표 마감, 비공개, 투표 대기 and 투표 없음 the words alone. facts: { deadline,
+// n시간, n분), 마무리 중 with the days since; 투표 마감, 비공개 and 투표 없음 the words alone. facts: { deadline,
 // late }; now: { minute } in Korean time (flow.mjs koreanNow).
 export function rowTag(status, facts, now) {
   const at = Date.parse(`${now.minute}:00+09:00`);
@@ -107,13 +107,12 @@ export function homeTop(day, todayTitles, counts, tile, newEvent, escape) {
     <nav class="home-tiles" aria-label="일정 상태">${tiles.join('')}</nav>${newEvent}`;
 }
 
-// The event head's 시계 줄: "마감 12월 12일 (토) 10:00 · 2일 남음" while the vote is open, just the deadline while it has not
-// been opened yet (투표 대기), "투표 마감" once it has passed or the organisers closed it early (voteClosed).
+// The event head's 시계 줄: "마감 12월 12일 (토) 10:00 · 2일 남음" while the vote is open, "투표 마감" once it has passed or
+// the vote is not open (closed early, or an older row never opened: 투표 대기 is gone, FLOW.md 21).
 export function deadlineFact(event, deadline, now = Date.now()) {
   const [day, time] = String(deadline ?? '').split('T');
-  const closed = event.voteClosed || !deadlineRemain(deadline, now);
-  if (closed) return '투표 마감';
-  return event.open ? `마감 ${whenLabel(day, time)} · ${deadlineRemain(deadline, now)}` : `마감 ${whenLabel(day, time)}`;
+  if (!event.open || !deadlineRemain(deadline, now)) return '투표 마감';
+  return `마감 ${whenLabel(day, time)} · ${deadlineRemain(deadline, now)}`;
 }
 
 // How long a vote has left, for the event head's 시계 줄: "n일 남음" (whole days) from 24 hours on, "n시간 남음", "n분 남음";
@@ -129,10 +128,10 @@ export function deadlineRemain(deadline, now = Date.now()) {
 
 // The grey words after a row's tag (환씨 결정 2026-12-10, 줄임 2026-12-11): only 마무리 중's 지금 단계 and 투표 마감's
 // "참석 n명 · 불참 n명" (the 오늘 box, which has no tag, says 출석 체크); the time left is in the tag (rowTag), 미응답 is
-// on the event. facts: { coming, absent, step }.
+// on the event. facts: { coming, absent, step, attendance } — attendance false (출석 체크 off, FLOW.md 21) leaves 오늘 bare.
 export function boxLine(box, facts, escape) {
   const parts = {
-    today: ['출석 체크'],
+    today: [facts.attendance === false ? '' : '출석 체크'],
     closed: [`참석 ${facts.coming ?? 0}명`, `불참 ${facts.absent ?? 0}명`],
     wrapup: [facts.step],
   }[box] ?? [];
@@ -266,12 +265,6 @@ export function voteOptionsEditor(options, { escape, answered = {}, x = '×' }) 
     <div class="vote-option-none"><input value="불참" disabled aria-label="불참 (늘 자동으로 붙어요, 고칠 수 없어요)"></div>
     <p class="form-note" data-vote-note role="status" hidden></p>
     <div class="vote-option-foot"><small class="form-note aux-note">불참 말고 어떤 항목을 골라도 참석으로 세요.</small><button type="button" class="btn btn-text btn-small" data-vote-edit="add"${options.length >= optionLimit ? ' hidden' : ''}>+ 항목 추가</button></div></div>`;
-}
-// 투표 열기 in the 일정 창 (적대적 검증 U1, 2026-12-09): not to be read as 투표 받기. A new event says what happens at 만들기;
-// 일정 수정 says how the vote stands now and what the check changes.
-export function voteOpenWords(editing, open) {
-  if (!editing) return ['만들면 바로 투표 열기', '끄면 일정 메뉴에서 나중에 열어요.'];
-  return open ? ['투표 열림', '끄면 투표를 닫아요. 일정 메뉴에서 다시 열 수 있어요.'] : ['투표 열기', '켜면 저장할 때 투표가 열려요.'];
 }
 // 일정 단계의 첫 탭 (U2): 참석 투표, or 일정 안내 for an event without a vote.
 export function firstTabLabel(event) {
