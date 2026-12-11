@@ -78,6 +78,34 @@ for (const file of ['flow.js', 'calendar.js', 'member-label.js', 'state.js', 'sc
 assert.equal(typeof window.clubFlow.flowOrder, 'function', 'flow.js gives the demo the live flow rules');
 assert.equal(typeof window.clubCalendar.calendarBlock, 'function', 'calendar.js gives the demo the live month grid');
 const seed = window.clubModel.load();
+
+// 체험 데이터 버전 (state.js dataVersion, 환씨 결정 2026-12-11): an old save (version 2, events without voteOptions, as a
+// browser that tried the demo before keeps) starts over from the seed — 목요 번개 asks 참석·불참, not 선발·후발 — and is
+// taken out of storage; a save of this version is kept as it is.
+function loadWith(saved) {
+  const store = new Map([[window.clubModel.storageKey, JSON.stringify(saved)]]);
+  const sandbox = { localStorage: { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: key => store.delete(key) } };
+  runInNewContext(runtime.get('state.js'), { URL, window: sandbox }, { filename: 'state.js' });
+  return { state: sandbox.clubModel.load(), store, model: sandbox.clubModel };
+}
+{
+  const old = JSON.parse(JSON.stringify(seed));
+  for (const event of old.events) { delete event.voteOptions; event.voteEnabled = undefined; event.earlyTime = '18:50'; event.lateTime = '19:30'; }
+  old.version = 2;
+  const { state, store, model } = loadWith(old);
+  const flash = state.events.find(event => event.id === 'e-nov26-flash');
+  assert.equal(flash.voteOptions.map(option => option.label).join(','), '참석', 'an old save starts over: 목요 번개 asks 참석·불참');
+  assert.equal(store.has(model.storageKey), false, 'the old save is taken out of storage');
+  assert.equal(model.dataVersion, 3);
+  const kept = JSON.parse(JSON.stringify(seed));
+  kept.events.find(event => event.id === 'e-nov26-flash').title = '가상 바꾼 번개';
+  kept.version = model.dataVersion;
+  assert.equal(loadWith(kept).state.events.find(event => event.id === 'e-nov26-flash').title, '가상 바꾼 번개', 'a save of this version is kept');
+  // 체험 처음부터 다시: reset takes the save out, so the next load is the seed.
+  const again = loadWith(kept);
+  again.model.reset();
+  assert.equal(again.store.size, 0, '체험 처음부터 다시 empties the save');
+}
 const { linkFor } = window.clubShare;
 
 function openDemo(suffix) {

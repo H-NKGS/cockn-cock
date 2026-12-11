@@ -4,7 +4,10 @@
   const today = '2026-11-24';
   const demoNow = `${today}T12:00`;
   const storageKey = 'badminton-club-design-v1';
-  const flowExamples = ['e-nov26-flash', 'e-dec20-social'];
+  // 체험 데이터 버전 (환씨 결정 2026-12-11): a browser's saved demo is kept only while it has this number; any other
+  // (or none) starts over from seed(), with no patching of old saves. 체험 데이터의 구조나 예시를 바꾸는 PR은 이 숫자를
+  // 올린다 (DESIGN.md 4 가상 체험 저장본).
+  const dataVersion = 3;
   const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
 
   function addDays(date, days) {
@@ -193,110 +196,14 @@
     };
   }
 
-  function updateSaved(saved) {
-    const template = seed();
-    const seededEvents = new Map(template.events.map(event => [event.id, event]));
-    const pastFixtures = new Set(['e-nov21', 'e-nov14', 'e-nov07', 'e-oct31']);
-    if (saved.repeat.weekday === 6 && saved.repeat.title === '토요 정기 운동' &&
-        saved.repeat.place === '한빛체육관 2코트' && saved.repeat.time === '19:00' &&
-        saved.repeat.endTime === '21:00' && saved.repeat.deadlineDays === 1) {
-      const {enabled} = saved.repeat;
-      saved.repeat = {...template.repeat, enabled};
-    }
-    for (const event of saved.events) {
-      const sample = seededEvents.get(event.id);
-      const oldDate = sample && addDays(sample.date, -1);
-      if ((event.id === 'e-nov28' || pastFixtures.has(event.id)) && event.date === oldDate &&
-          event.title === '토요 정기 운동' && event.place === '한빛체육관 2코트' &&
-          event.time === '19:00' && event.endTime === '21:00' &&
-          event.deadline === addDays(oldDate, -1)) {
-        Object.assign(event, {title: sample.title, date: sample.date, place: sample.place,
-          time: sample.time, endTime: sample.endTime, deadline: sample.deadline});
-      }
-    }
-    const notice = saved.notices.find(item => item.id === 'n-schedule');
-    const previousBody = '11월 정기 운동은 매주 토요일 오후 7시부터 9시까지 한빛체육관 2코트에서 진행합니다. 각 일정에서 참석 여부를 알려 주세요.';
-    if (notice?.title === '11월 정기 운동 안내' && notice.body === previousBody) {
-      const {title, body} = template.notices[0];
-      Object.assign(notice, {title, body});
-    }
-    return saved;
-  }
-
-  // 투표 선택지 (FLOW.md 17), as the live 0022 moves a saved club: an event saved before keeps its 선발·후발 as the first and
-  // second options, and each answer moves with it (early → o1, late → o2; the old 참석 · 시간 미정 joins o1).
-  const legacySlots = {early: 'o1', late: 'o2', yes: 'o1'};
-  function voteDefaults(event) {
-    const {earlyTime = '09:30', lateTime = '09:50', ...rest} = event;
-    const options = Array.isArray(rest.voteOptions) && rest.voteOptions.length ? rest.voteOptions
-      : [{key: 'o1', label: '선발', time: earlyTime}, {key: 'o2', label: '후발', time: lateTime}];
-    const votes = Object.fromEntries(Object.entries(rest.votes ?? {}).map(([id, slot]) => [id, legacySlots[slot] ?? slot]));
-    return {...rest, voteEnabled: rest.voteEnabled ?? true, voteOptions: options, votes};
-  }
-
-  function addDefaults(state) {
-    const slots = {earlyTime:'09:30', lateTime:'09:50', deadlineTime:'15:30'};
-    state.repeat = {...slots, ...state.repeat};
-    state.events = state.events.map(event => voteDefaults({
-      deadlineTime:'15:30', lunch:{}, recognized:{}, shuttles:{}, guests:[], settlement:{}, kind:'regular', pinnedAt:null, cancelled:false, ...event
-    }));
-    // 식사 옵션 (FLOW.md 16): a saved demo from before it asks 식사 where the seed does (일요 정기 운동), as saved events
-    // keep their 점심 answers in the live 0021; the seeded 번개·연습·송년 and the visitor's own events do not.
-    const noMeal = new Set(['e-nov26-flash', 'e-nov23', 'e-dec20-social']);
-    for (const event of state.events) if (event.mealVote === undefined) event.mealVote = !noMeal.has(event.id) && event.title === state.repeat.title;
-    // 송년 모임 (FLOW.md 21): a saved demo's 송년, its vote never opened and unanswered, becomes an event without a vote.
-    for (const event of state.events) {
-      if (event.id === 'e-dec20-social' && event.voteEnabled !== false && !event.pollOpen && !Object.values(event.votes ?? {}).some(Boolean)) {
-        Object.assign(event, {voteEnabled: false, deadline: event.date, deadlineTime: event.time, capacity: null});
-      }
-    }
-    // The weekday 번개 is on Thursday 11월 26일: a saved demo still named 수요 번개 takes the day's name (2026-12-08).
-    for (const event of state.events) {
-      if (event.id === 'e-nov26-flash' && event.date === '2026-11-26' && event.title === '수요 번개') event.title = '목요 번개';
-    }
-    // A saved demo still showing 예시 회원 NN · 예시 게스트 NN, or the first made-up names with 기타·미기재 every four
-    // (2026-12-09), takes today's names and genders; a name or gender the visitor changed stays.
-    const earlier = {m11: '천은재', m15: '국가온', m23: '피라온'};
-    for (const member of state.members) {
-      const index = Number(/^m(\d+)$/.exec(member.id)?.[1]) - 1;
-      if (!demoNames[index]) continue;
-      const seeded = member.name === `예시 회원 ${String(index + 1).padStart(2, '0')}` || member.name === (earlier[member.id] ?? demoNames[index]);
-      if (!seeded) continue;
-      member.name = demoNames[index];
-      if (member.gender === ['female', 'male', 'other', ''][index % 4]) member.gender = demoGenders[index];
-    }
-    for (const event of state.events) {
-      for (const guest of event.guests ?? []) {
-        const number = /^예시 게스트 (\d\d)$/.exec(guest.name)?.[1];
-        if (number && demoGuests[number - 1]) guest.name = demoGuests[number - 1];
-      }
-    }
-    // 게스트 신청 (FLOW.md 14): a saved demo gets the 게스트 비용 and 표은솔's guest once; what the visitor changed stays.
-    state.guestFee ??= {...guestFee};
-    // 기본 신청 정원 (FLOW.md 19): a demo saved before it starts at 20, as the live migrations/0023.
-    if (!('defaultCapacity' in state)) state.defaultCapacity = 20;
-    if (!state.guestDemo) {
-      const open = state.events.find(event => event.id === 'e-nov28');
-      if (open && !open.guests.some(guest => guest.id === invitedGuest.id)) open.guests.push({...invitedGuest});
-      state.guestDemo = true;
-    }
-    // 상단 고정 by time (FLOW.md): a notice pinned with the old check box keeps its place.
-    state.notices = state.notices.map(({pinned, ...notice}) => ({pinnedAt: pinned ? 1 : null, ...notice}));
-    // The 일정 흐름 examples join a browser's saved demo once; whatever the visitor changed stays.
-    if (!state.flowDemo) {
-      const ids = new Set(state.events.map(event => event.id));
-      state.events.push(...seed().events.filter(event => flowExamples.includes(event.id) && !ids.has(event.id)));
-      state.flowDemo = true;
-    }
-    return state;
-  }
-
   function load() {
     try {
       const saved = JSON.parse(window.localStorage.getItem(storageKey));
-      if (saved && Array.isArray(saved.events) && Array.isArray(saved.members) && Array.isArray(saved.notices) && saved.repeat) {
-        return addDefaults(saved.version === 2 ? saved : updateSaved(saved));
+      if (saved?.version === dataVersion && Array.isArray(saved.events) && Array.isArray(saved.members) && Array.isArray(saved.notices) && saved.repeat) {
+        return saved;
       }
+      // An older (or broken) save goes: the demo starts over from the seed.
+      if (saved) window.localStorage.removeItem(storageKey);
     } catch {
       // The preview is still usable in memory when browser storage is unavailable.
     }
@@ -305,10 +212,19 @@
 
   function save(state) {
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify({...state, version: 2}));
+      window.localStorage.setItem(storageKey, JSON.stringify({...state, version: dataVersion}));
       return true;
     } catch {
       return false;
+    }
+  }
+
+  // 체험 처음부터 다시 (메뉴, 운영진·회원): the saved demo goes; the page reloads from the seed.
+  function reset() {
+    try {
+      window.localStorage.removeItem(storageKey);
+    } catch {
+      // Nothing saved to remove.
     }
   }
 
@@ -432,6 +348,6 @@
     return { sessions: byEvent.length, present, total, rate: rate(present, total), byEvent, byMember };
   }
 
-  window.clubModel = {load, save, counts, voteDefaults, participates, waitingPosition, saveResponse, attendanceCounts, stats, settlement, qualification, deadlinePassed,
-    dateLabel, addDays, today, demoNow, storageKey, demoMe: 'm5'};
+  window.clubModel = {load, save, reset, counts, participates, waitingPosition, saveResponse, attendanceCounts, stats, settlement, qualification, deadlinePassed,
+    dateLabel, addDays, today, demoNow, storageKey, dataVersion, demoMe: 'm5'};
 })();

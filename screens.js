@@ -684,6 +684,12 @@
         action('초기화', 'confirm-reset-member', member.id, { tone: 'primary' }));
     }
 
+    // 체험 처음부터 다시 (the menu's, 환씨 결정 2026-12-11): this browser's saved demo goes and the page starts from the examples.
+    function demoResetDialog() {
+      return confirm('체험 처음부터 다시', '체험을 처음부터 다시 할까요?', '이 브라우저에서 바꾼 일정·응답·회원·공지가 모두 지워지고 처음 예시로 돌아가요.', '',
+        action('처음부터 다시', 'confirm-demo-reset', '', { tone: 'primary' }));
+    }
+
     function cancelDialog(dialog, state) {
       const event = state.events.find(item => item.id === dialog.id);
       if (!event) return '';
@@ -742,7 +748,7 @@
       return menuDialog(dialog.kind === 'notice' ? '공지 메뉴' : '일정 메뉴', `<div class="menu-actions action-menu">${buttons.join('')}</div>`, '');
     }
 
-    return {eventList, calendarBody, eventDetail, notices, members, memberDetail, memberPage, deleteDialog, statistics, repeat, eventDialog, noticeDialog, repeatDialog, voteDialog, attendanceDialog, guestDialog, pinDialog, cancelDialog,
+    return {eventList, calendarBody, eventDetail, notices, members, memberDetail, memberPage, deleteDialog, statistics, repeat, eventDialog, noticeDialog, repeatDialog, voteDialog, attendanceDialog, guestDialog, pinDialog, cancelDialog, demoResetDialog,
       resetDialog, actionsDialog, rosterDialog, statusDialog};
   }
 
@@ -780,6 +786,7 @@
         guest: view.guestDialog,
         pin: view.pinDialog,
         cancel: view.cancelDialog,
+        'demo-reset': view.demoResetDialog,
         reset: view.resetDialog,
         'delete-member': view.deleteDialog,
         actions: view.actionsDialog,
