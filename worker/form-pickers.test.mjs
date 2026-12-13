@@ -51,7 +51,7 @@ test('the panel closes on 적용, ×, a choice, another field, Esc or a tap outs
   // Opening one closes the other; the hours and minutes only mark a choice, 적용 saves it.
   assert.match(enhance, /if \(opened && opened\.wrapper !== wrapper\) opened\.close\(false\);/);
   assert.match(enhance, /clockChoices\('시', 24, 1, hour, value => \{ hour = value; error\.textContent = ''; refreshClock\(\); \}, 6\)/);
-  assert.match(enhance, /clockChoices\('분', 6, 10, minute, value => \{ minute = value; error\.textContent = ''; \}\)/);
+  assert.match(enhance, /clockChoices\('분', 6, 10, minute, value => \{ minute = value; error\.textContent = ''; \}, 0, true\)/);
   assert.match(enhance, /button\('적용', \{ class: 'btn btn-primary picker-apply' \}\)/);
   assert.doesNotMatch(source, /선택 적용/);
   // Esc closes the panel, not the 창 around it.
@@ -79,6 +79,10 @@ test('the panel opens under the whole row at full width, a one-line title, and a
   assert.doesNotMatch(styles, /\.picker-clock-options \{[^}]*overflow-y/);
   const clock = pickers.slice(pickers.indexOf('function clockChoices'), pickers.indexOf('function unlabel'));
   assert.match(clock, /'새벽 접기' : '새벽 보기'/);
+  // 분은 10·20·30·40·50·00 (환씨 2026-12-13): 00 last; a minute off the steps in its own place.
+  assert.match(clock, /const order = value => \(zeroLast && value === '00' \? 60 : Number\(value\)\);/);
+  assert.match(clock, /values\.sort\(\(a, b\) => order\(a\) - order\(b\)\)/);
+  assert.match(enhance, /clockChoices\('분', 6, 10, minute, [^\n]*, 0, true\);/);
   assert.match(clock, /show\(Boolean\(selected\) && Number\(selected\) < early\)/);
   // 시간 없음 (optional only) beside 적용, 적용 last and the main button.
   assert.match(enhance, /if \(!date && !field\.required\) \{\s*const none = button\('시간 없음', \{ class: 'btn picker-none' \}\);[^]*?actions\.append\(none\);\s*\}\s*actions\.append\(apply\);/);

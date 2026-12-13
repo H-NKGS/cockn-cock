@@ -97,7 +97,7 @@
   // 시·분 버튼판 (환씨 결정 2026-12-13): no lists to scroll. 시 in rows of six, 06~23 shown (three rows) and 00~05 behind
   // "새벽 보기" (open from the start when the value is one of them); 분 one row of six, 00~50. A value saved off the steps
   // (23:59 from before the pickers) gets a button of its own, so keeping it needs no change.
-  function clockChoices(label, count, step, selected, onPick, early = 0) {
+  function clockChoices(label, count, step, selected, onPick, early = 0, zeroLast = false) {
     const group = make('div', '', { class: 'picker-clock-group' });
     const head = make('div', '', { class: 'picker-clock-head' });
     const options = make('div', '', { class: 'picker-clock-options', role: 'group', 'aria-label': label });
@@ -106,7 +106,10 @@
     const values = Array.from({ length: count }, (_, index) => two(index * step));
     if (selected && !values.includes(selected)) values.push(selected);
     const hidden = [];
-    for (const value of values.sort()) {
+    // 분은 10·20·30·40·50·00 (환씨 2026-12-13): 00 last, so the minutes read on from the hour. A minute saved off the steps
+    // keeps its own place (05 first, 59 before 00); hours stay 00~23. The buttons are in this order, so ←→ follow it too.
+    const order = value => (zeroLast && value === '00' ? 60 : Number(value));
+    for (const value of values.sort((a, b) => order(a) - order(b))) {
       const choice = button(value, { 'aria-label': value + label, 'aria-pressed': String(value === selected) });
       choice.addEventListener('click', () => {
         options.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed', 'false');
@@ -448,7 +451,7 @@
           const error = make('p', '', { role: 'status' });
           const row = make('div', '', { class: 'picker-clock' });
           const hours = clockChoices('시', 24, 1, hour, value => { hour = value; error.textContent = ''; refreshClock(); }, 6);
-          const minutes = clockChoices('분', 6, 10, minute, value => { minute = value; error.textContent = ''; });
+          const minutes = clockChoices('분', 6, 10, minute, value => { minute = value; error.textContent = ''; }, 0, true);
           refreshClock = () => {
             const start = voteStart(field);
             const dateValue = date ? day : dayOf(field);
