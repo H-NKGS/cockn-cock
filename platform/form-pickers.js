@@ -4,6 +4,14 @@
   if (!HTMLElement.prototype.showPopover) return;
 
   const repositioners = new WeakMap();
+  // Each 고르기 칸's refresh, by its field: a field turned on or off from outside (its fieldset, 참석 투표 켜기·정원 없이 받기)
+  // must be read again, or its button stays off as it was made (환씨 실기기 보고 2026-12-11: 항목 시간 stayed dead).
+  const refreshers = new WeakMap();
+  function refreshWithin(node) {
+    if (!(node instanceof Element)) return;
+    const fields = node.matches(selector) ? [node] : node.querySelectorAll(selector);
+    for (const field of fields) refreshers.get(field)?.();
+  }
   function repositionOpen(event) {
     const popup = document.querySelector('.picker-popup:popover-open');
     if (popup && (!(event.target instanceof Node) || !popup.contains(event.target))) repositioners.get(popup)?.();
@@ -233,7 +241,23 @@
     });
     field.addEventListener('focus', () => cells.find(cell => cell.tabIndex === 0)?.focus());
     field.addEventListener('change', refresh);
+    refreshers.set(field, refresh);
+    guardLabel(field, wrapper, () => cells.find(cell => cell.tabIndex === 0)?.focus());
     refresh();
+  }
+
+  // 터치로 고르기 (환씨 실기기 보고 2026-12-11): the hidden select or time field sits in the same <label> as its 고르기 칸.
+  // A tap on the label's words was handed to that hidden field (the browser's label behaviour) and nothing opened, and an
+  // engine that also hands on a tap made on a button inside the label (WebKit) could re-open or shut the list under the
+  // finger. So a press inside the 고르기 칸 (its button, cells and list) never reaches the label, and a press the label
+  // hands to the hidden field opens the 고르기 칸 instead, as tapping the name of a text field puts the caret in it.
+  function guardLabel(field, wrapper, open) {
+    wrapper.addEventListener('click', event => event.preventDefault());
+    field.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      open();
+    });
   }
 
   function enhance(field) {
@@ -278,6 +302,12 @@
     }
     field.addEventListener('focus', () => trigger.focus());
     field.addEventListener('change', refresh);
+    refreshers.set(field, refresh);
+    guardLabel(field, wrapper, () => {
+      if (trigger.disabled) return;
+      if (popup.matches(':popover-open')) return trigger.focus();
+      trigger.click();
+    });
     const position = () => positionPopup(popup, trigger, wrapper);
     repositioners.set(popup, position);
     popup.addEventListener('beforetoggle', event => {
@@ -387,8 +417,11 @@
   }
   scan(document.body);
   new MutationObserver(records => {
-    for (const record of records) record.addedNodes.forEach(scan);
-  }).observe(document.body, { childList: true, subtree: true });
+    for (const record of records) {
+      if (record.type === 'attributes') refreshWithin(record.target);
+      else record.addedNodes.forEach(scan);
+    }
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'readonly'] });
 })();
 
 // 입력칸 오류 문구 (입력칸 시안 v1, 기준 5): a field that fails says why under itself (ⓘ + a reason in --error, styles.css)
