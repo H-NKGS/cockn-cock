@@ -1797,6 +1797,65 @@ test('vote options: an answered key is not reused, a vote with 참석 answers st
   assert.equal((await DB.prepare('SELECT slot FROM votes WHERE event_id = ?').bind(event.id).first()).slot, 'no');
 });
 
+// 불참 줄 (환씨 결정 2026-12-13, FLOW.md 17): a vote's list is its 참석 선택지 and a 불참 줄 that can be renamed or taken
+// out. It is kept in vote_options without a migration: nothing for the plain 불참 (every event saved before), a
+// {"key":"no"} element otherwise. Without it 불참 is no answer; with answers it cannot go.
+test('the 불참 줄: renamed, taken out (no 불참 answer) and put back, kept while answered, stored without a migration', async t => {
+  const {DB, client} = setup(t);
+  const admin = client();
+  await admin.adminLogin();
+  const profile = {name:'가상 불참 회원', birthday:'19710808'};
+  const {member} = await admin.request('/api/admin/members', {method:'POST', expect:201, body:profile});
+  const voter = client('203.0.113.73');
+  await voter.login(profile.name, '710808');
+  const {earlyTime, lateTime, ...base} = futureEvent();
+  assert.ok(earlyTime && lateTime);
+  const stored = async id => JSON.parse((await DB.prepare('SELECT vote_options FROM events WHERE id = ?').bind(id).first()).vote_options);
+
+  // One 항목 is enough; a form from before (no voteNone) gets the plain 불참, stored as before.
+  const {event} = await admin.request('/api/admin/events', {method:'POST', expect:201, body:{...base, deadline:base.date + 'T08:30', voteOptions:[{label:'참석', time:''}]}});
+  assert.equal(event.voteNone, '불참');
+  assert.deepEqual(await stored(event.id), [{key:'o1', label:'참석', time:''}]);
+  const edit = '/api/admin/events/' + event.id;
+  const vote = '/api/votes/' + event.id;
+
+  // Renamed: members see the new name, the answer is still 'no' (not 참석).
+  const renamed = await admin.request(edit, {method:'PATCH', body:{voteNone:'못 가요'}});
+  assert.equal(renamed.event.voteNone, '못 가요');
+  assert.deepEqual(await stored(event.id), [{key:'o1', label:'참석', time:''}, {key:'no', label:'못 가요'}]);
+  await admin.request(edit, {method:'PATCH', expect:400, body:{voteNone:'참석'}});
+  await admin.request(edit, {method:'PATCH', expect:400, body:{voteNone:''}});
+  const said = await voter.request(vote, {method:'PUT', body:{slot:'no', lunch:false}});
+  assert.equal(said.counts.no, 1);
+  const status = await voter.request('/api/public/vote/' + event.id + '/responses');
+  assert.deepEqual(status.groups.map(group => [group.slot, group.label, group.count]), [['o1', '참석', 0], ['no', '못 가요', 1]]);
+
+  // Answered, it cannot go; once the answer is gone it can.
+  assert.match((await admin.request(edit, {method:'PATCH', expect:409, body:{voteNone:null}})).error, /^"못 가요"에 응답이 있어 지울 수 없어요\. 이름만 고칠 수 있어요\./);
+  assert.equal((await admin.request(edit)).event.voteNone, '못 가요');
+  await voter.request(vote, {method:'PUT', body:{slot:null, lunch:false}});
+  const taken = await admin.request(edit, {method:'PATCH', body:{voteNone:null}});
+  assert.equal(taken.event.voteNone, null);
+  assert.deepEqual(await stored(event.id), [{key:'o1', label:'참석', time:''}, {key:'no', off:true}]);
+
+  // Without it 불참 is no answer, from the member or in their place; 참석 still is, and the share line has no 불참.
+  await voter.request(vote, {method:'PUT', expect:400, body:{slot:'no', lunch:false}});
+  await admin.request(`${edit}/votes/${member.id}`, {method:'PUT', expect:400, body:{slot:'no', lunch:false}});
+  await voter.request(vote, {method:'PUT', body:{slot:'o1', lunch:false}});
+  const none = await voter.request('/api/public/vote/' + event.id + '/responses');
+  assert.deepEqual(none.groups.map(group => group.slot), ['o1']);
+  // A field the screens do not send keeps the 불참 줄 as it is (other edits leave it out).
+  assert.equal((await admin.request(edit, {method:'PATCH', body:{title:'불참 없는 모임'}})).event.voteNone, null);
+
+  // Put back: the plain 불참 again, stored as nothing.
+  assert.equal((await admin.request(edit, {method:'PATCH', body:{voteNone:'불참'}})).event.voteNone, '불참');
+  assert.deepEqual(await stored(event.id), [{key:'o1', label:'참석', time:''}]);
+  // An event made without it from the start.
+  const {event: bare} = await admin.request('/api/admin/events', {method:'POST', expect:201, body:{...base, deadline:base.date + 'T08:30', voteOptions:[{label:'참석', time:''}, {label:'뒤풀이만', time:''}], voteNone:null}});
+  assert.equal(bare.voteNone, null);
+  await voter.request('/api/votes/' + bare.id, {method:'PUT', expect:400, body:{slot:'no', lunch:false}});
+});
+
 // 일정은 일정만, 참석 투표·출석 체크는 옵션 (환씨 결정 2026-12-11, FLOW.md 21): a published event with 참석 투표 opens its
 // vote when saved (no 투표 대기); publishing later or turning the vote on opens it; 투표 마감 and 투표 다시 열기 stay the
 // organisers'. 출석 체크 starts on; off, the event takes no check-in, and it cannot go off once someone is checked in.

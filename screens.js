@@ -194,7 +194,7 @@
         const closed = !event.cancelled && !pollAvailable && (event.voteClosed || deadlinePassed(event) || Object.values(event.votes).some(Boolean));
         // 응답 흰 상자 (the live voteSummary, 환씨 결정 2026-12-10): the numbers, the bar, a grey cell per 선택지, then
         // 미응답 · 응답한 side by side, in one white box.
-        const cells = [...voteOptions(event).map(option => [option.label, report[option.key] ?? 0]), ['불참', report.no], ...(event.mealVote ? [['식사', report.lunch]] : [])];
+        const cells = [...voteOptions(event).map(option => [option.label, report[option.key] ?? 0]), ...window.clubMemberLabel.noneCells(event, report.no), ...(event.mealVote ? [['식사', report.lunch]] : [])];
         return `<section class="vote-box stage-card" aria-label="참석 투표 현황"><div id="vote-counts"><div class="vote-box-top"><p class="vote-total">응답 ${responded} / ${report.total}명</p>
             ${event.capacity ? `<p class="muted">정원 ${event.capacity}명 · 확정 ${report.yes}명${report.waiting ? ` · 대기 ${report.waiting}명` : ''}</p>` : ''}</div>
             <svg class="now-meter" viewBox="0 0 ${Math.max(report.total, 1)} 1" preserveAspectRatio="none" role="img" aria-label="응답 ${responded}/${report.total}명"><rect width="${responded}" height="1"/></svg>
@@ -515,17 +515,18 @@
       const firstDay = `${today}T${state.repeat.time}` > window.clubModel.demoNow ? today : helpers.addDays(today, 1);
       const event = state.events.find(event => event.id === dialog.id) || {
         ...state.repeat, title:'', date:firstDay, ...(dialog.onDate && {date:dialog.onDate, deadline:helpers.addDays(dialog.onDate, -1)}),
-        // 기본 신청 정원 (FLOW.md 19): the demo club's, set in 반복 설정.
-        capacity: state.defaultCapacity ?? null,
+        // 정원 설정 (환씨 결정 2026-12-13, the live eventDefaults): a new event starts with no 정원; turning it on starts
+        // from the demo club's 기본 신청 정원 (반복 설정).
+        capacity: null,
         // 옵션 (the live eventDefaults, FLOW.md 21): 일정은 일정만 — 참석 투표 off, 출석 체크 on.
         voteEnabled: false, attendanceEnabled: true
       };
       // 일정 (what and where, when, what members see) and the 투표 묶음, as the live eventForm (FLOW.md 17). A new event
-      // starts as 참석·불참 whatever its kind (사용자 결정 2026-12-09); an answered option keeps its ×'s reason.
+      // starts with the 항목 참석 and 불참 whatever its kind (사용자 결정 2026-12-09, 2026-12-13); an answered row keeps its ×'s reason.
       const on = event.voteEnabled !== false;
       const options = event.voteOptions?.length ? event.voteOptions : window.clubMemberLabel.newVoteOptions();
       const answered = {};
-      for (const slot of Object.values(event.votes ?? {})) if (attending(slot)) answered[slot] = (answered[slot] ?? 0) + 1;
+      for (const slot of Object.values(event.votes ?? {})) if (slot) answered[slot] = (answered[slot] ?? 0) + 1;
       const group = (legend, body) => `<fieldset class="form-group"><legend>${legend}</legend><div class="form-grid">${body}</div></fieldset>`;
       return form(dialog, dialog.id ? '일정 수정' : '새 일정',
         group('기본 정보', field('일정 제목', input('title', event.title, 'required maxlength="80"'), true)
@@ -540,7 +541,7 @@
         + `<fieldset class="form-group"><legend>옵션</legend><div class="option-checks">${check('voteEnabled', '참석 투표', on).replace(' form-field-full', '')}${check('attendanceEnabled', '출석 체크', event.attendanceEnabled !== false).replace(' form-field-full', '')}</div>
           <small class="form-note aux-note vote-off-note"${on ? ' hidden' : ''}>참석 투표를 켜면 방식·마감·정원·식사를 정해요. 공개하면 바로 투표가 열려요.</small>
           <fieldset class="vote-settings" data-vote-settings${on ? '' : ' disabled hidden'}><legend class="sr-only">투표 설정</legend><div class="form-grid">
-          ${window.clubMemberLabel.voteOptionsEditor(options, {escape: e, answered, x: icon('x', 18)})}
+          ${window.clubMemberLabel.voteOptionsEditor(options, {escape: e, answered, x: icon('x', 18), none: window.clubMemberLabel.noneLabel(event)})}
           ${window.clubMemberLabel.deadlinePicker(dialog.id ? window.clubMemberLabel.deadlinePresetOf(event.date, event.time, `${event.deadline}T${event.deadlineTime}`) : '1440',
             `${event.deadline || today}T${event.deadlineTime}`,
             field('투표 마감일', input('deadline', event.deadline || today, 'type="date" required'), 'pair')

@@ -20,10 +20,24 @@ const recordId = new RegExp(`^${identifier}$`);
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const timePattern = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 // 투표 선택지 (환씨 결정 2026-12-09, FLOW.md 17): an event's 참석 선택지 are 1~4 options keyed o1~o4 (a key stays with
-// its option for good, so its answers do too), and 불참 is always there (사용자 결정 2026-11-27). The old 선발·후발 are o1, o2.
+// its option for good, so its answers do too). The old 선발·후발 are o1, o2.
+// 불참 줄 (환씨 결정 2026-12-13): the slot 'no', the one answer not counted as 참석. It is there unless taken out, and its
+// name can change. It is kept in vote_options as a {"key":"no"} element only when it is not the plain 불참 —
+// {"key":"no","label":"못 가요"} renamed, {"key":"no","off":true} taken out — so every event saved before reads as it was
+// (no migration). Without it an event has no 불참 answer: who does not answer is 미참여.
 const optionKeys = ['o1', 'o2', 'o3', 'o4'];
 const slots = [...optionKeys, 'no'];
 const optionLabelLimit = 12;
+const noneDefault = '불참';
+// An event's vote_options as { options (the 참석 선택지), none (the 불참 줄's name, or null without one) }.
+function readOptions(json) {
+  const all = JSON.parse(json || '[]');
+  const none = all.find(option => option?.key === 'no');
+  return { options: all.filter(option => option?.key !== 'no'), none: !none ? noneDefault : none.off ? null : none.label };
+}
+function storedOptions(options, none) {
+  return JSON.stringify([...options, ...(none === noneDefault ? [] : [none == null ? { key: 'no', off: true } : { key: 'no', label: none }])]);
+}
 const markKinds = ['direct', 'substitute', 'approved'];
 // 일정 종류 (worker/migrations/0008_pins_kinds.sql): 정기, 번개, 대회, 모임.
 const eventKinds = ['regular', 'flash', 'match', 'social'];
@@ -215,7 +229,8 @@ function parseBirthday(value) {
 
 // 투표 받기 and its 참석 선택지 as the screens read them (FLOW.md 17).
 function voteFields(row) {
-  return { voteEnabled: row.vote_enabled !== 0, voteOptions: JSON.parse(row.vote_options || '[]') };
+  const { options, none } = readOptions(row.vote_options);
+  return { voteEnabled: row.vote_enabled !== 0, voteOptions: options, voteNone: none };
 }
 
 function serializeEvent(row) {
@@ -388,12 +403,12 @@ function validateVote(body, allowClear = false, allowed = slots) {
 function voteOptionsOrThrow(input, reserved = new Set()) {
   const list = input.voteOptions ?? (input.earlyTime !== undefined || input.lateTime !== undefined
     ? [{ key: 'o1', label: '선발', time: input.earlyTime }, { key: 'o2', label: '후발', time: input.lateTime }] : null);
-  if (!Array.isArray(list) || list.length < 1 || list.length > optionKeys.length) bad('항목은 1~4개로 정해 주세요.');
+  if (!Array.isArray(list) || list.length < 1 || list.length > optionKeys.length) bad('참석으로 세는 항목을 1~4개로 정해 주세요.');
   const used = new Set();
   const options = list.map((option, index) => {
     if (!option || typeof option !== 'object') bad('항목을 확인해 주세요.');
     const label = text(option.label, `${index + 1}번째 항목 이름`, optionLabelLimit);
-    if (label === '불참') bad('"불참"은 자동으로 붙어요. 다른 이름을 써 주세요.');
+    if (label === noneDefault) bad('"불참"은 참석으로 세지 않는 불참 줄의 이름이에요. 다른 이름을 써 주세요.');
     const time = option.time == null || option.time === '' ? '' : timeOrThrow(option.time, `${label} 시간`);
     if (option.key != null && (!optionKeys.includes(option.key) || used.has(option.key))) bad('항목을 확인해 주세요.');
     if (option.key != null) used.add(option.key);
@@ -406,6 +421,16 @@ function voteOptionsOrThrow(input, reserved = new Set()) {
     used.add(option.key);
   }
   return options;
+}
+
+// The 불참 줄 (readOptions): its name (12자, not the same as an option's), or null when it was taken out. A form from
+// before 2026-12-13 never sends it: a new event has 불참, a saved one keeps what it had (updateEvent merges).
+function voteNoneOrThrow(input, options) {
+  const value = input.voteNone === undefined ? noneDefault : input.voteNone;
+  if (value === null) return null;
+  const label = text(value, '불참 줄 이름', optionLabelLimit);
+  if (options.some(option => option.label === label)) bad('항목 이름이 겹쳐요. 서로 다르게 써 주세요.');
+  return label;
 }
 
 function validateEvent(input, strict = true, reserved = new Set()) {
@@ -432,6 +457,7 @@ function validateEvent(input, strict = true, reserved = new Set()) {
     // 출석 체크 옵션 (FLOW.md 21): on unless the 일정 창 turns it off; an app from before never sends it.
     attendanceEnabled: boolean(input.attendanceEnabled ?? true, '출석 체크')
   };
+  fields.voteNone = voteNoneOrThrow(input, fields.voteOptions);
   if (fields.capacity === 0) bad('정원은 1명 이상으로 설정해 주세요.');
   if (!eventKinds.includes(fields.kind)) bad('일정 종류를 확인해 주세요.');
   if (fields.endTime <= fields.time) bad('종료 시간이 시작 시간보다 빨라요.');
@@ -462,7 +488,7 @@ function legacyTimes(options) {
 function eventParams(event) {
   return [event.title, event.date, event.time, event.endTime, event.place, event.deadline, toEpoch(event.deadline),
     ...legacyTimes(event.voteOptions), event.notes, +event.open, +event.published, event.kind, event.capacity ?? null, +event.mealVote,
-    +event.voteEnabled, JSON.stringify(event.voteOptions), +event.attendanceEnabled];
+    +event.voteEnabled, storedOptions(event.voteOptions, event.voteNone), +event.attendanceEnabled];
 }
 
 async function fetchEvent(db, club, id) {
@@ -509,16 +535,16 @@ async function voteResponses(db, club, id, viewer) {
   const named = Boolean(viewer);
   const person = row => ({ name: row.name, gender: row.gender ?? '', ...(row.lunch && { lunch: true }), ...(!row.active && { inactive: true }),
     ...(row.waiting_position != null && { waitingPosition: row.waiting_position }) });
-  const options = JSON.parse(event.results[0].vote_options);
-  const labels = { ...Object.fromEntries(options.map(option => [option.key, option.label])), no: '불참', waiting: '대기' };
+  const { options, none } = readOptions(event.results[0].vote_options);
+  const labels = { ...Object.fromEntries(options.map(option => [option.key, option.label])), no: none ?? noneDefault, waiting: '대기' };
   const group = (slot, people) => ({ slot, label: labels[slot], count: people.length, ...(named && { people: people.map(person) }) });
   const answered = rows.filter(row => row.slot && row.waiting_position == null);
   const waiting = rows.filter(row => row.waiting_position != null).sort((a, b) => a.waiting_position - b.waiting_position);
   return {
     deadline: event.results[0].deadline,
     names: named,
-    // One group per option in the event's order, then 불참 (FLOW.md 17).
-    groups: [...[...options.map(option => option.key), 'no'].map(slot => group(slot, answered.filter(row => row.slot === slot))),
+    // One group per option in the event's order, then 불참 when the event has it (FLOW.md 17).
+    groups: [...[...options.map(option => option.key), ...(none ? ['no'] : [])].map(slot => group(slot, answered.filter(row => row.slot === slot))),
       ...(waiting.length ? [group('waiting', waiting)] : [])],
     silent: rows.filter(row => row.active && !row.slot).length,
     // 게스트: a number for everyone, names never (사용자 결정 2026-12-09).
@@ -543,7 +569,8 @@ export async function shareSummary(db, club, kind, id) {
   if (kind === 'vote') {
     const row = await sql(db, 'SELECT title, date, time, deadline, cancelled_at, vote_enabled, vote_options FROM events WHERE id = ? AND club_id = ? AND published = 1', id, club).first();
     // 투표 선택지 (FLOW.md 17): "선발·후발·불참 투표 · 12월 12일 (토) 15:30 마감"; an event without a vote says only when.
-    const choices = row && [...JSON.parse(row.vote_options).map(option => option.label), '불참'].join('·');
+    const read = row && readOptions(row.vote_options);
+    const choices = row && [...read.options.map(option => option.label), ...(read.none ? [read.none] : [])].join('·');
     return row && {
       title: row.title,
       description: `${koreanDate(row.date)} ${row.time} · ${row.cancelled_at ? '취소된 일정이에요.' : row.vote_enabled === 0 ? '일정 안내'
@@ -696,14 +723,19 @@ async function rosterPerson(db, club, id, viewer) {
 }
 
 // At the moment of saving, the answer is still one the event takes: 투표 받기 on, and 불참 or a key of its options as
-// they stand (an option changed in between does not get an answer it no longer has). Two parameters: the slot twice.
+// they stand (an option changed in between does not get an answer it no longer has; 불참 only while the 불참 줄 is there).
+// Two parameters: the slot twice.
 function slotNow(alias) {
-  return `${alias}.vote_enabled = 1 AND (? = 'no' OR EXISTS (SELECT 1 FROM json_each(${alias}.vote_options) o WHERE json_extract(o.value, '$.key') = ?))`;
+  return `${alias}.vote_enabled = 1 AND CASE WHEN ? = 'no'
+    THEN NOT EXISTS (SELECT 1 FROM json_each(${alias}.vote_options) o WHERE json_extract(o.value, '$.key') = 'no' AND json_extract(o.value, '$.off'))
+    ELSE EXISTS (SELECT 1 FROM json_each(${alias}.vote_options) o WHERE json_extract(o.value, '$.key') = ?) END`;
 }
 
-// The answers an event takes (FLOW.md 17): its options' keys and 불참; none while 투표 받기 is off.
+// The answers an event takes (FLOW.md 17): its options' keys and 불참 (while it has the 불참 줄); none while 투표 받기 is off.
 function eventSlots(row) {
-  return row.vote_enabled === 0 ? [] : [...JSON.parse(row.vote_options || '[]').map(option => option.key), 'no'];
+  if (row.vote_enabled === 0) return [];
+  const { options, none } = readOptions(row.vote_options);
+  return [...options.map(option => option.key), ...(none ? ['no'] : [])];
 }
 
 async function memberVote(db, club, method, id, user, body = {}) {
@@ -1028,8 +1060,15 @@ async function updateEvent(db, club, id, body) {
       throw new ApiError(409, '출석 기록이 있어 출석 체크를 끌 수 없어요.');
     }
   };
+  // 불참 줄 (readOptions): the same rule — its name can change, it cannot go once someone answered it.
+  const refuseNone = async () => {
+    if (previous.voteNone && !data.voteNone && await sql(db, "SELECT 1 FROM votes WHERE event_id = ? AND slot = 'no'", id).first()) {
+      throw new ApiError(409, `"${previous.voteNone}"에 응답이 있어 지울 수 없어요. 이름만 고칠 수 있어요.`);
+    }
+  };
   refuseAnswered(answered);
   refuseVoteOff(answered);
+  await refuseNone();
   await refuseAttendanceOff();
   if (data.open && previous.cancelled) throw new ApiError(409, '취소한 일정은 투표를 열 수 없어요. 먼저 취소를 풀어 주세요.');
   try {
@@ -1064,11 +1103,13 @@ async function updateEvent(db, club, id, body) {
         (date=? AND ?=0 AND ?=0) OR NOT EXISTS (SELECT 1 FROM settlements WHERE event_id=? AND confirmed=1)
       )
       AND (?=0 OR cancelled_at IS NULL)
-  `, ...eventParams(data), +data.open, id, club, ...eventParams(previous), +data.attendanceEnabled, JSON.stringify(data.voteOptions), JSON.stringify(added), +data.voteEnabled, data.capacity, data.capacity, data.capacity, data.date, today, today, data.date, +data.open, +changedCapacity, id, +data.open).run();
+      AND (?=1 OR NOT EXISTS (SELECT 1 FROM votes kn WHERE kn.event_id=events.id AND kn.slot='no'))
+  `, ...eventParams(data), +data.open, id, club, ...eventParams(previous), +data.attendanceEnabled, JSON.stringify(data.voteOptions), JSON.stringify(added), +data.voteEnabled, data.capacity, data.capacity, data.capacity, data.date, today, today, data.date, +data.open, +changedCapacity, id, +data.open, +(data.voteNone != null)).run();
   if (!updates.meta.changes) {
     const now = await answeredSlots();
     refuseAnswered(now);
     refuseVoteOff(now);
+    await refuseNone();
     await refuseAttendanceOff();
     if (changedCapacity) {
       const current = await fetchEvent(db, club, id);
@@ -1133,7 +1174,7 @@ async function overrideVote(db, club, id, memberId, body) {
   await ensureRoster(db, club, id, memberId);
   const event = await sql(db, 'SELECT vote_enabled, vote_options FROM events WHERE id = ? AND club_id = ?', id, club).first();
   if (event?.vote_enabled === 0 && body.slot != null) throw new ApiError(409, '이 일정은 투표를 받지 않아요.');
-  const { slot, lunch } = validateVote(body, true, [...JSON.parse(event?.vote_options || '[]').map(option => option.key), 'no']);
+  const { slot, lunch } = validateVote(body, true, eventSlots({ vote_enabled: 1, vote_options: event?.vote_options }));
   const editable = `SELECT 1 FROM events e WHERE e.id=? AND e.club_id=?
     AND (e.capacity IS NULL OR (e.cancelled_at IS NULL AND NOT EXISTS (
       SELECT 1 FROM settlements s WHERE s.event_id=e.id AND s.confirmed=1
@@ -1150,7 +1191,7 @@ async function overrideVote(db, club, id, memberId, body) {
   if (slot !== null && !result.meta.changes) throw new ApiError(409, '참석 선택지가 바뀌었어요. 새로고침한 뒤 다시 골라 주세요.');
   // 식사 옵션 (FLOW.md 16): an event that does not ask keeps lunch at 0, whatever was sent.
   return { vote: slot === null ? null : { slot, lunch: lunch && meal.results[0]?.meal_vote === 1 },
-    ...(slot && slot !== 'no' && { label: JSON.parse(event.vote_options).find(option => option.key === slot)?.label }) };
+    ...(slot && slot !== 'no' && { label: readOptions(event.vote_options).options.find(option => option.key === slot)?.label }) };
 }
 
 function lockedSettlement() {
@@ -1491,7 +1532,7 @@ const markWords = { direct: '직접', substitute: '대타', approved: '별도 �
 const guestWords = { pending: '신청', confirmed: '확정', arrived: '도착', cancelled: '취소' };
 const eventWords = {
   title: '제목', date: '날짜', time: '시간', endTime: '시간', place: '장소', deadline: '투표 마감',
-  earlyTime: '집합 시간', lateTime: '집합 시간', voteOptions: '항목', notes: '안내', kind: '종류', capacity: '정원'
+  earlyTime: '집합 시간', lateTime: '집합 시간', voteOptions: '항목', voteNone: '항목', notes: '안내', kind: '종류', capacity: '정원'
 };
 const eventKindWords = { regular: '정기', flash: '번개', match: '대회', social: '모임' };
 

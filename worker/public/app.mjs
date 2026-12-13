@@ -11,7 +11,7 @@ import { shuttlecockMark, spinShuttlecocks } from './shuttlecock.mjs';
 import { loadingKind } from './skeleton.mjs';
 import { flowOrder, koreanNow, memberOrder } from './flow.mjs';
 import { calendarTarget } from './calendar.mjs';
-import { cleanNumberField, refreshDeadlines, voteStatusBody, voteOptionsFrom, lineChoice, lineFormInput, guestPayFields, guestPayOf } from './member-label.mjs';
+import { cleanNumberField, refreshDeadlines, voteStatusBody, voteOptionsFrom, voteNoneFrom, lineChoice, lineFormInput, guestPayFields, guestPayOf } from './member-label.mjs';
 
 const main = document.querySelector('#main');
 const account = document.querySelector('#account');
@@ -1063,9 +1063,9 @@ async function doAction(action, itemId, tab, roster = '') {
     }
     case 'edit-event':
       eventSnapshot = { ...state.detail.event };
-      // 응답이 있는 선택지 (FLOW.md 17): its × says why it stays (platform/form-pickers.js), the server refuses it too.
+      // 응답이 있는 항목 (FLOW.md 17; 불참 줄 'no' too): its × says why it stays (platform/form-pickers.js), the server refuses it too.
       openDialog('일정 수정', eventForm(eventSnapshot, state.selectedEvent, Object.fromEntries(state.detail.roster
-        .filter(row => row.slot && row.slot !== 'no').map(row => row.slot).reduce((map, slot) => map.set(slot, (map.get(slot) ?? 0) + 1), new Map())), state.admin.defaultCapacity,
+        .filter(row => row.slot).map(row => row.slot).reduce((map, slot) => map.set(slot, (map.get(slot) ?? 0) + 1), new Map())), state.admin.defaultCapacity,
         state.detail.roster.filter(row => row.waitingPosition != null).length));
       break;
     case 'publish-event': {
@@ -1403,7 +1403,7 @@ const raw = (data, key) => String(data.get(key) ?? '');
 const read = (data, key) => raw(data, key).trim();
 
 // 투표 (FLOW.md 17, 옵션 FLOW.md 21): with 참석 투표 off the 투표 설정 is a disabled fieldset, so 마감·정원·식사 are not in data;
-// the 참석 선택지 are still sent as they stand (so turning it on again finds them), unless one is left without a name.
+// the 항목 (참석 선택지 and the 불참 줄) are still sent as they stand (so turning it on again finds them), unless one is left without a name.
 function buildEvent(data, form) {
   const fields = ['title', 'kind', 'date', 'time', 'endTime', 'place', 'deadline', 'notes'];
   const event = Object.fromEntries(fields.map(key => [key, read(data, key)]));
@@ -1413,8 +1413,10 @@ function buildEvent(data, form) {
   event.attendanceEnabled = data.has('attendanceEnabled');
   event.published = data.has('published');
   event.mealVote = data.has('mealVote');
+  // The 불참 줄 (FLOW.md 17): its name, or null once it was taken out (voteNoneFrom).
   const options = voteOptionsFrom(form);
-  if (event.voteEnabled || options.every(option => option.label)) event.voteOptions = options;
+  const none = voteNoneFrom(form);
+  if (event.voteEnabled || (options.every(option => option.label) && none !== '')) Object.assign(event, { voteOptions: options, voteNone: none });
   else if (!form.dataset.id) event.voteOptions = [{ label: '참석', time: '' }];
   if (!event.voteEnabled) delete event.deadline;
   return event;
@@ -1649,7 +1651,7 @@ async function doSubmit(kind, itemId, data, form) {
         eventKinds: data.getAll('eventKinds'),
       }, '모임 규칙을 저장했어요. 반기 집계와 회원 내 기록에 바로 반영돼요.');
       break;
-    // 기본 신청 정원 (환씨 결정 2026-12-10, FLOW.md 19): 정원 없이 받기 turns the number off, so it is not sent.
+    // 기본 신청 정원 (환씨 결정 2026-12-10, FLOW.md 19): 정원 설정 off turns the number off, so it is not sent.
     case 'default-capacity': {
       const capacity = read(data, 'defaultCapacity');
       await update('/api/admin/default-capacity', 'PUT', { capacity: capacity === '' ? null : Number(capacity) },

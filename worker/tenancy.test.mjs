@@ -451,7 +451,7 @@ test('member overview opens without sign-in for when and deadlines, and limits r
   assert.equal(list.headers.get('Set-Cookie'), null);
   const result = await list.json();
   const shown = events => events.map(({ id, title, date, time, endTime, place, deadline, voteEnabled, voteOptions, open, pinnedAt }) =>
-    ({ id, title, date, time, endTime, place, deadline, voteEnabled, voteOptions, canVote: open, kind: 'regular', pinnedAt, cancelled: false, open, eligible: true, mySlot: null, mealVote: false,
+    ({ id, title, date, time, endTime, place, deadline, voteEnabled, voteOptions, voteNone: '불참', canVote: open, kind: 'regular', pinnedAt, cancelled: false, open, eligible: true, mySlot: null, mealVote: false,
       counts: { o1: 0, o2: 0, o3: 0, o4: 0, no: 0, lunch: 0 } }));
   assert.deepEqual(result.events, shown([...published.slice(0, 12), ...published.slice(13)]));
   // Lunch shows only as the counts' total (응답 현황), never as anyone's own choice.

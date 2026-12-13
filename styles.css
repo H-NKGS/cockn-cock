@@ -998,14 +998,17 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 }
 .picker-trigger[aria-invalid=true] { border-color: var(--error); }
 .picker-popup {
-  position: fixed; inset: auto; margin: 0;
-  max-height: min(70dvh, 460px); overflow: auto;
+  /* 칸 아래 펼치는 패널 (환씨 실기기 재보고 2026-12-13, form-pickers.js): in the page flow under its field, not a popover over
+     it, so WebKit never shuts or disables it inside a 창; the 창 scrolls to show it. */
+  position: relative; margin: 0 0 var(--space-8);
   padding: var(--space-12); border: 1px solid var(--field-line); border-radius: var(--control-radius); background: var(--surface); color: var(--ink);
 }
 .picker-heading, .picker-month { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .picker-heading { margin-bottom: var(--space-8); }
 .picker-close { width: var(--touch-target); height: var(--touch-target); font-size: var(--t2); }
-.picker-popup > [role=status]:empty { display: none; }
+.picker-popup > [role=status]:empty, .picker-popup[hidden] { display: none; }
+/* A long list (회원, 급수) scrolls inside its panel, so the panel stays in sight under its field. */
+.picker-popup.picker-list { max-height: min(50dvh, 360px); overflow-y: auto; overscroll-behavior: contain; }
 .picker-month > button { min-width: var(--touch-target); }
 .picker-month > button:not(.btn), .picker-option, .picker-days button {
   border: 0; border-radius: var(--control-radius); background: var(--hint);
@@ -1034,7 +1037,7 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
   --picker-list-edge: 1px;
 }
 .form-picker .picker-trigger[aria-expanded=true],
-.form-picker .picker-popup:popover-open {
+.form-picker .picker-popup:not([hidden]) {
   border-color: var(--focus);
   outline: none;
 }
@@ -1042,7 +1045,7 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
   box-shadow: inset 1px 0 var(--focus), inset -1px 0 var(--focus),
     inset 0 var(--picker-field-edge) var(--focus);
 }
-.picker-popup:popover-open {
+.picker-popup:not([hidden]) {
   box-shadow: inset 1px 0 var(--focus), inset -1px 0 var(--focus),
     inset 0 var(--picker-list-edge) var(--focus);
 }
@@ -1094,13 +1097,9 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
   .picker-trigger:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .picker-popup:popover-open { animation: picker-reveal var(--dur-quick) var(--ease-settle); }
-  .form-picker[data-side="above"] .picker-popup { transform-origin: bottom; }
-  .form-picker[data-side="below"] .picker-popup { transform-origin: top; }
-  @keyframes picker-reveal {
-    from { opacity: 0; transform: scaleY(.92); }
-    to { opacity: 1; transform: scaleY(1); }
-  }
+  /* Opacity only: the panel is in the page, and a scaled box would be measured short when it scrolls itself into view. */
+  .picker-popup:not([hidden]) { animation: picker-reveal var(--dur-quick) var(--ease-settle); }
+  @keyframes picker-reveal { from { opacity: 0; } }
 }
 
 /* 면의 위계 (사용자 결정 2026-11-29: "배경과 박스의 위계가 안 보인다, 컬러톤으로 구분하고 심플하게"): the page is grey
@@ -1284,7 +1283,7 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 .form-picker[data-side] .picker-trigger[aria-expanded=true]:focus-visible { border-color: var(--field-edge-focus); box-shadow: inset 0 0 0 1px var(--field-edge-focus); }
 .form-picker[data-side] .picker-trigger[aria-expanded=true][aria-invalid="true"] { border-color: var(--error); }
 .form-picker[data-side] .picker-trigger[aria-expanded=true][aria-invalid="true"]:focus-visible { box-shadow: inset 0 0 0 1px var(--error); }
-.form-picker[data-side] .picker-popup, .picker-popup:popover-open {
+.form-picker[data-side] .picker-popup, .picker-popup:not([hidden]) {
   border: 1px solid transparent; border-radius: var(--control-radius);
   box-shadow: 0 0 0 1px rgb(0 0 0 / .06), 0 6px 20px rgb(0 0 0 / .05), 0 4px 14px rgb(0 0 0 / .04), 0 1px 6px rgb(0 0 0 / .06);
 }
@@ -1331,8 +1330,8 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 .deadline-result { margin: 0; padding: var(--space-12) var(--space-16); border-radius: var(--control-radius); background: var(--gray-100); color: var(--ink); font-size: var(--t3); font-weight: 600; }
 :is(.deadline-result, .deadline-custom)[hidden] { display: none; }
 .deadline-custom > .form-grid { gap: var(--space-16) var(--space-12); }
-/* 신청 정원 버튼 칸 (FLOW.md 19): − and + 52px squares either side of the number (16px, typed straight in), 정원 없이 받기
-   under it; off, the number and its buttons are grey. */
+/* 신청 정원 버튼 칸 (FLOW.md 19; 정원 설정 2026-12-13): the check "정원 설정" first; on, − and + 52px squares either side
+   of the number (16px, typed straight in) under it, off, neither. */
 .stepper { display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px; gap: var(--space-8); align-items: stretch; }
 .stepper-button { width: 52px; height: 52px; padding: 0; border: 1px solid var(--field-edge); border-radius: var(--control-radius); background: var(--field-face); color: var(--ink); font: inherit; font-size: var(--t1); font-weight: 600; line-height: 1.5; cursor: pointer; }
 .stepper-button:hover:not(:disabled) { border-color: var(--field-edge-hover); }
@@ -1340,13 +1339,16 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 .stepper-button:disabled { background: var(--gray-100); color: var(--subtle); cursor: default; }
 .form-field .stepper input[data-stepper-input] { min-height: 52px; text-align: center; font-weight: 600; }
 .form-field .stepper input[data-stepper-input]:disabled { background: var(--gray-100); color: var(--subtle); }
-.capacity-field > .form-check { margin-top: var(--space-4); font-weight: 400; }
-.capacity-field > [hidden] { display: none; }
-/* .form-field input is 100% wide; the 정원 없이 받기 box keeps its 22px. */
+.capacity-field > .form-check { font-weight: 400; }
+.capacity-field > span + .form-check, .stepper-body { margin-top: var(--space-4); }
+.stepper-body { display: grid; gap: var(--space-8); }
+.capacity-field > [hidden], .stepper-body[hidden] { display: none; }
+/* .form-field input is 100% wide; the 정원 설정 box keeps its 22px. */
 .capacity-field input[type="checkbox"] { width: 22px; }
 
-/* 참석 선택지 (환씨 결정 2026-12-09, FLOW.md 17): one row each — 이름, 시간 (선택), × — in the 일정 창's 투표 묶음, the
-   names over the columns once; "불참은 자동으로 붙어요" and + 선택지 추가 on one line under them. 360px: 이름 156px. */
+/* 투표 항목 (환씨 결정 2026-12-09, 2026-12-13 단순화, FLOW.md 17): one list in the 일정 창's 투표 묶음, one row each —
+   이름, 시간 (선택), × — the names over the columns once; the 불참 줄 last, its time cell a grey "참석 아님". + 불참 넣기 and
+   + 항목 추가 at the right under the list, the line on what counts as 참석 below them. 360px: 이름 156px. */
 .vote-settings { min-width: 0; margin: var(--space-16) 0 0; padding: 0; border: 0; }
 .vote-settings[hidden] { display: none; }
 .vote-settings > .form-check { margin-top: var(--space-4); }
@@ -1358,17 +1360,18 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 .vote-option-head > span:last-child { grid-column: 2 / -1; }
 .vote-option-list { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
 .vote-option .form-picker { min-width: 0; }
-/* 고정 불참 줄 (늘 자동으로 붙음): 다른 줄과 같은 칸에 이름만, 고칠 수 없는 회색 면. 시간·× 칸은 비운다. */
-.vote-option-none { display: grid; grid-template-columns: minmax(0, 1fr) 6.5rem var(--touch-target); gap: var(--space-8); margin-top: var(--space-8); }
-.form-field .vote-option-none input:disabled { background: var(--gray-100); color: var(--muted); border-color: var(--gray-100); cursor: default; -webkit-text-fill-color: var(--muted); opacity: 1; }
+/* 불참 줄: 이름은 고치고 ×로 뺄 수 있다. 시간 칸 자리에는 참석으로 세지 않는다는 회색 글. */
+.vote-option-none-note { color: var(--muted); font-size: var(--t3); font-weight: 400; text-align: center; }
 /* 항목 줄의 오류 한 줄은 그 줄 아래 폭 전체에 (세 칸 사이에 끼지 않게). */
 .vote-option > .field-error { grid-column: 1 / -1; grid-row: 2; margin: 0; }
 .vote-option-remove { width: var(--touch-target); height: var(--touch-target); }
 .vote-option-remove:disabled { opacity: .35; }
-.vote-option-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); font-weight: 400; }
+.vote-option-foot { display: grid; gap: var(--space-4); font-weight: 400; }
+.vote-option-adds { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-8); order: -1; }
+.vote-option-adds > [hidden] { display: none; }
 .vote-options [data-vote-note] { font-weight: 400; }
-/* 방식 빠르게 고르기: three words of five letters on one line at 360px (cells of 92px); there the picked cell is told by
-   its lime and weight alone, the tick (16px) leaves room. */
+/* 투표 마감 빠른 선택: four short words on one line at 360px; there the picked cell is told by its lime and weight alone,
+   the tick (16px) leaves room. */
 .vote-settings .form-segment > button { padding-inline: var(--space-4); white-space: nowrap; }
 @media (max-width: 400px) { .vote-settings .form-segment > button[aria-checked="true"]::before { display: none; } }
 /* 투표 없는 일정의 안내 (FLOW.md 17): words kept whole, as the other notes of the 일정 화면. */

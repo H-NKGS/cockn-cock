@@ -57,7 +57,7 @@
     const title = isVote ? '참석 투표 공유' : '공지 공유';
     // 카톡 미리보기 (the live shareSummary, FLOW.md 17): the 참석 선택지 and 불참 the vote asks, or 일정 안내 without a vote.
     const choices = item.voteEnabled === false ? '일정 안내'
-      : `${[...window.clubMemberLabel.voteOptions(item).map(option => option.label), '불참'].join('·')} 투표`;
+      : `${[...window.clubMemberLabel.voteOptions(item).map(option => option.label), ...[window.clubMemberLabel.noneLabel(item)].filter(Boolean)].join('·')} 투표`;
     const description = isVote
       ? `${summary(kind, item, helpers)} · ${item.place} · ${choices}`
       : summary(kind, item, helpers);
@@ -203,7 +203,7 @@
     const coming = window.clubMemberLabel.comingCount(counts);
     if (!coming && !counts.lunch && !counts.no && !counts.waiting) return '<div class="member-counts"><p class="member-counts-head"><strong>응답 현황</strong><span>아직 응답이 없어요</span></p></div>';
     const rows = [...window.clubMemberLabel.voteOptions(event).map(option => [window.clubMemberLabel.optionLabel(event, option.key), counts[option.key] ?? 0, 'slot']), ...(event.mealVote ? [['식사 함께', counts.lunch, 'lunch']] : [])];
-    return `<div class="member-counts"><p class="member-counts-head"><strong>응답 현황</strong><span>참석 ${coming}명${counts.waiting ? ` · 대기 ${counts.waiting}명` : ''}${counts.no ? ` · 불참 ${counts.no}명` : ''}</span></p>
+    return `<div class="member-counts"><p class="member-counts-head"><strong>응답 현황</strong><span>참석 ${coming}명${counts.waiting ? ` · 대기 ${counts.waiting}명` : ''}${counts.no ? ` · ${escape(window.clubMemberLabel.noneLabel(event) ?? '불참')} ${counts.no}명` : ''}</span></p>
     <ul>${rows.map(([label, n, tone]) => `<li><span>${escape(label)}</span><strong>${n}명</strong><svg class="member-count-bar" viewBox="0 0 ${Math.max(coming, counts.lunch, 1)} 1" preserveAspectRatio="none" aria-hidden="true"><rect class="member-count-${tone}" width="${n}" height="1"/></svg></li>`).join('')}</ul></div>`;
   }
 

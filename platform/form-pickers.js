@@ -1,10 +1,8 @@
 (() => {
   // Keep the native control as the source of truth for form values and constraints.
   const selector = 'select, input:is([type=date], [type=time], [type=datetime-local])';
-  if (!HTMLElement.prototype.showPopover) return;
 
-  const repositioners = new WeakMap();
-  // Each 고르기 칸's refresh, by its field: a field turned on or off from outside (its fieldset, 참석 투표 켜기·정원 없이 받기)
+  // Each 고르기 칸's refresh, by its field: a field turned on or off from outside (its fieldset, 참석 투표 켜기·정원 설정)
   // must be read again, or its button stays off as it was made (환씨 실기기 보고 2026-12-11: 항목 시간 stayed dead).
   const refreshers = new WeakMap();
   function refreshWithin(node) {
@@ -12,12 +10,16 @@
     const fields = node.matches(selector) ? [node] : node.querySelectorAll(selector);
     for (const field of fields) refreshers.get(field)?.();
   }
-  function repositionOpen(event) {
-    const popup = document.querySelector('.picker-popup:popover-open');
-    if (popup && (!(event.target instanceof Node) || !popup.contains(event.target))) repositioners.get(popup)?.();
-  }
-  window.addEventListener('resize', repositionOpen);
-  document.addEventListener('scroll', repositionOpen, true);
+  // 칸 아래 펼치는 패널 (환씨 실기기 재보고 2026-12-13): the list, calendar or hours and minutes open in the page flow right
+  // under the field — no popover. In WebKit (iPhone Safari, Mac Safari 26) a popover=auto inside a modal <dialog> and a
+  // <label> came up with every hour and minute disabled and no 적용 button, or shut under the finger before 적용. The panel
+  // is outside any <label> (the label becomes a plain box, unlabel below) and closes only on 적용, ×, a choice in a list,
+  // opening another field, Esc or a tap outside it — never on focus leaving (iOS gives a tapped button no focus).
+  let opened = null;
+  document.addEventListener('click', event => {
+    if (opened && event.target instanceof Node && !opened.wrapper.contains(event.target) && !opened.title?.contains(event.target)
+      && document.contains(opened.wrapper)) opened.close(false);
+  }, true);
 
   const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());
   const two = value => String(value).padStart(2, '0');
@@ -34,12 +36,14 @@
     const form = field.form;
     if (form?.dataset.form !== 'event') return '';
     const demo = form.elements.namedItem('pollOpen');
-    const now = () => demo ? window.clubModel.demoNow
+    // The 가상 체험 runs on its own fixed clock (window.clubModel), whatever its form holds.
+    const now = () => window.clubModel?.demoNow ? window.clubModel.demoNow
       : new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short' }).format(new Date()).replace(' ', 'T');
     // 새 일정은 지금 이후로만 (사용자 결정 2026-11-29): its date and start time. 일정 수정 (data-id) keeps past records editable.
     if (['date', 'time'].includes(field.name)) return form.dataset.id ? '' : now();
     if (!['deadline', 'deadlineTime'].includes(field.name)) return '';
-    if (!(demo ?? form.elements.namedItem('open'))?.checked) return '';
+    // 마감 that is already gone moves on (fitDeadline): for a new event, or a saved one whose 투표 is open.
+    if (form.dataset.id && !(demo ?? form.elements.namedItem('open'))?.checked) return '';
     return now();
   }
   // The date a time-only field's choices fall on: the event's date for its start, the deadline's day for 마감 시간.
@@ -107,26 +111,24 @@
     return group;
   }
 
-  function positionPopup(popup, trigger, wrapper) {
-    const field = trigger.getBoundingClientRect();
-    const viewport = document.documentElement;
-    const height = viewport.clientHeight;
-    const below = height - field.bottom - 8;
-    const above = field.top - 8;
-    // As wide as the field, but never narrower than 240px (a narrow trigger made a column one letter wide, 2026-11-29)
-    // and kept inside the screen: a popup wider than its trigger is pulled left from the right edge.
-    const width = Math.min(Math.max(field.width, 240), viewport.clientWidth - 16);
-    popup.style.width = width + 'px';
-    popup.style.maxHeight = '';
-    const naturalHeight = popup.offsetHeight;
-    const flip = below < naturalHeight && above > below;
-    // The list floats 4px off the field as a box of its own (그리팅 방식, 입력칸 시안 3차): the field keeps its edge and the
-    // list lifts on a faint ring and soft shadows (styles.css), so the open picker is never one dark frame.
-    const gap = 4;
-    wrapper.dataset.side = flip ? 'above' : 'below';
-    popup.style.maxHeight = Math.max(0, Math.min(naturalHeight, (flip ? above : below) - gap)) + 'px';
-    popup.style.left = Math.max(8, Math.min(field.left, viewport.clientWidth - width - 8)) + 'px';
-    popup.style.top = (flip ? field.top - popup.offsetHeight - gap : field.bottom + gap) + 'px';
+  // 라벨은 칸 이름만 (2026-12-13): a 고르기 칸 written as <label class="form-field"><span>이름</span><select></label> becomes
+  // <div class="form-field"> with the same children, so no tap inside the 고르기 칸 or its panel is a tap on a label (WebKit
+  // handed those to the hidden field). The name stays above, tied to the button and the panel by aria-labelledby. A label
+  // holding other controls too is left as it is (guardLabel still keeps its taps away from the hidden field).
+  let serial = 0;
+  function unlabel(field) {
+    const label = field.parentElement?.closest('label');
+    if (!label || label.querySelectorAll('input, select, textarea, button').length !== 1) return label?.querySelector(':scope > span') ?? null;
+    const box = document.createElement('div');
+    for (const { name, value } of label.attributes) if (name !== 'for') box.setAttribute(name, value);
+    box.append(...label.childNodes);
+    label.replaceWith(box);
+    return box.querySelector(':scope > span');
+  }
+  function nameId(title) {
+    if (!title) return '';
+    title.id ||= `picker-name-${++serial}`;
+    return title.id;
   }
 
   // 날짜는 한 모양 (DESIGN.md 투표·공지 화면 규칙 2, 사용자 결정 2026-12-09, member-label.mjs whenLabel): a chosen date reads
@@ -190,18 +192,18 @@
   // 출석, 기간) is one box of joined cells, not a list to open. An empty first choice of a required select ("선택하세요") is
   // not a cell. Four or more (종류, 급수, 요일) and longer words (09:30 선발) stay a list.
   function segmentChoices(field) {
-    if (!(field instanceof HTMLSelectElement) || field.multiple || !field.closest('label.form-field')) return null;
+    if (!(field instanceof HTMLSelectElement) || field.multiple || !field.closest('.form-field')) return null;
     const choices = [...field.options].filter(option => !option.hidden && !(field.required && option.value === ''));
     const words = choices.map(option => option.label.trim());
-    // 방식 빠르게 고르기 (FLOW.md 17): three words of five letters, asked for as cells (data-segment).
+    // A select that asks for cells (data-segment) is one whatever its words.
     if (field.hasAttribute('data-segment')) return choices;
     return choices.length >= 2 && choices.length <= 3 && words.every(word => word.length <= 6) && words.join('').length <= 14 ? choices : null;
   }
 
   // The cells are radios (one tab stop, ←→↑↓ move and choose, Home and End); the select stays the form's value, so saving,
   // its rules and the page's change handlers are as before.
-  function segment(field, name, choices) {
-    const group = make('span', '', { class: 'form-segment', role: 'radiogroup', 'aria-label': name });
+  function segment(field, name, choices, title) {
+    const group = make('span', '', { class: 'form-segment', role: 'radiogroup', ...(nameId(title) ? { 'aria-labelledby': nameId(title) } : { 'aria-label': name }) });
     const problem = make('span', '', { class: 'picker-problem', role: 'status' });
     const wrapper = make('span', '', { class: 'form-picker' });
     const cells = choices.map(option => button(option.label, { role: 'radio', 'data-value': option.value }));
@@ -265,14 +267,19 @@
     const select = field instanceof HTMLSelectElement;
     const date = field.type !== 'time';
     const time = field.type !== 'date';
-    const name = field.getAttribute('aria-label') || field.labels?.[0]?.querySelector('span')?.textContent || '값 선택';
+    const name = field.getAttribute('aria-label') || field.labels?.[0]?.querySelector('span')?.textContent || field.closest('.form-field')?.querySelector(':scope > span')?.textContent || '값 선택';
+    const hadFocus = document.activeElement === field;
+    const title = unlabel(field);
     const choices = segmentChoices(field);
-    if (choices) return segment(field, name, choices);
-    // 입력칸 시안 v1: the 고르기 칸 is the same box as a text field, its name on the label above and only the value inside (it
-    // was "일정 종류 / 정기" on two lines in the 일정 창).
-    const trigger = button('', { class: 'picker-trigger', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
+    if (choices) return segment(field, name, choices, title);
+    // 입력칸 시안 v1: the 고르기 칸 is the same box as a text field, its name above and only the value inside.
+    const trigger = button('', { class: 'picker-trigger', 'aria-expanded': 'false' });
     const display = trigger;
-    const popup = make('div', '', { class: 'picker-popup', popover: 'auto', role: 'dialog', 'aria-label': name });
+    const popup = make('div', '', { class: 'picker-popup', role: 'group', hidden: '' });
+    if (nameId(title)) popup.setAttribute('aria-labelledby', nameId(title));
+    else popup.setAttribute('aria-label', name);
+    popup.id = `picker-panel-${++serial}`;
+    trigger.setAttribute('aria-controls', popup.id);
     const wrapper = make('span', '', { class: 'form-picker' });
     const problem = make('span', '', { class: 'picker-problem', role: 'status' });
     wrapper.append(trigger, problem, popup);
@@ -280,6 +287,7 @@
     field.classList.add('picker-native');
     field.tabIndex = -1;
     field.setAttribute('aria-hidden', 'true');
+    const isOpen = () => !popup.hidden;
 
     function refresh() {
       // An optional time (참석 선택지의 시간) left empty reads 없음, grey.
@@ -288,15 +296,24 @@
       trigger.toggleAttribute('data-empty', !field.value && (!select || field.required));
       trigger.setAttribute('aria-label', name + ' ' + value);
       trigger.disabled = field.matches(':disabled') || field.readOnly;
+      if (trigger.disabled && isOpen()) close(false);
+    }
+    function close(focus = true) {
+      if (!isOpen()) return;
+      popup.hidden = true;
+      popup.replaceChildren();
+      trigger.setAttribute('aria-expanded', 'false');
+      delete wrapper.dataset.side;
+      if (opened?.wrapper === wrapper) opened = null;
+      if (focus) trigger.focus({ preventScroll: true });
     }
     function commit(value) {
       field.value = value;
-      popup.hidePopover();
+      close();
       trigger.removeAttribute('aria-invalid');
       trigger.removeAttribute('aria-describedby');
       problem.textContent = '';
       refresh();
-      trigger.focus({ preventScroll: true });
       field.dispatchEvent(new Event('input', { bubbles: true }));
       field.dispatchEvent(new Event('change', { bubbles: true }));
     }
@@ -305,34 +322,38 @@
     refreshers.set(field, refresh);
     guardLabel(field, wrapper, () => {
       if (trigger.disabled) return;
-      if (popup.matches(':popover-open')) return trigger.focus();
-      trigger.click();
+      if (isOpen()) return trigger.focus();
+      open();
     });
-    const position = () => positionPopup(popup, trigger, wrapper);
-    repositioners.set(popup, position);
-    popup.addEventListener('beforetoggle', event => {
-      trigger.setAttribute('aria-expanded', String(event.newState === 'open'));
+    // Esc closes the panel only (not the 창 around it) and gives the button back its focus.
+    popup.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return moveWithin(event);
+      event.preventDefault();
+      event.stopPropagation();
+      close();
     });
-    popup.addEventListener('focusout', event => {
-      if (event.relatedTarget instanceof Node && !popup.contains(event.relatedTarget) && popup.matches(':popover-open')) popup.hidePopover();
+    trigger.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !isOpen()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      close();
     });
-    popup.addEventListener('keydown', moveWithin);
-    // Pressing the button of an open picker: the press closes it as a click outside would, so the click that follows must
-    // not open it again.
-    let openAtPress = false;
-    trigger.addEventListener('pointerdown', () => { openAtPress = popup.matches(':popover-open'); });
-    trigger.addEventListener('click', () => {
-      const wasOpen = openAtPress || popup.matches(':popover-open');
-      openAtPress = false;
-      if (wasOpen) {
-        if (popup.matches(':popover-open')) popup.hidePopover();
-        return;
-      }
-      const close = button('×', { class: 'icon-button picker-close', 'aria-label': '닫기' });
-      close.addEventListener('click', () => { popup.hidePopover(); trigger.focus(); });
+    trigger.addEventListener('click', () => (isOpen() ? close() : open()));
+    // Its name above it opens it too (a tap on a text field's name puts the caret in it), now that the name is no label.
+    if (title && !title.closest('label')) title.addEventListener('click', () => {
+      if (trigger.disabled) return;
+      if (isOpen()) return trigger.focus();
+      open();
+    });
+
+    function open() {
+      if (opened && opened.wrapper !== wrapper) opened.close(false);
+      const shut = button('×', { class: 'icon-button picker-close', 'aria-label': '닫기' });
+      shut.addEventListener('click', () => close());
       const header = make('div', '', { class: 'picker-heading' });
-      header.append(make('strong', name), close);
+      header.append(make('strong', name), shut);
       popup.replaceChildren(header);
+      popup.classList.toggle('picker-list', select);
       if (select) {
         for (const option of field.options) {
           const choice = button(option.label, { class: 'picker-option', 'aria-pressed': String(option.selected) });
@@ -353,11 +374,11 @@
         }, minDay, field.max.slice(0, 10));
         if (time) {
           let [hour = '', minute = ''] = (clock || '').split(':');
-          const apply = button('선택 적용', { class: 'btn btn-secondary' });
+          const apply = button('적용', { class: 'btn btn-secondary picker-apply' });
           const error = make('p', '', { role: 'status' });
           const row = make('div', '', { class: 'picker-clock' });
-          const hours = clockChoices('시', 24, 1, hour, value => { hour = value; refreshClock(); });
-          const minutes = clockChoices('분', 6, 10, minute, value => { minute = value; });
+          const hours = clockChoices('시', 24, 1, hour, value => { hour = value; error.textContent = ''; refreshClock(); });
+          const minutes = clockChoices('분', 6, 10, minute, value => { minute = value; error.textContent = ''; });
           refreshClock = () => {
             const start = voteStart(field);
             const dateValue = date ? day : dayOf(field);
@@ -396,18 +417,22 @@
           });
         }
       }
-      popup.showPopover({ source: trigger });
-      position();
+      popup.hidden = false;
+      wrapper.dataset.side = 'below';
+      trigger.setAttribute('aria-expanded', 'true');
+      opened = { wrapper, close, title };
       for (const options of popup.querySelectorAll('.picker-clock-options')) {
         const current = options.querySelector('[aria-pressed=true]');
         if (current) options.scrollTop = current.offsetTop - (options.clientHeight - current.offsetHeight) / 2;
       }
+      // The whole panel in sight (it opens in the page, so a field low in the 창 scrolls up to show it).
+      popup.scrollIntoView({ block: 'nearest' });
       // The chosen value, else the first one that can be chosen (not ×), so ↑↓ and a first letter work at once.
       (popup.querySelector('[aria-pressed=true]:enabled') || popup.querySelector('.picker-option:enabled, .picker-days button:enabled, .picker-clock-options button:enabled')
         || popup.querySelector('button')).focus({ preventScroll: true });
-    });
+    }
     refresh();
-    if (document.activeElement === field) trigger.focus();
+    if (hadFocus || document.activeElement === field) trigger.focus();
   }
 
   function scan(root) {
@@ -808,17 +833,14 @@
   }
   document.addEventListener('change', follow);
 
-  // 투표 선택지 편집 (환씨 결정 2026-12-09, FLOW.md 17; the markup is worker/public/member-label.mjs voteOptionsEditor).
-  // 투표 받기 shows or hides (and sends or not) the 투표 묶음. 방식 빠르게 고르기 puts its options in the list, each row
-  // keeping the key of the row it replaces (참석·불참 or 직접 입력's one empty row; 일정 종류 changes nothing, 사용자 결정
-  // 2026-12-09). + 선택지 추가 up to four, × takes a row out unless it is the last or has answers, which say so.
-  // Changing a name or a time turns the method to 직접 입력. Rows are renumbered (optionLabel-0 …) after each change.
-  const editor = form => form.querySelector('[data-vote-presets]');
-  const presetData = form => JSON.parse(editor(form).dataset.votePresets);
-  const rows = form => [...form.querySelectorAll('.vote-option')];
-  const optionsNow = form => rows(form).map(row => ({ label: row.querySelector('[data-option-label]').value.trim(), time: row.querySelector('[data-option-time]').value }));
-  const same = (a, b) => a.length === b.length && a.every((option, index) => option.label === b[index].label && option.time === b[index].time);
-  const presetNow = form => Object.entries(presetData(form).presets).find(([name, list]) => name !== 'custom' && same(optionsNow(form), list))?.[0] ?? 'custom';
+  // 투표 선택지 편집 (환씨 결정 2026-12-09, 2026-12-13 단순화, FLOW.md 17; the markup is worker/public/member-label.mjs
+  // voteOptionsEditor). 투표 받기 shows or hides (and sends or not) the 투표 묶음: one list of 항목, the 참석 선택지 then the
+  // 불참 줄 (data-none). + 항목 추가 up to four 참석 선택지, put in above the 불참 줄; × takes a row out unless it is the last
+  // 참석 선택지 or has answers, which say so. The 불참 줄 can go too (+ 불참 넣기 brings it back as 불참). Rows are renumbered
+  // (optionLabel-0 …) after each change.
+  const editor = form => form.querySelector('[data-vote-options-editor]');
+  const rows = form => [...form.querySelectorAll('.vote-option:not([data-none])')];
+  const noneRow = form => form.querySelector('.vote-option[data-none]');
   let rowId = 0;
   function renumber(form) {
     const list = rows(form);
@@ -832,19 +854,18 @@
       row.querySelector('[data-vote-edit="remove"]').setAttribute('aria-label', `${row.querySelector('[data-option-label]').value.trim() ? `${row.querySelector('[data-option-label]').value.trim()} 항목` : `${index + 1}번째 항목`} 빼기`);
       row.querySelector('[data-vote-edit="remove"]').disabled = list.length === 1;
     });
+    const none = noneRow(form);
+    none?.querySelector('[data-vote-edit="remove"]').setAttribute('aria-label', `${none.querySelector('[data-option-label]').value.trim() || '불참'} 줄 빼기`);
     const add = form.querySelector('[data-vote-edit="add"]');
     if (add) add.hidden = list.length >= 4;
+    const back = form.querySelector('[data-vote-edit="add-none"]');
+    if (back) back.hidden = Boolean(none);
   }
   function sayVote(form, text) {
     const line = form.querySelector('[data-vote-note]');
     if (!line) return;
     line.textContent = text;
     line.hidden = !text;
-  }
-  function showPreset(form) {
-    const select = field(form, 'votePreset');
-    const next = presetNow(form);
-    if (select && select.value !== next) put(form, 'votePreset', next);
   }
   function blank(form) {
     const row = rows(form)[0].cloneNode(true);
@@ -868,29 +889,9 @@
     }
     return row;
   }
-  // The list becomes these options; the rows that stay keep their keys, answered rows may not go.
-  function fill(form, options) {
-    const list = rows(form);
-    const lost = list.slice(options.length).filter(row => Number(row.dataset.answered) > 0);
-    if (lost.length) return refuse(form, lost);
-    list.slice(options.length).forEach(row => row.remove());
-    const holder = form.querySelector('[data-vote-options]');
-    options.forEach((option, index) => {
-      if (!rows(form)[index]) holder.appendChild(blank(form));
-    });
-    renumber(form);
-    options.forEach((option, index) => {
-      put(form, `optionLabel-${index}`, option.label);
-      put(form, `optionTime-${index}`, option.time);
-    });
-    start.set(form, { ...start.get(form), gaps: gaps(form) });
-    fitDeadline(form);
-    check(form);
-    return true;
-  }
   function refuse(form, answered) {
     const names = answered.map(row => `"${row.querySelector('[data-option-label]').value.trim() || '이름 없는 항목'}"`).join(', ');
-    sayVote(form, `${names}에 응답이 있어 지울 수 없어요. 이름과 시간만 고칠 수 있어요.`);
+    sayVote(form, `${names}에 응답이 있어 지울 수 없어요. ${answered.some(row => row.hasAttribute('data-none')) ? '이름만' : '이름과 시간만'} 고칠 수 있어요.`);
     return false;
   }
   function voteEdit(event) {
@@ -910,10 +911,10 @@
       const off = form.querySelector('.vote-off-note');
       if (off) off.hidden = event.target.checked;
       sayVote(form, '');
-      // The method's cells read the fieldset's state again (segment refresh).
+      // The 마감 cells read the fieldset's state again (segment refresh).
       setting = true;
       try {
-        for (const cells of ['votePreset', 'deadlinePreset']) field(form, cells)?.dispatchEvent(new Event('change', { bubbles: true }));
+        field(form, 'deadlinePreset')?.dispatchEvent(new Event('change', { bubbles: true }));
       } finally { setting = false; }
       if (event.target.checked) {
         if (preset(form) && presetStamp(form)) setDeadline(form, presetStamp(form));
@@ -922,16 +923,8 @@
       }
       return;
     }
-    if (name === 'votePreset' && !setting) {
-      sayVote(form, '');
-      const options = presetData(form).presets[event.target.value];
-      if (!fill(form, options)) showPreset(form);
-      if (event.target.value === 'custom') rows(form)[0]?.querySelector('[data-option-label]').focus();
-      return;
-    }
     if (event.target.matches?.('[data-option-label], [data-option-time]') && !setting) {
       sayVote(form, '');
-      showPreset(form);
       renumber(form);
     }
   }
@@ -941,25 +934,32 @@
     const form = control?.form ?? control?.closest('form');
     if (!control || !managed(form)) return;
     sayVote(form, '');
+    const list = form.querySelector('[data-vote-options]');
     if (control.dataset.voteEdit === 'add') {
       if (rows(form).length >= 4) return;
-      const row = form.querySelector('[data-vote-options]').appendChild(blank(form));
+      const row = list.insertBefore(blank(form), noneRow(form));
       renumber(form);
-      showPreset(form);
       row.querySelector('[data-option-label]').focus();
       return;
     }
+    if (control.dataset.voteEdit === 'add-none') {
+      if (noneRow(form)) return;
+      list.append(form.querySelector('[data-vote-none-row]').content.firstElementChild.cloneNode(true));
+      renumber(form);
+      noneRow(form).querySelector('[data-option-label]').focus();
+      return;
+    }
     const row = control.closest('.vote-option');
-    if (rows(form).length === 1) return;
+    const none = row.hasAttribute('data-none');
+    if (!none && rows(form).length === 1) return;
     if (Number(row.dataset.answered) > 0) return refuse(form, [row]);
     const next = row.nextElementSibling ?? row.previousElementSibling;
     row.remove();
     renumber(form);
-    showPreset(form);
     start.set(form, { ...start.get(form), gaps: gaps(form) });
     fitDeadline(form);
     check(form);
-    (next?.querySelector('[data-option-label]') ?? form.querySelector('[data-vote-edit="add"]'))?.focus();
+    (next?.querySelector('[data-option-label]') ?? form.querySelector(none ? '[data-vote-edit="add-none"]' : '[data-vote-edit="add"]'))?.focus();
   });
 
   function prepare(form) {
@@ -1069,12 +1069,12 @@
 
 // 신청 정원 버튼 칸 (환씨 결정 2026-12-10, FLOW.md 19; the markup is worker/public/member-label.mjs capacityStepper): −·+
 // move the number one by one, never under 1 nor over the server's limit; a typed number is kept in the same range as it is
-// left. 정원 없이 받기 turns the number and its buttons off (a disabled field is not sent: no 정원), and back on with the
-// number it had.
+// left. 정원 설정 (2026-12-13) off hides the number and its buttons and turns them off (a disabled field is not sent: no
+// 정원); on shows them again with the number it had (20 when none).
 (() => {
   const parts = box => ({ input: box.querySelector('[data-stepper-input]'), buttons: [...box.querySelectorAll('[data-step]')] });
   const fit = (input, number) => Math.min(Math.max(Math.round(number), 1), Number(input.dataset.max) || 10000);
-  // − off at 1, + off at the limit, both off while 정원 없이 받기 is on. A button turned off under the finger hands its
+  // − off at 1, + off at the limit, both off while 정원 설정 is off. A button turned off under the finger hands its
   // focus to the number, so the keyboard does not drop to the page.
   function bounds(box) {
     const { input, buttons } = parts(box);
@@ -1112,12 +1112,13 @@
     if (!box) return;
     const { input, buttons } = parts(box);
     if (target === input && /^\d+$/.test(input.value.trim())) set(input, Number(input.value.trim()));
-    if (target.matches('[data-stepper-none]')) {
-      input.disabled = target.checked;
-      if (!target.checked && !/^\d+$/.test(input.value.trim())) input.value = '20';
+    if (target.matches('[data-stepper-on]')) {
+      input.disabled = !target.checked;
+      const body = box.querySelector('[data-stepper-body]');
+      if (body) body.hidden = !target.checked;
+      if (target.checked && !/^\d+$/.test(input.value.trim())) input.value = '20';
       const waiting = box.querySelector('[data-stepper-waiting]');
-      if (waiting) waiting.hidden = !target.checked;
-      if (!target.checked) input.focus();
+      if (waiting) waiting.hidden = target.checked;
     }
     bounds(box);
   });

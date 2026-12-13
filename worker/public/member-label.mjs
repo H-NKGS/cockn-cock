@@ -169,28 +169,20 @@ export function nameBox(title, names = '') {
   return `<section class="name-box">${title ? `<h3 class="name-group">${title}</h3>` : ''}${names}</section>`;
 }
 
-// 투표 선택지 (환씨 결정 2026-12-09, FLOW.md 17): an event with 투표 받기 has 1~4 참석 선택지, each a short name and an
-// optional time, and 불참 always after them. The slots are the options' keys (o1~o4) and 'no'; a key stays with its option
-// for good, so a renamed option keeps its answers. 참석 is any option, 불참 is 'no': 정원·대기, 게스트, 출석, 마무리 and the
-// 반기 집계 only ever ask which of the two. 빠르게 고르기 fills the list: 참석·불참 one 참석, 직접 입력 one empty option to
-// add to (+ 선택지 추가, up to four). Every new event starts as 참석·불참, whatever its kind; 선발·후발 is no set method — the
-// times change too often — but an event saved with them (0022 included) keeps them and reads as 직접 입력 (사용자 결정
-// 2026-12-09). The live screens and the 가상 체험 both use these.
+// 투표 선택지 (환씨 결정 2026-12-09, 2026-12-13 단순화, FLOW.md 17): an event with 투표 받기 has one list of 항목 — 1~4
+// 참석 선택지, each a short name and an optional time, then the 불참 줄. The slots are the options' keys (o1~o4) and 'no';
+// a key stays with its option for good, so a renamed option keeps its answers. 참석 is any option, 불참 is 'no': 정원·대기,
+// 게스트, 출석, 마무리 and the 반기 집계 only ever ask which of the two. The 불참 줄 (voteNone) is there unless taken out and
+// its name can change; without it the event has no 불참 answer and who does not answer is 미참여. A new event starts as
+// 참석 + 불참, whatever its kind; one saved as 선발·후발 (0022 included) opens as those rows, 불참 below. The live screens
+// and the 가상 체험 both use these; the server keeps the 불참 줄 the same way (worker/api.mjs readOptions).
 export const optionKeys = ['o1', 'o2', 'o3', 'o4'];
 export const optionLimit = 4;
 export const optionLabelLimit = 12;
-export const votePresets = {
-  attend: { label: '참석·불참', options: [{ label: '참석', time: '' }] },
-  custom: { label: '직접 입력', options: [{ label: '', time: '' }] },
-};
-// A new event's options (any kind): 참석·불참.
+export const noneDefault = '불참';
+// A new event's options (any kind): 참석, with the 불참 줄 (noneLabel) below.
 export function newVoteOptions() {
-  return votePresets.attend.options.map((option, index) => ({ key: optionKeys[index], ...option }));
-}
-// The preset a list of options still is, or 'custom' once a name or time was changed.
-export function presetOf(options) {
-  const same = (a, b) => a.length === b.length && a.every((option, index) => option.label === b[index].label && (option.time ?? '') === b[index].time);
-  return Object.keys(votePresets).find(name => name !== 'custom' && same(options, votePresets[name].options)) ?? 'custom';
+  return [{ key: optionKeys[0], label: '참석', time: '' }];
 }
 // An event's options, keyed; one saved before 2026-12-09 in the 가상 체험 (earlyTime·lateTime) reads as 선발·후발.
 export function voteOptions(event) {
@@ -198,19 +190,23 @@ export function voteOptions(event) {
   if (event?.earlyTime || event?.lateTime) return [{ key: 'o1', label: '선발', time: event.earlyTime ?? '' }, { key: 'o2', label: '후발', time: event.lateTime ?? '' }];
   return [{ key: 'o1', label: '참석', time: '' }];
 }
-export function voteSlots(event) {
-  return [...voteOptions(event).map(option => option.key), 'no'];
+// The 불참 줄's name, or null when the event has none (an event from before 2026-12-13 has the plain 불참).
+export function noneLabel(event) {
+  return event?.voteNone === undefined ? noneDefault : event.voteNone;
 }
-// What a choice reads as: "09:30 선발" with a time, "참석" without; 불참 and 미응답 as they are.
+export function voteSlots(event) {
+  return [...voteOptions(event).map(option => option.key), ...(noneLabel(event) ? ['no'] : [])];
+}
+// What a choice reads as: "09:30 선발" with a time, "참석" without; 불참 (or its new name) and 미응답 as they are.
 export function optionLabel(event, slot) {
-  if (slot === 'no') return '불참';
+  if (slot === 'no') return noneLabel(event) ?? noneDefault;
   if (!slot) return '미응답';
   const option = voteOptions(event).find(item => item.key === slot);
   return option ? (option.time ? `${option.time} ${option.label}` : option.label) : '참석';
 }
 // The option's name alone ("선발"), for counts and the 출석 명단.
 export function optionName(event, slot) {
-  if (slot === 'no') return '불참';
+  if (slot === 'no') return noneLabel(event) ?? noneDefault;
   return voteOptions(event).find(item => item.key === slot)?.label ?? '참석';
 }
 export function attending(slot) {
@@ -220,13 +216,18 @@ export function attending(slot) {
 export function comingCount(counts) {
   return optionKeys.reduce((sum, key) => sum + (counts?.[key] ?? 0), 0);
 }
+// The 불참 cell of a count line ([name, count]): none for an event without the 불참 줄 and no 불참 answer.
+export function noneCells(event, count = 0) {
+  const name = noneLabel(event);
+  return name || count ? [[name ?? noneDefault, count ?? 0]] : [];
+}
 
-// 일정 창의 투표 묶음 (FLOW.md 17): 방식 빠르게 고르기 (two joined cells, form-pickers.js segment), then the 참석 선택지
-// one row each — 이름 (필수, 12자), 시간 (선택), × to take it out — "+ 항목 추가" up to four (new rows go in above it), then a fixed
-// 불참 row (사용자 지적 2026-12-09: shown, since 불참 always comes; no name, so it is never sent, and no time or ×), and the
-// line that whoever picks any option counts as 참석 (정원·출석·불참 처리, 적대적 검증 U3). answered: how many answered each key; a row with answers keeps its × but says why it stays (form-pickers.js
-// 투표 선택지 편집). The rows are numbered in order (optionKey-0, optionLabel-0, optionTime-0 …); the live app and the
-// 가상 체험 read them the same way (voteOptionsFrom).
+// 일정 창의 투표 묶음 (FLOW.md 17): one list of 항목. The 참석 선택지 one row each — 이름 (필수, 12자), 시간 (선택), × to take
+// it out — then the 불참 줄 (data-none: 이름 only, no time; × takes it out, "+ 불참 넣기" brings it back as 불참), "+ 항목
+// 추가" up to four 참석 선택지 (new rows go in above the 불참 줄), and the line that every row but 불참 counts as 참석
+// (정원·출석·불참 처리, 적대적 검증 U3). answered: how many answered each key ('no' included); a row with answers keeps its ×
+// but says why it stays (form-pickers.js 투표 선택지 편집). The rows are numbered in order (optionKey-0, optionLabel-0,
+// optionTime-0 …); the live app and the 가상 체험 read them the same way (voteOptionsFrom, voteNoneFrom).
 export function voteOptionRow(option, index, answered, escape, x) {
   const n = answered?.[option.key] ?? 0;
   const name = option.label ? `${option.label} 항목` : `${index + 1}번째 항목`;
@@ -236,15 +237,18 @@ export function voteOptionRow(option, index, answered, escape, x) {
     <input name="optionTime-${index}" type="time" value="${escape(option.time ?? '')}" aria-label="${index + 1}번째 항목 시간 (선택)" data-option-time>
     <button type="button" class="icon-btn vote-option-remove" data-vote-edit="remove" aria-label="${escape(name)} 빼기">${x}</button></li>`;
 }
-export function voteOptionsEditor(options, { escape, answered = {}, x = '×' }) {
-  const preset = presetOf(options);
-  return `<label class="form-field form-field-full"><span>방식 빠르게 고르기</span><select name="votePreset" data-segment>${Object.entries(votePresets)
-    .map(([value, { label }]) => `<option value="${value}"${value === preset ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
-    <div class="form-field form-field-full vote-options" data-vote-presets="${escape(JSON.stringify({ presets: Object.fromEntries(Object.entries(votePresets).map(([key, value]) => [key, value.options])) }))}"><div class="vote-option-head" aria-hidden="true"><span>항목</span><span>시간 <span class="field-aside">(선택)</span></span></div>
-    <ol class="vote-option-list" data-vote-options>${options.map((option, index) => voteOptionRow(option, index, answered, escape, x)).join('')}</ol>
-    <div class="vote-option-none"><input value="불참" disabled aria-label="불참 (늘 자동으로 붙어요, 고칠 수 없어요)"></div>
+export function voteNoneRow(label, answered, escape, x) {
+  return `<li class="vote-option vote-option-none" data-none data-answered="${answered?.no ?? 0}">
+    <input name="voteNone" value="${escape(label)}" required maxlength="${optionLabelLimit}" autocomplete="off" aria-label="불참 줄 이름 (참석으로 세지 않아요)" data-option-label>
+    <span class="vote-option-none-note" aria-hidden="true">참석 아님</span>
+    <button type="button" class="icon-btn vote-option-remove" data-vote-edit="remove" aria-label="${escape(label || noneDefault)} 줄 빼기">${x}</button></li>`;
+}
+export function voteOptionsEditor(options, { escape, answered = {}, x = '×', none = noneDefault }) {
+  return `<div class="form-field form-field-full vote-options" data-vote-options-editor><div class="vote-option-head" aria-hidden="true"><span>항목</span><span>시간 <span class="field-aside">(선택)</span></span></div>
+    <ol class="vote-option-list" data-vote-options>${options.map((option, index) => voteOptionRow(option, index, answered, escape, x)).join('')}${none ? voteNoneRow(none, answered, escape, x) : ''}</ol>
+    <template data-vote-none-row>${voteNoneRow(noneDefault, {}, escape, x)}</template>
     <p class="form-note" data-vote-note role="status" hidden></p>
-    <div class="vote-option-foot"><small class="form-note aux-note">불참 말고 어떤 항목을 골라도 참석으로 세요.</small><button type="button" class="btn btn-text btn-small" data-vote-edit="add"${options.length >= optionLimit ? ' hidden' : ''}>+ 항목 추가</button></div></div>`;
+    <div class="vote-option-foot"><small class="form-note aux-note">불참 줄만 참석으로 세지 않아요. 불참 줄을 빼면 응답하지 않은 사람은 미참여예요.</small><span class="vote-option-adds"><button type="button" class="btn btn-text btn-small" data-vote-edit="add-none"${none ? ' hidden' : ''}>+ 불참 넣기</button><button type="button" class="btn btn-text btn-small" data-vote-edit="add"${options.length >= optionLimit ? ' hidden' : ''}>+ 항목 추가</button></span></div></div>`;
 }
 // 일정 단계의 첫 탭 (U2): 참석 투표, or 일정 안내 for an event without a vote.
 export function firstTabLabel(event) {
@@ -253,18 +257,23 @@ export function firstTabLabel(event) {
 
 // The options as the form has them now, in order (empty time is ''); keys kept, a new row's key '' (the server gives one).
 export function voteOptionsFrom(form) {
-  return [...form.querySelectorAll('.vote-option')].map(row => ({
+  return [...form.querySelectorAll('.vote-option:not([data-none])')].map(row => ({
     ...(row.dataset.key ? { key: row.dataset.key } : {}),
     label: row.querySelector('[data-option-label]').value.trim(),
     time: row.querySelector('[data-option-time]').value,
   }));
+}
+// The 불참 줄's name as the form has it, or null once it was taken out.
+export function voteNoneFrom(form) {
+  const row = form.querySelector('.vote-option[data-none]');
+  return row ? row.querySelector('[data-option-label]').value.trim() : null;
 }
 
 // 투표 현황 (사용자 결정 2026-12-09), the members' twin of the organisers' "응답한 n명" dialog: "선발 10명" and the name tags
 // under it (식사 beside a name, only on an event that asks it: the server sends no lunch otherwise), 후발, 불참 and 대기 the same, then "투표 미참여 n명", each group in its box (nameBox), and the exact deadline below them, right-aligned "마감기한: 11월 28일 (토) 15:30" whether or not it has passed.
 // The names are words, not buttons (no 응답 변경 here). people is absent for someone not signed in to this club
 // (worker/api.mjs voteResponses): then each group is its number alone. 투표 미참여 is always a number.
-const slotNames = { no: '불참', waiting: '대기' };
+const slotNames = { no: noneDefault, waiting: '대기' };
 export function voteStatusBody({ groups, silent, deadline, guests = 0 }, escape) {
   const notes = person => [person.waitingPosition ? `대기 ${person.waitingPosition}번` : '', person.lunch ? '식사' : '', person.inactive ? '비활성' : ''];
   const chip = person => `<li><span class="name-chip">${memberNameTag(person, escape)}${nameNotes(notes(person), escape)}</span></li>`;
@@ -382,23 +391,26 @@ export function deadlinePicker(preset, stamp, fields) {
     <div class="deadline-custom form-field-full" data-deadline-custom${custom ? '' : ' hidden'}><div class="form-grid">${fields}</div></div>`;
 }
 
-// 신청 정원 버튼 칸 (환씨 결정 2026-12-10, FLOW.md 19): − and + one by one (never under 1, up to the server's 10000), the
-// number typed straight in, and 정원 없이 받기, which turns the number off so no 정원 is sent. The 일정 창 and 모임 규칙's
-// 기본 신청 정원 use it; value is the number shown (the club's default where none is set), none whether 정원 없이 받기 is on.
+// 신청 정원 버튼 칸 (환씨 결정 2026-12-10, FLOW.md 19; 정원 설정 2026-12-13): a check "정원 설정", off unless a 정원 is set.
+// Off: no number (no 정원 is sent, the field is disabled) and no −·+. On: − and + one by one (never under 1, up to the
+// server's 10000) and the number typed straight in, starting from value (the club's 기본 신청 정원, else 20). The 일정 창
+// and 모임 규칙's (체험: 반복 설정's) 기본 신청 정원 use it; none: no 정원 set, so the check is off.
 export const capacityLimit = 10000;
-// waiting: 일정 수정's 대기 count; with any, 정원 없이 받기 says "대기 n명이 바로 확정돼요." while it is on.
+// waiting: 일정 수정's 대기 count; with any, turning 정원 설정 off says "대기 n명이 바로 확정돼요.".
 // − is off at 1 and + at the limit (platform/form-pickers.js keeps it so as the number moves).
+// label: the 칸's name above the check, left out for the 일정 창's own 신청 정원 (the check says 정원 설정).
 export function capacityStepper({ name = 'capacity', label = '신청 정원', value = 20, none = false, help = '', waiting = 0 }) {
   const id = `${name}-label`;
   const number = Math.min(Math.max(Number(value) || 20, 1), capacityLimit);
-  return `<div class="form-field form-field-full capacity-field" role="group" aria-labelledby="${id}" data-stepper>
-    <span id="${id}">${label}</span>
+  const heading = label === '신청 정원' ? '' : `<span id="${name}-heading">${label}</span>`;
+  return `<div class="form-field form-field-full capacity-field" role="group" aria-labelledby="${heading ? `${name}-heading` : id}" data-stepper>
+    ${heading}<label class="form-check"><input type="checkbox" name="${name}On" data-stepper-on${none ? '' : ' checked'}><span id="${id}">정원 설정</span></label>
+    <div class="stepper-body" data-stepper-body${none ? ' hidden' : ''}>
     <div class="stepper"><button type="button" class="stepper-button" data-step="-1" aria-label="${label} 1명 줄이기"${none || number <= 1 ? ' disabled' : ''}>−</button>
-    <input name="${name}" value="${number}" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" required aria-labelledby="${id}" data-stepper-input data-max="${capacityLimit}"${none ? ' disabled' : ''}>
+    <input name="${name}" value="${number}" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" required aria-label="${label}" data-stepper-input data-max="${capacityLimit}"${none ? ' disabled' : ''}>
     <button type="button" class="stepper-button" data-step="1" aria-label="${label} 1명 늘리기"${none || number >= capacityLimit ? ' disabled' : ''}>+</button></div>
-    <label class="form-check"><input type="checkbox" name="${name}None" data-stepper-none${none ? ' checked' : ''}><span>정원 없이 받기</span></label>
-    ${waiting ? `<small class="form-note" data-stepper-waiting role="status"${none ? '' : ' hidden'}>대기 ${waiting}명이 바로 확정돼요.</small>` : ''}
-    ${help ? `<small class="form-note aux-note">${help}</small>` : ''}</div>`;
+    ${help ? `<small class="form-note aux-note">${help}</small>` : ''}</div>
+    ${waiting ? `<small class="form-note" data-stepper-waiting role="status"${none ? '' : ' hidden'}>대기 ${waiting}명이 바로 확정돼요.</small>` : ''}</div>`;
 }
 
 // 정산 개편 (환씨 결정 2026-12-11, FLOW.md 23) — shared by the live app and the 가상 체험 (window.clubMemberLabel), so the
