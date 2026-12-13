@@ -499,6 +499,18 @@ export function genderCount(people) {
   return [`남 ${count('male')}`, `여 ${count('female')}`, none ? `미입력 ${none}` : ''].filter(Boolean).join(' · ');
 }
 
+// 정산 폼의 콕 칸 (FLOW.md 23): a confirmed record of an earlier form keeps its own fields (낱개·타 or 이월·추가·사용);
+// anything not confirmed opens as 이전 잔여콕 + 당일 잔여콕 — an earlier form's 이월 turned into a count (1타 = 12개) as
+// 이전 잔여콕 and 당일 잔여콕 at 0, or with no record the 합계 carried from the last confirmed 정산.
+// record: the 정산 as saved (null for none) with confirmed; carry: the carried 합계 or null.
+export function settlementForm(record, carry = null) {
+  if (record?.confirmed && record.openingShuttles == null) return { kind: 'legacy' };
+  if (record?.confirmed && record.dayShuttles == null) return { kind: 'added' };
+  const opening = !record ? carry ?? 0
+    : record.openingShuttles ?? (record.priorSingles ?? 0) + (record.priorTubes ?? 0) * 12;
+  return { kind: 'day', opening, day: record?.dayShuttles ?? 0 };
+}
+
 // 정산 콕: 이전 잔여콕 + 당일 잔여콕 = 합계 (the next 정산's 이전). A record of an earlier form reads as it was saved.
 export function stockLine(stock) {
   if (stock.dayShuttles != null) return `콕: 이전 잔여 ${stock.openingShuttles}개 + 당일 잔여 ${stock.dayShuttles}개 = 합계 ${stock.openingShuttles + stock.dayShuttles}개`;

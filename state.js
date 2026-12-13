@@ -7,7 +7,7 @@
   // 체험 데이터 버전 (환씨 결정 2026-12-11): a browser's saved demo is kept only while it has this number; any other
   // (or none) starts over from seed(), with no patching of old saves. 체험 데이터의 구조나 예시를 바꾸는 PR은 이 숫자를
   // 올린다 (DESIGN.md 4 가상 체험 저장본).
-  const dataVersion = 4;
+  const dataVersion = 5;
   const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
 
   function addDays(date, days) {
@@ -153,7 +153,10 @@
     // 줄서기·대타 (FLOW.md 23): the first two checked in stood in line, the second for the last one on the roster.
     practice.recognized = {[roster[0]]: 'direct', [roster[1]]: 'substitute'};
     practice.substituteFor = {[roster[1]]: roster[roster.length - 1]};
-    practice.settlement = {priorSingles: 21, priorTubes: 4, remainingSingles: 6, courtDonation: 3000};
+    // 정산 개편 (FLOW.md 23): the 정산 중 example in the new form — 이전 잔여콕 is the 합계 of the last confirmed 정산 (11월 22일,
+    // kept in the first form 낱개·타 to show how an earlier confirmed record reads: 21 + 4타 + 6 = 75개).
+    practice.settlement = {openingShuttles: 75, dayShuttles: 12, courtDonation: 3000};
+    pastEvents.find(event => event.id === 'e-nov21').settlement = {priorSingles: 21, priorTubes: 4, remainingSingles: 6, courtDonation: 3000};
 
     // 여러 일정이 한 주에 겹치는 흐름 (FLOW.md 7): 마감이 하루 안에 다가오는 평일 번개와, 참석 투표 없이 안내만 하는 송년 모임
     // (환씨 결정 2026-12-11, FLOW.md 21: 일정은 일정만, 투표는 옵션).

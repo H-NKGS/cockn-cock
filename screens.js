@@ -282,12 +282,14 @@
           && `${item.date}T${item.time}/${item.id}` < `${event.date}T${event.time}/${event.id}`
           && settlement(item).recorded).sort((a, b) =>
             `${b.date}T${b.time}/${b.id}`.localeCompare(`${a.date}T${a.time}/${a.id}`))[0];
-        const legacy = report.recorded && report.legacy;
-        // An earlier form's record (이월·추가·사용) is shown as it was saved; a new one is 이전 잔여콕 + 당일 잔여콕 (FLOW.md 23,
-        // the live settlementPanel), and its 합계 is the next 정산's 이전 잔여콕.
-        const added = report.recorded && !report.legacy && report.dayShuttles == null;
+        // A confirmed record of an earlier form is shown as it was saved; anything else is 이전 잔여콕 + 당일 잔여콕 (FLOW.md 23,
+        // member-label.mjs settlementForm as the live settlementPanel), and its 합계 is the next 정산's 이전 잔여콕.
+        const shape = window.clubMemberLabel.settlementForm(report.recorded ? {...event.settlement, confirmed: event.finalized} : null,
+          previous ? settlement(previous).closingShuttles : null);
+        const legacy = shape.kind === 'legacy';
+        const added = shape.kind === 'added';
         const carried = !report.recorded && previous;
-        const opening = report.openingShuttles ?? (previous ? settlement(previous).closingShuttles : 0);
+        const opening = added ? report.openingShuttles : shape.opening;
         const fields = (legacy ? [
           ['이전 이월 (낱개)', 'priorSingles', report.priorSingles], ['이전 이월 (타)', 'priorTubes', report.priorTubes],
           ['당일 잔여 (낱개)', 'remainingSingles', report.remainingSingles]
@@ -295,7 +297,7 @@
           ['이전 이월 (개)', 'openingShuttles', opening], ['이번에 추가 (개)', 'addedShuttles', report.addedShuttles],
           ['이번에 사용 (개)', 'usedShuttles', report.usedShuttles]
         ] : [
-          ['이전 잔여콕 (개)', 'openingShuttles', opening], ['당일 잔여콕 (개)', 'dayShuttles', report.dayShuttles ?? 0]
+          ['이전 잔여콕 (개)', 'openingShuttles', opening], ['당일 잔여콕 (개)', 'dayShuttles', shape.day]
         ]).concat([['코트 찬조금 (원)', 'courtDonation', report.courtDonation]]);
         const enabled = event.date <= today && !event.finalized;
         const form = enabled
@@ -303,7 +305,7 @@
               ${fields.map(([label, key, amount]) => field(label, input(key, amount, 'inputmode="numeric" pattern="[0-9]*" maxlength="8" min="0" max="10000000" autocomplete="off" required'))).join('')}
               ${legacy ? '' : added ? `<p class="stock-total form-field-full" aria-live="polite">최종 잔량 <strong data-stock-total>${report.closingShuttles}개</strong></p>`
                 : `${carried ? `<p class="form-note aux-note form-field-full">${e(window.clubMemberLabel.whenLabel(carried.date, carried.time))} 정산의 합계를 이전 잔여콕으로 불러왔어요.</p>` : ''}
-              <p class="stock-total form-field-full" aria-live="polite">합계 <strong data-stock-total>${opening + (report.dayShuttles ?? 0)}개</strong></p>`}
+              <p class="stock-total form-field-full" aria-live="polite">합계 <strong data-stock-total>${opening + shape.day}개</strong></p>`}
               <div class="form-field-full"><button class="btn btn-primary" type="submit">저장하고 글 복사</button></div>
             </form>`
           : '';

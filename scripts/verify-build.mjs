@@ -96,7 +96,7 @@ function loadWith(saved) {
   const flash = state.events.find(event => event.id === 'e-nov26-flash');
   assert.equal(flash.voteOptions.map(option => option.label).join(','), '참석', 'an old save starts over: 목요 번개 asks 참석·불참');
   assert.equal(store.has(model.storageKey), false, 'the old save is taken out of storage');
-  assert.equal(model.dataVersion, 4);
+  assert.equal(model.dataVersion, 5);
   const kept = JSON.parse(JSON.stringify(seed));
   kept.events.find(event => event.id === 'e-nov26-flash').title = '가상 바꾼 번개';
   kept.version = model.dataVersion;
@@ -105,6 +105,17 @@ function loadWith(saved) {
   const again = loadWith(kept);
   again.model.reset();
   assert.equal(again.store.size, 0, '체험 처음부터 다시 empties the save');
+}
+// 정산 개편 (FLOW.md 23): the 정산 중 example (not confirmed) is in the new form and its 이전 잔여콕 is the 합계 of the last
+// confirmed 정산, which stays in the first form (낱개·타) to show how an earlier confirmed record reads.
+{
+  const practice = seed.events.find(event => event.id === 'e-nov23');
+  const last = seed.events.find(event => event.id === 'e-nov21');
+  assert.equal(practice.finalized, false);
+  assert.equal(last.finalized, true);
+  assert.equal(window.clubModel.settlement(last).legacy, true);
+  assert.equal(practice.settlement.openingShuttles, window.clubModel.settlement(last).closingShuttles);
+  assert.equal(window.clubModel.settlement(practice).closingShuttles, practice.settlement.openingShuttles + practice.settlement.dayShuttles);
 }
 const { linkFor } = window.clubShare;
 

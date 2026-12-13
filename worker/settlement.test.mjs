@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { settlementText, lineLabel, guestPayChoices, guestPayOf, guestPayFields, guestPayWord, genderCount, stockLine, guestGenderChoices } from './public/member-label.mjs';
+import { settlementForm, settlementText, lineLabel, guestPayChoices, guestPayOf, guestPayFields, guestPayWord, genderCount, stockLine, guestGenderChoices } from './public/member-label.mjs';
 
 const event = { title: '정기 운동', date: '2026-12-14', time: '10:00', place: '가상 체육관' };
 const fee = { won: 8000, how: '현장에서' };
@@ -93,4 +93,25 @@ test('live and demo show the same 출석 줄, 게스트 창 and 정산 form', as
     assert.match(source, /lineChoice\(/);
     assert.match(source, /clear-line/);
   }
+});
+
+// 확정 안 된 옛 기록은 새 양식으로 (환씨 확인 2026-12-13): 옛 칸은 확정된 기록에만 남는다.
+test('an earlier-form record opens in its own fields only once confirmed; otherwise as 이전·당일 잔여콕', () => {
+  const firstForm = { priorSingles: 21, priorTubes: 4, remainingSingles: 6, courtDonation: 0 };
+  const addedForm = { openingShuttles: 17, addedShuttles: 2, usedShuttles: 5, closingShuttles: 14, courtDonation: 0 };
+  assert.deepEqual(settlementForm({ ...firstForm, confirmed: true }), { kind: 'legacy' });
+  assert.deepEqual(settlementForm({ ...addedForm, confirmed: true }), { kind: 'added' });
+  // Not confirmed: the 이월 as a count (21 + 4타 = 69개) and 당일 잔여콕 at 0; the carry does not replace what was saved.
+  assert.deepEqual(settlementForm({ ...firstForm, confirmed: false }, 99), { kind: 'day', opening: 69, day: 0 });
+  assert.deepEqual(settlementForm({ ...addedForm, confirmed: false }, 99), { kind: 'day', opening: 17, day: 0 });
+  // A new record, confirmed or not, and no record at all (the carried 합계, or 0).
+  assert.deepEqual(settlementForm({ openingShuttles: 75, dayShuttles: 12, confirmed: true }), { kind: 'day', opening: 75, day: 12 });
+  assert.deepEqual(settlementForm(null, 23), { kind: 'day', opening: 23, day: 0 });
+  assert.deepEqual(settlementForm(null), { kind: 'day', opening: 0, day: 0 });
+});
+
+// 줄서기 창의 오류 줄 (환씨 확인 2026-12-13): with no words (before a save), neither the line nor its ! shows.
+test('an error line with no words is not drawn', async () => {
+  const css = await readFile(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.field-error\[hidden\], \.field-error:empty \{ display: none; \}/);
 });

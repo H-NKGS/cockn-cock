@@ -2,7 +2,7 @@ import { shuttlecockMark } from './shuttlecock.mjs';
 import { loadingCenter, shellSkeleton } from './skeleton.mjs';
 import { awaitingVote, eventBoxes, eventStatus, finished, flowOrder, koreanNow, memberBox, memberOrder, statusCounts } from './flow.mjs';
 import { calendarBlock, calendarButton, calendarDayPanel } from './calendar.mjs';
-import { boxTitles, deadlineFact, homeTop, rowTag, stageTag, eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine, nameNotes, nameBox, guestSection, guestFeeLine, guestLevelChoices, guestInviter, newVoteOptions, voteOptions, voteSlots, optionLabel, optionName, attending, comingCount, optionKeys, voteOptionsEditor, firstTabLabel, deadlinePicker, deadlinePresetOf, capacityStepper, lineLabel, lineForm, guestPayChoices, guestPayOf, guestPayWord, guestGenderChoices, settlementText } from './member-label.mjs';
+import { boxTitles, deadlineFact, homeTop, rowTag, stageTag, eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine, nameNotes, nameBox, guestSection, guestFeeLine, guestLevelChoices, guestInviter, newVoteOptions, voteOptions, voteSlots, optionLabel, optionName, attending, comingCount, optionKeys, voteOptionsEditor, firstTabLabel, deadlinePicker, deadlinePresetOf, capacityStepper, settlementForm, lineLabel, lineForm, guestPayChoices, guestPayOf, guestPayWord, guestGenderChoices, settlementText } from './member-label.mjs';
 export { lineForm };
 
 // Markup follows the demo (app.js, screens.js, share.js) so both share styles.css and share.css. See DESIGN.md.
@@ -1391,12 +1391,14 @@ function guestPaymentSummary(guests) {
 
 export function settlementPanel(value, counts, carry = null, guests = [], roster = [], event = {}) {
   const s = value ?? {};
-  const legacy = value && s.openingShuttles == null;
-  // An earlier form's record (이월·추가·사용) is shown as it was saved; a new one is 이전 잔여콕 + 당일 잔여콕 (FLOW.md 23).
-  const added = value && s.openingShuttles != null && s.dayShuttles == null;
+  // A confirmed record of an earlier form (낱개·타, 이월·추가·사용) is shown as it was saved; anything else is 이전 잔여콕 +
+  // 당일 잔여콕 (FLOW.md 23, member-label.mjs settlementForm), an unconfirmed earlier record turned into the new form.
+  const shape = settlementForm(value, carry?.shuttles ?? null);
+  const legacy = shape.kind === 'legacy';
+  const added = shape.kind === 'added';
   const numberField = (label, key, amount) => field(label, key, amount,
     { attrs: 'inputmode="numeric" pattern="[0-9]*" maxlength="8" min="0" max="10000000" autocomplete="off" required' });
-  const opening = s.openingShuttles ?? carry?.shuttles ?? 0;
+  const opening = added ? s.openingShuttles : shape.opening;
   const numbers = (legacy ? [
     ['이전 이월 (낱개)', 'priorSingles', s.priorSingles], ['이전 이월 (타)', 'priorTubes', s.priorTubes],
     ['당일 잔여 (낱개)', 'remainingSingles', s.remainingSingles],
@@ -1404,11 +1406,11 @@ export function settlementPanel(value, counts, carry = null, guests = [], roster
     ['이전 이월 (개)', 'openingShuttles', opening], ['이번에 추가 (개)', 'addedShuttles', s.addedShuttles ?? 0],
     ['이번에 사용 (개)', 'usedShuttles', s.usedShuttles ?? 0],
   ] : [
-    ['이전 잔여콕 (개)', 'openingShuttles', opening], ['당일 잔여콕 (개)', 'dayShuttles', s.dayShuttles ?? 0],
+    ['이전 잔여콕 (개)', 'openingShuttles', opening], ['당일 잔여콕 (개)', 'dayShuttles', shape.day],
   ]).map(([label, key, amount]) => numberField(label, key, amount)).join('');
   const stock = legacy ? '' : added ? `<p class="stock-total" aria-live="polite">최종 잔량 <strong data-stock-total>${s.closingShuttles ?? opening}개</strong></p>`
     : `${!value && carry ? `<p class="form-note aux-note">${dateLabel(carry.date)} ${esc(carry.time)} 정산의 합계를 이전 잔여콕으로 불러왔어요.</p>` : ''}
-    <p class="stock-total" aria-live="polite">합계 <strong data-stock-total>${opening + (s.dayShuttles ?? 0)}개</strong></p>`;
+    <p class="stock-total" aria-live="polite">합계 <strong data-stock-total>${opening + shape.day}개</strong></p>`;
   const payment = guestPaymentSummary(guests);
   // 일정 단계 화면 공통 뼈대 (사용자 결정 2026-12-09): the numbers at the top as 참석 투표 and 출석 체크 have them — the
   // bold line, the grey details (게스트 비용 확인 joined at their end, no line of its own), the bar of who came of those

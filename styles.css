@@ -1260,6 +1260,8 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 }
 /* 저장이 막힐 때 the same reason once more right above 만들기·저장 (form-pickers.js summary, 2026-12-09). */
 .form-error-line { margin-top: var(--space-16); }
+/* An error line with no words (줄서기 창 before a save, a cleared one): neither the line nor its ! shows. */
+.field-error[hidden], .field-error:empty { display: none; }
 .field-error::before, .picker-problem:not(:empty)::before {
   --info: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='M12 11v6M12 7.5v.5'/%3E%3C/svg%3E");
   content: ''; flex: none; width: 16px; height: 16px; margin-top: var(--space-4); background: currentColor;

@@ -1901,4 +1901,10 @@ test('정산 개편: 줄서기·대타 with whom for, guest gender and cost, 이
   assert.deepEqual((await admin.request(path(older))).settlement, legacy);
   const kept = (await admin.request(path(before))).settlement;
   assert.deepEqual([kept.openingShuttles, kept.addedShuttles, kept.usedShuttles, kept.closingShuttles, kept.dayShuttles], [17, 2, 5, 14, undefined]);
+  // An earlier-form record not confirmed is saved again in the new form: its 낱개·타 give way to 이전·당일 잔여콕.
+  const draft = await create(day(-4));
+  await save(draft, {priorSingles:21, priorTubes:4, remainingSingles:6, courtDonation:0, confirmed:false});
+  const redone = (await save(draft, {openingShuttles:69, dayShuttles:5, courtDonation:0, confirmed:false})).settlement;
+  assert.deepEqual([redone.openingShuttles, redone.dayShuttles, redone.closingShuttles, redone.priorTubes], [69, 5, 74, 0]);
+  assert.deepEqual((await admin.request(path(draft))).settlement.dayShuttles, 5);
 });
