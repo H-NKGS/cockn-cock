@@ -14,7 +14,7 @@
 strong, b, th { font-weight: 600; }
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; font-size: var(--t3); min-height: 100vh; min-height: 100dvh; background: var(--paper); }
-:is(:root, .dialog, .picker-popup, .picker-clock-options) {
+:is(:root, .dialog, .picker-popup) {
   scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--neutral-muted) var(--surface);
@@ -23,9 +23,9 @@ body { margin: 0; min-width: 320px; font-size: var(--t3); min-height: 100vh; min
 /* Dialogs and the picker popup keep × as far from the right edge as from the top: no reserved gutter there. */
 :is(.dialog, .picker-popup) { scrollbar-gutter: auto; }
 @supports not (scrollbar-color: auto) {
-  :is(:root, .dialog, .picker-popup, .picker-clock-options)::-webkit-scrollbar { width: 8px; height: 8px; }
-  :is(:root, .dialog, .picker-popup, .picker-clock-options)::-webkit-scrollbar-track { background: var(--surface); }
-  :is(:root, .dialog, .picker-popup, .picker-clock-options)::-webkit-scrollbar-thumb { background: var(--neutral-muted); border-radius: 8px; }
+  :is(:root, .dialog, .picker-popup)::-webkit-scrollbar { width: 8px; height: 8px; }
+  :is(:root, .dialog, .picker-popup)::-webkit-scrollbar-track { background: var(--surface); }
+  :is(:root, .dialog, .picker-popup)::-webkit-scrollbar-thumb { background: var(--neutral-muted); border-radius: 8px; }
 }
 button, input, select, textarea { font: inherit; }
 /* 입력칸 글자 16px 고정 (--t-field, platform/theme.css): iPhone Safari zooms in on a smaller field. */
@@ -1000,11 +1000,14 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 .picker-popup {
   /* 칸 아래 펼치는 패널 (환씨 실기기 재보고 2026-12-13, form-pickers.js): in the page flow under its field, not a popover over
      it, so WebKit never shuts or disables it inside a 창; the 창 scrolls to show it. */
-  position: relative; margin: 0 0 var(--space-8);
+  /* 줄 아래 전체 폭 (환씨 실기기 확인 2026-12-13): it comes after the row its field is in, as wide as the form. */
+  position: relative; margin: 0 0 var(--space-8); grid-column: 1 / -1; min-width: 0;
   padding: var(--space-12); border: 1px solid var(--field-line); border-radius: var(--control-radius); background: var(--surface); color: var(--ink);
 }
 .picker-heading, .picker-month { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .picker-heading { margin-bottom: var(--space-8); }
+/* The title on one line: a narrow cell can no longer squeeze it, and a long name ends in … rather than wrapping. */
+.picker-heading > strong { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .picker-close { width: var(--touch-target); height: var(--touch-target); font-size: var(--t2); }
 .picker-popup > [role=status]:empty, .picker-popup[hidden] { display: none; }
 /* A long list (회원, 급수) scrolls inside its panel, so the panel stays in sight under its field. */
@@ -1027,61 +1030,25 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 
 
 .picker-trigger[aria-expanded=true]::after { rotate: 225deg; }
-/* The joined edge keeps a quiet divider while the outside edge marks the open control. */
-.form-picker[data-side] {
-  --picker-field-edge: 1px;
-  --picker-list-edge: -1px;
-}
-.form-picker[data-side="above"] {
-  --picker-field-edge: -1px;
-  --picker-list-edge: 1px;
-}
-.form-picker .picker-trigger[aria-expanded=true],
-.form-picker .picker-popup:not([hidden]) {
-  border-color: var(--focus);
-  outline: none;
-}
-.picker-trigger[aria-expanded=true] {
-  box-shadow: inset 1px 0 var(--focus), inset -1px 0 var(--focus),
-    inset 0 var(--picker-field-edge) var(--focus);
-}
-.picker-popup:not([hidden]) {
-  box-shadow: inset 1px 0 var(--focus), inset -1px 0 var(--focus),
-    inset 0 var(--picker-list-edge) var(--focus);
-}
-.form-picker[data-side="below"] .picker-trigger[aria-expanded=true] {
-  border-bottom-color: var(--line);
-  border-end-start-radius: 0;
-  border-end-end-radius: 0;
-}
-.form-picker[data-side="below"] .picker-popup {
-  border-top: 0;
-  border-start-start-radius: 0;
-  border-start-end-radius: 0;
-}
-.form-picker[data-side="above"] .picker-trigger[aria-expanded=true] {
-  border-top-color: var(--line);
-  border-start-start-radius: 0;
-  border-start-end-radius: 0;
-}
-.form-picker[data-side="above"] .picker-popup {
-  border-bottom: 0;
-  border-end-start-radius: 0;
-  border-end-end-radius: 0;
-}
-.picker-clock { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-8); margin-block: var(--space-8); }
-.picker-clock-group { min-width: 0; text-align: center; }
-.picker-clock-options {
-  position: relative; max-height: 132px; overflow-y: auto; overscroll-behavior: contain;
-  margin-top: var(--space-4); padding-inline-end: var(--space-8); background: var(--surface); border-radius: 8px;
-}
+/* The open field and its panel are marked by the focus edge; the panel is its own box under the row (not joined to the field). */
+.picker-trigger[aria-expanded=true], .picker-popup:not([hidden]) { border-color: var(--focus); outline: none; box-shadow: inset 0 0 0 1px var(--focus); }
+.picker-clock { display: grid; gap: var(--space-12); margin-block: var(--space-8); }
+/* 시·분 버튼판 (환씨 결정 2026-12-13): six to a row, no scrolling; 시 06~23 and 00~05 behind 새벽 보기, 분 00~50 one row. */
+.picker-clock-group { min-width: 0; }
+.picker-clock-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: 32px; }
+.picker-early { margin: 0; }
+.picker-clock-options { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-4); margin-top: var(--space-4); }
+.picker-clock-options button[hidden] { display: none; }
 .picker-clock-options button:focus-visible { outline-offset: -4px; }
 .picker-clock-options button[aria-pressed=true]:focus-visible { outline-color: var(--surface); }
 .picker-clock-options button {
-  display: block; width: 100%; min-height: var(--touch-target); padding: 0;
-  border: 0; border-radius: var(--control-radius); background: transparent; color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer;
+  min-height: 40px; padding: 0; border: 1px solid var(--field-line); border-radius: var(--control-radius); background: var(--surface);
+  color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer;
 }
-.picker-clock + .btn { width: 100%; }
+.picker-clock-options button[aria-pressed=true] { border-color: var(--ink); }
+/* 시간 없음 and 적용 side by side, 적용 the main button; a required time has 적용 alone, the full width. */
+.picker-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-8); margin-top: var(--space-8); }
+.picker-actions > .btn { width: 100%; margin: 0; }
 /* Touch (after the picker rules above, which it must outrank): the button stands where a select was and takes its 44px
    (31px before, 2026-11-27), and so do the list rows and dates (19px). Seven dates in a picker as wide as its field also
    take the popup's side padding: 37px → 40px a date at 375px in the 일정 창 (44px would need a wider field). */
@@ -1357,6 +1324,8 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 .option-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8); margin-top: var(--space-4); }
 .option-checks > .form-check { margin-top: 0; }
 .vote-option-head, .vote-option { display: grid; grid-template-columns: minmax(0, 1fr) 6.5rem var(--touch-target); gap: var(--space-8); align-items: center; }
+/* A 항목 줄's time panel is the row's own last line, the full width; the 이름 칸 and × above it stay where they were. */
+.vote-option > .picker-popup { grid-column: 1 / -1; margin: 0; }
 .vote-option-head > span:last-child { grid-column: 2 / -1; }
 .vote-option-list { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
 .vote-option .form-picker { min-width: 0; }
