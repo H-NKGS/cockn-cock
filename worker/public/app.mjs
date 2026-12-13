@@ -5,13 +5,13 @@ import {
   icon, loader, loadingPage, menuIcon, messagePage,
   confirmBody, guestForm, guestsPanel, homeScreen, loginForm, loginTitle, memberEventsScreen, memberFilterMenu, memberNoticesScreen, memberRowMenu, memberDetailScreen, memberScreen, emptyMemberFilter, resetBirthdayForm, memberRecordScreen, membersScreen, peopleScreen, personScreen,
   memberVoteScreen, noticeForm, noticeScreen, noticesScreen, operating, overrideForm, pinForm, progressScreen, reportText,
-  rosterList, rosterTitle, rulesScreen, sharePreview, today, voteRoster, voteShareAction, voteSummary,
+  rosterList, rosterTitle, rulesScreen, sharePreview, today, voteRoster, voteShareAction, voteSummary, lineForm,
 } from './views.mjs';
 import { shuttlecockMark, spinShuttlecocks } from './shuttlecock.mjs';
 import { loadingKind } from './skeleton.mjs';
 import { flowOrder, koreanNow, memberOrder } from './flow.mjs';
 import { calendarTarget } from './calendar.mjs';
-import { cleanNumberField, refreshDeadlines, voteStatusBody, voteOptionsFrom } from './member-label.mjs';
+import { cleanNumberField, refreshDeadlines, voteStatusBody, voteOptionsFrom, lineChoice, lineFormInput, guestPayFields, guestPayOf } from './member-label.mjs';
 
 const main = document.querySelector('#main');
 const account = document.querySelector('#account');
@@ -1170,6 +1170,25 @@ async function doAction(action, itemId, tab, roster = '') {
     case 'attendance':
       openDialog('출석 상세 기록', attendanceForm(findRoster(itemId), state.admin.rules.kinds));
       break;
+    // 줄서기 창 (환씨 결정 2026-12-11, FLOW.md 23): 직접 줄서기 or 대타, and for 대타 whose turn — this event's other
+    // members first, then the rest of the club.
+    case 'mark-line': {
+      const roster = state.detail.roster;
+      const inEvent = new Set(roster.map(person => person.id));
+      const byName = (a, b) => a.name.localeCompare(b.name, 'ko');
+      const people = [...roster.map(person => ({ id: person.id, name: person.name, inEvent: true })).sort(byName),
+        ...(state.admin.members ?? []).filter(member => member.active !== false && !inEvent.has(member.id))
+          .map(member => ({ id: member.id, name: member.name, inEvent: false })).sort(byName)];
+      openDialog(`${findRoster(itemId).name} 줄서기`, lineForm(findRoster(itemId), people, esc));
+      break;
+    }
+    case 'clear-line': {
+      const formId = dialog.querySelector('form[data-form="line"]')?.dataset.id;
+      const member = findRoster(formId);
+      await update(`${adminEventPath()}/attendance/${id(formId)}`, 'PUT', { present: member.present === true ? true : null, recognition: null, shuttles: Boolean(member.shuttles) },
+        `${member.name} 줄서기를 해제했어요.`);
+      break;
+    }
     // 응답 명단 (사용자 결정 2026-12-09): 미응답 · 대기 · 응답한 open their names in a dialog; a name in it opens 회원 응답 변경
     // in the same dialog, and the roster button stays the opener, so focus goes back there.
     case 'roster':
@@ -1500,15 +1519,33 @@ async function doSubmit(kind, itemId, data, form) {
       await update(`${adminEventPath()}/attendance/${id(itemId)}`, 'PUT', { present, recognition }, '출석 기록을 저장했어요.');
       break;
     }
+    case 'line': {
+      // 줄서기 창: 직접 줄서기 or 대타 (and whom for); either checks the member in, as the server asks.
+      const choice = lineChoice(form);
+      if (choice.problem) {
+        const error = form.querySelector('[data-line-error]');
+        error.textContent = choice.problem;
+        error.hidden = false;
+        return;
+      }
+      const member = findRoster(itemId);
+      await update(`${adminEventPath()}/attendance/${id(itemId)}`, 'PUT', { present: true, ...choice, shuttles: Boolean(member.shuttles) },
+        `${member.name} ${choice.recognition === 'direct' ? '줄서기를' : '대타를'} 기록했어요.`);
+      break;
+    }
     case 'vote-override':
       await update(`${adminEventPath()}/votes/${id(itemId)}`, 'PUT', { slot: read(data, 'slot'), lunch: data.has('lunch') }, '회원 응답을 저장했어요.');
       break;
     case 'guest': {
+      // 게스트 비용 (FLOW.md 23): 계좌이체 / 콕 3개 / 미납, kept in paid·transferWon·receivedShuttles. A guest left on the
+      // choice it had keeps what was recorded (an older amount stays).
+      const before = itemId ? state.detail.guests.find(guest => guest.id === itemId) : null;
+      const pay = read(data, 'pay');
+      const kept = before && guestPayOf(before) === pay;
       const guest = {
-        name: read(data, 'name'), level: read(data, 'level'), invitedBy: read(data, 'invitedBy'),
-        status: read(data, 'status'), paid: data.has('paid'),
-        transferWon: read(data, 'transferWon') === '' ? null : Number(read(data, 'transferWon')),
-        receivedShuttles: read(data, 'receivedShuttles') === '' ? null : Number(read(data, 'receivedShuttles')),
+        name: read(data, 'name'), level: read(data, 'level'), invitedBy: read(data, 'invitedBy'), gender: read(data, 'gender'),
+        status: read(data, 'status'),
+        ...(kept ? { paid: before.paid } : guestPayFields(pay, state.detail.guestFee)),
       };
       if (itemId) guest.id = itemId;
       // A stale new tab must get a 404 on the old Worker, whose guest route ignores the payment fields.
@@ -1516,7 +1553,8 @@ async function doSubmit(kind, itemId, data, form) {
       break;
     }
     case 'settlement': {
-      const fields = data.has('openingShuttles') ? ['openingShuttles', 'addedShuttles', 'usedShuttles', 'courtDonation']
+      const fields = data.has('dayShuttles') ? ['openingShuttles', 'dayShuttles', 'courtDonation']
+        : data.has('openingShuttles') ? ['openingShuttles', 'addedShuttles', 'usedShuttles', 'courtDonation']
         : ['priorSingles', 'priorTubes', 'remainingSingles', 'courtDonation'];
       const settlement = Object.fromEntries(fields.map(key => [key, Number(read(data, key))]));
       settlement.confirmed = data.has('confirmed');
@@ -1536,7 +1574,7 @@ async function doSubmit(kind, itemId, data, form) {
         throw error;
       }
       const done = await copied;
-      await showSaved(done ? '마무리 기록을 저장하고 글을 복사했어요.' : '마무리 기록을 저장했어요.');
+      await showSaved(done ? '정산 기록을 저장하고 글을 복사했어요.' : '정산 기록을 저장했어요.');
       if (!done) copyByHand(report);
       break;
     }
@@ -1862,7 +1900,7 @@ document.addEventListener('click', event => {
   }
   if (!control) return;
   const { action, id: itemId, tab } = control.dataset;
-  if (action === 'mark-present' || action === 'mark-shuttles' || action === 'mark-line') {
+  if (action === 'mark-present' || action === 'mark-shuttles') {
     void markAttendance(control, itemId, action);
     return;
   }
@@ -1983,10 +2021,18 @@ main.addEventListener('input', event => {
     const target = input.form.querySelector('[data-stock-total]');
     if (!target) return;
     const fields = input.form.elements;
+    if (fields.dayShuttles) {
+      target.textContent = `${Number(fields.openingShuttles.value) + Number(fields.dayShuttles.value)}개`;
+      return;
+    }
     const total = Number(fields.openingShuttles.value) + Number(fields.addedShuttles.value) - Number(fields.usedShuttles.value);
     target.textContent = total < 0 ? '사용 수량을 확인해 주세요' : `${total}개`;
   }
 });
+
+// 줄서기 창: 대타 shows the list, the search narrows it (member-label.mjs lineFormInput).
+dialog.addEventListener('input', lineFormInput);
+dialog.addEventListener('change', lineFormInput);
 
 for (const type of ['focusin', 'click', 'keyup', 'select']) {
   dialog.addEventListener(type, event => {

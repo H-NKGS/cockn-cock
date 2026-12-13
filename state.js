@@ -7,7 +7,7 @@
   // 체험 데이터 버전 (환씨 결정 2026-12-11): a browser's saved demo is kept only while it has this number; any other
   // (or none) starts over from seed(), with no patching of old saves. 체험 데이터의 구조나 예시를 바꾸는 PR은 이 숫자를
   // 올린다 (DESIGN.md 4 가상 체험 저장본).
-  const dataVersion = 3;
+  const dataVersion = 4;
   const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
 
   function addDays(date, days) {
@@ -93,6 +93,8 @@
         lunch: {},
         attendance: {},
         recognized: {},
+        // 대타 (FLOW.md 23): whose turn a 대타 stood in for, by member id.
+        substituteFor: {},
         shuttles: {},
         guests: [],
         settlement: {}
@@ -137,7 +139,7 @@
       return event;
     });
     const practice = regularEvent('e-nov23', '2026-11-23', roster);
-    practice.title = '연습 모임 · 마무리 예시';
+    practice.title = '연습 모임 · 정산 예시';
     practice.mealVote = false;
     // Those checked in had said they come (선발 10, 후발 8), so 출석 체크's "출석 n / m명" reads as a real day (2026-12-09).
     practice.votes = Object.fromEntries(roster.slice(0, -2).map((id, index) => [id, index < 10 ? 'o1' : 'o2']));
@@ -145,9 +147,12 @@
       roster.slice(0, -2).map((id, index) => [id, index < 16 ? 'present' : 'absent'])
     );
     practice.guests = [
-      {id: 'g1', name: demoGuests[0], arrived: true, paid: true},
-      {id: 'g2', name: demoGuests[1], arrived: false, paid: false}
+      {id: 'g1', name: demoGuests[0], gender: 'female', arrived: true, paid: true, transferWon: 8000},
+      {id: 'g2', name: demoGuests[1], gender: 'male', arrived: false, paid: false}
     ];
+    // 줄서기·대타 (FLOW.md 23): the first two checked in stood in line, the second for the last one on the roster.
+    practice.recognized = {[roster[0]]: 'direct', [roster[1]]: 'substitute'};
+    practice.substituteFor = {[roster[1]]: roster[roster.length - 1]};
     practice.settlement = {priorSingles: 21, priorTubes: 4, remainingSingles: 6, courtDonation: 3000};
 
     // 여러 일정이 한 주에 겹치는 흐름 (FLOW.md 7): 마감이 하루 안에 다가오는 평일 번개와, 참석 투표 없이 안내만 하는 송년 모임
@@ -280,9 +285,11 @@
   }
 
   function settlement(event) {
-    const {priorSingles = 0, priorTubes = 0, remainingSingles = 0, openingShuttles, addedShuttles = 0, usedShuttles = 0, courtDonation = 0} = event.settlement || {};
+    const {priorSingles = 0, priorTubes = 0, remainingSingles = 0, openingShuttles, addedShuttles = 0, usedShuttles = 0, dayShuttles = null, courtDonation = 0} = event.settlement || {};
     const legacy = openingShuttles == null;
+    // 정산 개편 (FLOW.md 23): 이전 잔여콕 + 당일 잔여콕 = 합계; the two earlier forms read as they were saved.
     const recorded = (legacy ? ['priorSingles', 'priorTubes', 'remainingSingles', 'courtDonation']
+      : dayShuttles != null ? ['openingShuttles', 'dayShuttles', 'courtDonation']
       : ['openingShuttles', 'addedShuttles', 'usedShuttles', 'courtDonation'])
       .every(key => Number.isSafeInteger(event.settlement?.[key]));
     const guests = event.guests || [];
@@ -295,8 +302,9 @@
       transferWon: paid.reduce((sum, guest) => sum + (guest.transferWon ?? 0), 0),
       receivedShuttles: paid.reduce((sum, guest) => sum + (guest.receivedShuttles ?? 0), 0),
       legacy, priorSingles, priorTubes, remainingSingles, courtDonation,
-      openingShuttles, addedShuttles, usedShuttles,
-      closingShuttles: legacy ? priorSingles + priorTubes * 12 + remainingSingles : openingShuttles + addedShuttles - usedShuttles};
+      openingShuttles, addedShuttles, usedShuttles, dayShuttles,
+      closingShuttles: legacy ? priorSingles + priorTubes * 12 + remainingSingles
+        : dayShuttles != null ? openingShuttles + dayShuttles : openingShuttles + addedShuttles - usedShuttles};
   }
 
   function qualification(state, day = today) {

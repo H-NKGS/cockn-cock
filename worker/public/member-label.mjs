@@ -70,7 +70,7 @@ export function eventWhen(date, time, ...facts) {
 // (flow.mjs eventStatus) — first on the grey line of each row in the 일정 tab's boxes and the 달력 rows, at the head of
 // an event, on the 운영 홈 tiles, and on the members' rows only 투표 중, 마감 임박 and 투표 마감 (flow.mjs memberBox).
 // 오늘 is the TODAY mark the home already uses. Colour means only 마감 임박, 투표 중 and 마무리 중; the rest are grey.
-export const statusLabels = { today: '오늘', soon: '마감 임박', voting: '투표 중', closed: '투표 마감', wrapup: '마무리 중', draft: '비공개', novote: '투표 없음' };
+export const statusLabels = { today: '오늘', soon: '마감 임박', voting: '투표 중', closed: '투표 마감', wrapup: '정산 중', draft: '비공개', novote: '투표 없음' };
 // extra: what the tag says after a "·" in the same colour at 400 — "22시간 남음", "1일 지남" (rowTag).
 export function stageTag(status, extra = '') {
   if (!statusLabels[status]) return '';
@@ -86,7 +86,7 @@ export function rowTag(status, facts, now) {
   return stageTag(status, extra ?? '');
 }
 // The 일정 tab's four boxes (flow.mjs eventBoxes): their heads are words and a grey "n개", no tag.
-export const boxTitles = { today: '오늘', voting: '투표 중', wrapup: '마무리할 일정', upcoming: '다가오는 일정' };
+export const boxTitles = { today: '오늘', voting: '투표 중', wrapup: '정산할 일정', upcoming: '다가오는 일정' };
 
 // 운영 홈 윗부분 (환씨 결정 2026-12-10, 딱지 2026-12-11): TODAY, the date at --t1 600, a grey line of today's events
 // ("오늘 일정 없음"), then three white tiles — 마감 임박 / 투표 중 / 마무리 중 — each the state's tag (as long as its words)
@@ -399,4 +399,124 @@ export function capacityStepper({ name = 'capacity', label = '신청 정원', va
     <label class="form-check"><input type="checkbox" name="${name}None" data-stepper-none${none ? ' checked' : ''}><span>정원 없이 받기</span></label>
     ${waiting ? `<small class="form-note" data-stepper-waiting role="status"${none ? '' : ' hidden'}>대기 ${waiting}명이 바로 확정돼요.</small>` : ''}
     ${help ? `<small class="form-note aux-note">${help}</small>` : ''}</div>`;
+}
+
+// 정산 개편 (환씨 결정 2026-12-11, FLOW.md 23) — shared by the live app and the 가상 체험 (window.clubMemberLabel), so the
+// 줄서기 창, the 게스트 비용 choice and the 정산 글 read the same in both.
+
+// 줄서기 (출석 체크 줄): what the row says under the name once it is recorded — "줄서기", "대타 · 홍길동 대신", or
+// "별도 승인" (출석 상세 only). person.substituteFor is { id, name } (the live API) or a name.
+export function lineLabel(person) {
+  if (person.recognition === 'direct') return '줄서기';
+  if (person.recognition === 'substitute') {
+    const name = typeof person.substituteFor === 'string' ? person.substituteFor : person.substituteFor?.name;
+    return name ? `대타 · ${name} 대신` : '대타';
+  }
+  return person.recognition === 'approved' ? '별도 승인' : '';
+}
+
+// 줄서기 창: opens as 줄서기 is tapped. 직접 줄서기 or 대타; 대타 asks whose turn, from a list with a name search — this
+// event's other members first, then the rest of the club. Saving puts the label under the name; tapping 줄서기 again opens
+// the same window to change it or take it off (줄서기 해제). 별도 승인 stays in 출석 상세.
+// people: [{ id, name }] in the order to show, with inEvent for this event's members. escape: the page's HTML escape.
+export function lineForm(person, people, escape) {
+  const kind = person.recognition === 'substitute' ? 'substitute' : person.recognition === 'direct' ? 'direct' : '';
+  const chosen = typeof person.substituteFor === 'string' ? '' : person.substituteFor?.id ?? '';
+  const others = people.filter(other => other.id !== person.id);
+  const group = (list, title) => list.length ? `<li class="line-pick-head" aria-hidden="true">${title}</li>${list.map(other => `
+      <li data-search="${escape(other.name)}"><label class="line-pick-row"><input type="radio" name="substituteFor" value="${escape(other.id)}"${other.id === chosen ? ' checked' : ''}><span>${escape(other.name)}</span></label></li>`).join('')}` : '';
+  return `<form class="form line-form" data-form="line" data-id="${escape(person.id)}">
+    <fieldset class="gender-pick line-kind"><legend class="sr-only">줄서기 방식</legend><div>
+      <label><input type="radio" name="kind" value="direct"${kind === 'direct' ? ' checked' : ''}><span>직접 줄서기</span></label>
+      <label><input type="radio" name="kind" value="substitute"${kind === 'substitute' ? ' checked' : ''}><span>대타</span></label>
+    </div></fieldset>
+    <fieldset class="line-who" data-line-who${kind === 'substitute' ? '' : ' hidden disabled'}><legend>누구 대신인가요?</legend>
+      <label class="search-field line-search"><input type="search" data-line-search aria-label="회원 이름 검색" placeholder="이름 검색" maxlength="80" autocomplete="off"></label>
+      <ul class="line-pick" data-line-list>${group(others.filter(other => other.inEvent), '이 일정 회원')}${group(others.filter(other => !other.inEvent), '다른 회원')}</ul>
+      <p class="form-note" data-line-empty hidden>찾는 회원이 없어요.</p>
+    </fieldset>
+    <p class="field-error" data-line-error role="alert" hidden></p>
+    <div class="form-actions"><button type="submit" class="btn btn-primary">저장</button>${person.recognition === 'direct' || person.recognition === 'substitute'
+      ? '<button type="button" class="btn btn-text" data-action="clear-line">줄서기 해제</button>' : ''}</div></form>`;
+}
+
+// What the 줄서기 창 sends: { recognition, substituteFor } or a problem to show. form is its <form>.
+export function lineChoice(form) {
+  const kind = form.querySelector('input[name="kind"]:checked')?.value;
+  if (!kind) return { problem: '직접 줄서기나 대타를 골라 주세요.' };
+  if (kind === 'direct') return { recognition: 'direct', substituteFor: null };
+  const who = form.querySelector('input[name="substituteFor"]:checked')?.value;
+  return who ? { recognition: 'substitute', substituteFor: who } : { problem: '누구 대신인지 골라 주세요.' };
+}
+
+// The 줄서기 창 as it is used: 대타 shows the list, the search narrows it. One listener for both apps.
+export function lineFormInput(event) {
+  const form = event.target.closest?.('form[data-form="line"]');
+  if (!form) return;
+  const who = form.querySelector('[data-line-who]');
+  if (event.target.name === 'kind') {
+    const substitute = event.target.value === 'substitute';
+    who.hidden = who.disabled = !substitute;
+  }
+  if (event.target.matches('[data-line-search]')) {
+    const words = event.target.value.trim().toLocaleLowerCase('ko-KR');
+    let shown = 0;
+    for (const row of form.querySelectorAll('[data-line-list] li[data-search]')) {
+      row.hidden = Boolean(words) && !row.dataset.search.toLocaleLowerCase('ko-KR').includes(words);
+      if (!row.hidden) shown++;
+    }
+    for (const head of form.querySelectorAll('.line-pick-head')) head.hidden = Boolean(words);
+    form.querySelector('[data-line-empty]').hidden = shown > 0;
+  }
+  const error = form.querySelector('[data-line-error]');
+  if (error) error.hidden = true;
+}
+
+// 게스트 비용 (FLOW.md 23): each guest is 계좌이체, 콕 3개 or 미납 (미납 first for a new one). Saved in the fields kept
+// before: 이체 is paid with the club's 게스트 비용 (모임 규칙) as the amount, 콕 3개 is paid with 3 received.
+export const guestPayChoices = [['unpaid', '미납'], ['transfer', '계좌이체'], ['shuttles', '콕 3개']];
+export function guestPayOf(guest) {
+  if (!guest?.paid) return 'unpaid';
+  return guest.receivedShuttles && !guest.transferWon ? 'shuttles' : 'transfer';
+}
+export function guestPayFields(choice, fee) {
+  if (choice === 'transfer') return { paid: true, transferWon: fee?.won ?? null, receivedShuttles: null };
+  if (choice === 'shuttles') return { paid: true, transferWon: null, receivedShuttles: 3 };
+  return { paid: false, transferWon: null, receivedShuttles: null };
+}
+export function guestPayWord(guest) {
+  return { unpaid: '미납', transfer: '이체', shuttles: '콕 3개' }[guestPayOf(guest)];
+}
+
+// 게스트 성별 (FLOW.md 23): 남·여, or none (미입력).
+export function guestGenderChoices() {
+  return [['', '미입력'], ['male', '남'], ['female', '여']];
+}
+// "남 3 · 여 2", with " · 미입력 1" only when someone has none.
+export function genderCount(people) {
+  const count = gender => people.filter(person => person.gender === gender).length;
+  const none = people.length - count('male') - count('female');
+  return [`남 ${count('male')}`, `여 ${count('female')}`, none ? `미입력 ${none}` : ''].filter(Boolean).join(' · ');
+}
+
+// 정산 콕: 이전 잔여콕 + 당일 잔여콕 = 합계 (the next 정산's 이전). A record of an earlier form reads as it was saved.
+export function stockLine(stock) {
+  if (stock.dayShuttles != null) return `콕: 이전 잔여 ${stock.openingShuttles}개 + 당일 잔여 ${stock.dayShuttles}개 = 합계 ${stock.openingShuttles + stock.dayShuttles}개`;
+  if (stock.openingShuttles != null) return `콕 최종 잔량 ${stock.closingShuttles}개 (이월 ${stock.openingShuttles} + 추가 ${stock.addedShuttles} − 사용 ${stock.usedShuttles})`;
+  return `콕 이월 ${stock.priorSingles + stock.remainingSingles}개 + ${stock.priorTubes}타 (이전 ${stock.priorSingles}개 + ${stock.priorTubes}타, 당일 잔여 ${stock.remainingSingles}개)`;
+}
+
+// 정산 글 (카톡방에 보낼 글, 저장하고 글 복사): members are the members counted — checked in, or with 출석 체크 off those who
+// answered 참석 — or null when the event has neither (the line is left out); guests are the guests who came or were
+// expected (not cancelled).
+export function settlementText({ clubName, event, members, guests, stock, courtDonation }) {
+  return [
+    `${clubName} ${event.title} 정산`,
+    `${whenLabel(event.date, event.time)} / ${event.place}`,
+    members ? `회원 출석 ${members.length}명 (${genderCount(members)})${event.attendanceEnabled === false ? ' · 참석 응답 기준' : ''}` : '',
+    `게스트 ${guests.length}명 (${genderCount(guests)})`,
+    guests.length ? `게스트 비용: ${guests.map(guest => `${guest.name} ${guestPayWord(guest)}`).join(' · ')}` : '',
+    stockLine(stock),
+    Number(courtDonation) ? `코트 찬조금 ${Number(courtDonation).toLocaleString('ko-KR')}원` : '',
+  ].filter(Boolean).join('\n');
 }

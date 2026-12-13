@@ -1182,6 +1182,19 @@ html:is(.menu-locked, :has(.mobile-navigation[open])) { background: var(--ink); 
 .member-row { -webkit-touch-callout: none; user-select: none; }
 /* 성별: two buttons, 남성 and 여성 (사용자 결정 2026-11-29), the pressed one lime like the filter chips. */
 .gender-pick { margin: 0; padding: 0; border: 0; }
+/* 줄서기 창 (환씨 결정 2026-12-11, FLOW.md 23; member-label.mjs lineForm): 직접 줄서기 / 대타 as joined cells (.gender-pick),
+   then for 대타 a searchable list of members, a row of 44px each, this event's members first. */
+.line-form { display: grid; gap: var(--space-16); }
+.line-who { display: grid; gap: var(--space-8); margin: 0; padding: 0; border: 0; min-width: 0; }
+.line-who[hidden] { display: none; }
+.line-who legend { margin-bottom: var(--space-8); padding: 0; font-size: var(--t3); font-weight: 600; }
+.search-field.line-search input:not([type=checkbox]):not(.picker-native) { padding-left: var(--space-12); }
+.line-pick { margin: 0; padding: 0; list-style: none; max-height: min(44vh, 320px); overflow-y: auto; overscroll-behavior: contain; }
+.line-pick-head { padding: var(--space-8) 0 var(--space-4); color: var(--subtle); font-size: var(--t4); font-weight: 400; }
+.line-pick li[hidden] { display: none; }
+.line-pick-row { display: flex; align-items: center; gap: var(--space-12); min-height: var(--touch-target); padding: 0 var(--space-4); border-bottom: 1px solid var(--line); cursor: pointer; }
+.line-pick-row:has(input:checked) { font-weight: 600; }
+.att-line-label { color: var(--ink); font-weight: 600; }
 .gender-pick legend { margin-bottom: var(--space-8); font-size: var(--t3); font-weight: 600; }
 .gender-pick > div { display: flex; gap: var(--space-8); }
 .gender-pick label { position: relative; flex: 1; }

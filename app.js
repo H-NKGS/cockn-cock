@@ -355,12 +355,12 @@
     const deadline = `${event.deadline}T${event.deadlineTime || '23:59'}`;
     const soon = stage === 'voting' && deadline <= new Date(Date.parse(`${flowNow.minute}:00Z`) + 86400000).toISOString().slice(0, 16);
     const parts = {
-      cancelled:[head ? '취소한 일정' : '취소'], done:['마무리 완료'],
+      cancelled:[head ? '취소한 일정' : '취소'], done:['정산 완료'],
       draft:head ? ['공개 전', '회원에게 보이지 않아요'] : ['공개 전'],
       voting:head ? ['투표 중', deadlineText(event)] : [`미응답 ${waiting}명`, deadlineText(event)],
       closed:head ? ['투표 마감'] : ['투표 마감', `미응답 ${waiting}명`],
       today:event.attendanceEnabled === false ? ['오늘'] : ['오늘', '출석 체크'],
-      wrapup:['마무리 중', `${late}일 지남`]
+      wrapup:['정산 중', `${late}일 지남`]
     }[event.voteEnabled === false && ['voting', 'closed'].includes(stage) ? 'plain' : stage] ?? ['투표 없음'];
     const due = soon || stage === 'today' || stage === 'wrapup';
     return {stage, due, html:parts.map(part => `<span class="state-word ${due ? 'state-due' : 'state-quiet'}">${escape(part)}</span>`).join(' · ')};
@@ -443,7 +443,7 @@
   // 출석 체크 off (the live nowSteps, FLOW.md 21): the third step is 당일 진행.
   function nowSteps(stage, event = {}) {
     const at = Math.min(stage, 3);
-    const stepNames = ['일정 준비', '참석 투표', event.attendanceEnabled === false ? '당일 진행' : '출석 체크', '마무리'];
+    const stepNames = ['일정 준비', '참석 투표', event.attendanceEnabled === false ? '당일 진행' : '출석 체크', '정산'];
     return `<ol class="now-steps" aria-label="일정 진행 ${at + 1}/4단계: ${stepNames[at]}">${stepNames.map((name, index) => {
       const step = stage === 4 || index < at ? 'done' : index === at ? 'now' : 'next';
       return `<li data-step="${step}"${step === 'now' ? ' aria-current="step"' : ''}><i></i>${name}</li>`;
@@ -480,8 +480,8 @@
         open(pending > 0 ? `미응답 ${pending}명 보기` : '응답 명단 보기', 'poll', pending > 0 ? 'silent' : '')
           + `<button class="btn btn-secondary" type="button" data-action="${closed ? 'copy-vote-closed' : 'copy-link'}" data-kind="vote" data-id="${id}">${closed ? '마감 안내 복사' : '투표 링크 복사'}</button>`],
       2:() => ['오늘 일정', escape(event.place), attendance(), noCheck ? open('일정 보기', 'poll') : open('출석 체크', 'attendance')],
-      3:() => ['마무리할 일정', '운동이 끝났어요. 마무리만 남았어요.', attendance(), open('마무리하기', 'settlement')],
-      4:() => ['마무리한 일정', '마무리를 확정했어요.', attendance(), open('마무리 보기', 'settlement')]
+      3:() => ['정산할 일정', '운동이 끝났어요. 정산만 남았어요.', attendance(), open('정산하기', 'settlement')],
+      4:() => ['정산한 일정', '정산을 확정했어요.', attendance(), open('정산 보기', 'settlement')]
     }[stage]();
     return `<section class="panel now-card" aria-labelledby="next-event-title" data-fresh>
       ${event.date === today ? `<div class="today-in">${window.clubMemberLabel.todayHead(today)}</div><p class="now-when">${escape(kindPrefix(event))}${escape(event.time)}${event.endTime ? '–'+escape(event.endTime) : ''}</p>`
@@ -593,12 +593,15 @@
     }
   }
   // 마무리 글 (the live reportText): copied by 저장하고 글 복사 and, once finalized, 마무리 글 복사.
+  // 정산 글 (FLOW.md 23, member-label.mjs settlementText as the live reportText): members checked in, or with 출석 체크 off
+  // those who answered 참석 (대기 aside); the guests who came.
   function settlementText(event) {
-    const report = settlement(event);
-    return [`썬콕19 모임 마무리 · ${fullDate(event.date)}`, `운동 ${event.time}–${event.endTime} · ${event.place}`,
-      report.members == null ? `게스트 ${report.arrivals}명` : `총 ${report.total}명 (${event.attendanceEnabled === false ? '참석 응답 ' : ''}회원 ${report.members}명 · 게스트 ${report.arrivals}명)`,
-      `콕 최종 잔량 ${report.closingShuttles}개`,
-      `코트 찬조금 ${report.courtDonation.toLocaleString('ko-KR')}원`].filter(Boolean).join('\n');
+    const people = ids => ids.map(memberId => state.members.find(item => item.id === memberId)).filter(Boolean);
+    const members = event.attendanceEnabled !== false ? people(event.roster.filter(memberId => event.attendance[memberId] === 'present'))
+      : event.voteEnabled === false ? null
+      : people(event.roster.filter(memberId => window.clubMemberLabel.attending(event.votes[memberId]) && !waitingPosition(event, memberId)));
+    return window.clubMemberLabel.settlementText({clubName: '썬콕19', event, members, guests: event.guests.filter(guest => guest.arrived),
+      stock: settlement(event), courtDonation: settlement(event).courtDonation});
   }
   function notifyCopy(copied, success) {
     const message = copied ? success : '자동 복사를 사용할 수 없어요. 내용을 선택해 직접 복사해 주세요.';
@@ -648,6 +651,19 @@
     const controlLabel = control.getAttribute('aria-label');
     const event = state.events.find(item => item.id === id);
     const openTypes = ['event','notice','repeat','vote','attendance','guest','share','actions','roster','status'];
+    if (action === 'clear-line') {
+      // 줄서기 해제 (the live clear-line): the 줄서기 goes, 출석 stays.
+      const lineForm = modal.querySelector('form[data-form="line"]');
+      const lineEvent = state.events.find(item => item.id === lineForm?.closest('[data-event]')?.dataset.event);
+      const who = lineForm?.dataset.id;
+      if (!lineEvent || lineEvent.finalized || !lineEvent.roster.includes(who)) return;
+      delete lineEvent.recognized[who];
+      delete lineEvent.substituteFor?.[who];
+      modal.close();
+      persist(`${state.members.find(item => item.id === who)?.name ?? ''} 줄서기를 해제했어요.`);
+      renderPage();
+      return;
+    }
     if (action === 'open-member') return routeTo(`members/${id || 'new'}`);
     // 체험 처음부터 다시: the menu closes at once and the ask takes its place; closing the ask goes back to the menu button.
     if (action === 'open-demo-reset') {
@@ -872,7 +888,7 @@
     if (action === 'open-event-notice') return openEventNotice(event,trigger);
     if (action === 'copy-settlement' && event.finalized) {
       if (!settlement(event).recorded) return showToast('콕과 찬조금 기록을 먼저 입력해 주세요.');
-      copy(settlementText(event)).then(result => notifyCopy(result,'가상 모임 마무리 공지를 복사했어요.'));
+      copy(settlementText(event)).then(result => notifyCopy(result,'가상 모임 정산 공지를 복사했어요.'));
       return;
     }
     if (action === 'toggle-poll' && event.voteEnabled !== false && !event.finalized && !event.cancelled && !deadlinePassed(event)) {
@@ -883,21 +899,16 @@
       // 출석 or not (사용자 결정 2026-12-09: no 결석); a 현장 참석 is the same 출석.
       if (value === 'present') event.attendance[member] = value;
       else delete event.attendance[member];
-      if (value !== 'present' && event.recognized[member] !== 'approved') delete event.recognized[member];
+      if (value !== 'present' && event.recognized[member] !== 'approved') {
+        delete event.recognized[member];
+        delete event.substituteFor?.[member];
+      }
       if (value !== 'present') delete event.shuttles?.[member];
       ui.justChecked = value === 'present' ? `${member}:${action}` : null;
       if (!model.save(state)) showToast('브라우저 저장 공간을 사용할 수 없어요.');
-    } else if ((action === 'mark-shuttles' || action === 'mark-line') && event.date <= today && !event.finalized && event.roster.includes(member)) {
-      // 콕 2개 and 줄서기 (the live markAttendance): each toggles its own mark and checks the member in when it turns on.
-      event.shuttles ??= {};
-      const marks = action === 'mark-shuttles' ? event.shuttles : event.recognized;
-      if (marks[member]) delete marks[member];
-      else {
-        marks[member] = action === 'mark-shuttles' ? true : 'direct';
-        event.attendance[member] = 'present';
-      }
-      ui.justChecked = marks[member] ? `${member}:${action}` : null;
-      if (!model.save(state)) showToast('브라우저 저장 공간을 사용할 수 없어요.');
+    } else if (action === 'mark-line' && event.date <= today && !event.finalized && event.roster.includes(member)) {
+      // 줄서기 (FLOW.md 23, the live mark-line): the 줄서기 창 — 직접 줄서기 or 대타 — and tapping again changes or clears it.
+      return openDialog('line', id, control, member);
     } else if (action === 'finalize' && event.date <= today && !event.finalized && !event.cancelled) {
       event.finalized = true;
       event.pollOpen = false;
@@ -954,7 +965,9 @@
     const target = input.form?.querySelector('[data-stock-total]');
     if (target) {
       const fields = input.form.elements;
-      const total = Number(fields.openingShuttles.value) + Number(fields.addedShuttles.value) - Number(fields.usedShuttles.value);
+      // 합계 = 이전 잔여콕 + 당일 잔여콕 (FLOW.md 23); an earlier form's record keeps 이월 + 추가 − 사용.
+      const total = fields.dayShuttles ? Number(fields.openingShuttles.value) + Number(fields.dayShuttles.value)
+        : Number(fields.openingShuttles.value) + Number(fields.addedShuttles.value) - Number(fields.usedShuttles.value);
       target.textContent = total < 0 ? '사용 수량을 확인해 주세요' : `${total}개`;
     }
   });
@@ -1017,7 +1030,7 @@
           ? Math.min(event.capacity ?? Infinity, counts({...event, capacity:null}).yes - inactiveSignups.length)
           : counts(event).yes;
         if (event.finalized || (capacity && capacity < confirmed)) {
-          return fieldError(form, 'capacity', '확정 인원보다 정원을 줄이거나 마무리한 일정의 정원을 바꿀 수 없어요.');
+          return fieldError(form, 'capacity', '확정 인원보다 정원을 줄이거나 정산한 일정의 정원을 바꿀 수 없어요.');
         }
       }
       if (event?.finalized && value('date') > today) return fieldError(form,'date','출석을 확정한 모임은 미래 날짜로 옮길 수 없어요.');
@@ -1119,36 +1132,56 @@
       if (!event || event.finalized || (type === 'settlement' && event.date > today)) return showToast('현재는 이 기록을 수정할 수 없어요.');
       if (type === 'guest') {
         // 게스트 등록·수정 (screens.js guestDialog): 도착 only from the day of the event, as the live guest record.
-        const amount = key => value(key) === '' ? null : Number(value(key));
-        for (const key of ['transferWon','receivedShuttles']) {
-          const number = amount(key);
-          if (number != null && (!Number.isSafeInteger(number) || number < 0 || number > 10000000)) return fieldError(form,key,'0에서 1천만 사이의 숫자를 입력해 주세요.');
-        }
+        // 게스트 비용 (FLOW.md 23): 미납·계좌이체·콕 3개, kept in 비용 확인·이체액·받은 콕 as the live guest record; an
+        // unchanged choice keeps what was recorded.
         const saved = event.guests.find(item => item.id === value('guest'));
         const guest = saved ?? {id:idFor('guest')};
-        Object.assign(guest, {name:value('guestName'), level:value('level'), arrived:event.date <= today && formData.has('arrived'), paid:formData.has('paid'),
-          transferWon:amount('transferWon'), receivedShuttles:amount('receivedShuttles')});
+        const pay = window.clubMemberLabel.guestPayChoices.some(([choice]) => choice === value('pay')) ? value('pay') : 'unpaid';
+        const gender = ['male', 'female'].includes(value('gender')) ? value('gender') : '';
+        Object.assign(guest, {name:value('guestName'), level:value('level'), gender, arrived:event.date <= today && formData.has('arrived'),
+          ...(saved && window.clubMemberLabel.guestPayOf(saved) === pay ? {} : window.clubMemberLabel.guestPayFields(pay, state.guestFee))});
         // A member's 신청 (게스트 신청) stays one until the organisers confirm it or it arrives.
         if (guest.status === 'pending' && (formData.has('confirm') || guest.arrived)) guest.status = 'confirmed';
         if (!saved) event.guests.push(guest);
         message = saved ? '게스트를 저장했어요.' : '게스트를 추가했어요.';
       } else {
-        const modern = formData.has('openingShuttles');
-        const fields = modern ? ['openingShuttles','addedShuttles','usedShuttles','courtDonation']
+        // 이전 잔여콕 + 당일 잔여콕 (FLOW.md 23); an earlier form's record is saved in its own fields.
+        const modern = formData.has('openingShuttles') && formData.has('addedShuttles');
+        const fields = formData.has('dayShuttles') ? ['openingShuttles','dayShuttles','courtDonation']
+          : modern ? ['openingShuttles','addedShuttles','usedShuttles','courtDonation']
           : ['priorSingles','priorTubes','remainingSingles','courtDonation'];
         for (const key of fields) {
           const number = Number(value(key));
           if (!Number.isSafeInteger(number) || number < 0 || number > 10000000) return fieldError(form,key,'0에서 1천만 사이의 숫자를 입력해 주세요.');
         }
+        if (formData.has('dayShuttles') && Number(value('openingShuttles')) + Number(value('dayShuttles')) > 10000000) return fieldError(form,'dayShuttles','합계 콕 수량을 확인해 주세요.');
         if (modern) {
           const total = Number(value('openingShuttles')) + Number(value('addedShuttles')) - Number(value('usedShuttles'));
           if (total < 0 || total > 10000000) return fieldError(form,'usedShuttles','최종 콕 수량을 확인해 주세요.');
         }
         event.settlement = Object.fromEntries(fields.map(key => [key,Number(value(key))]));
-        message = '마무리 기록을 저장했어요.';
+        message = '정산 기록을 저장했어요.';
         // 저장하고 글 복사 (사용자 결정 2026-12-09): saved above, copied below while the press still counts as the user's.
         copyAfter = settlementText(event);
       }
+    } else if (type === 'line') {
+      // 줄서기 창 (the live line submit): 직접 줄서기 or 대타 (and whom for); either checks the member in.
+      const event = state.events.find(item => item.id === form.closest('[data-event]')?.dataset.event);
+      if (!event || event.date > today || event.finalized || !event.roster.includes(id)) return showToast('지금은 출석을 고칠 수 없어요.');
+      const choice = window.clubMemberLabel.lineChoice(form);
+      if (choice.problem) {
+        const error = form.querySelector('[data-line-error]');
+        error.textContent = choice.problem;
+        error.hidden = false;
+        return;
+      }
+      if (choice.recognition === 'substitute' && (choice.substituteFor === id || !state.members.some(item => item.id === choice.substituteFor))) return showToast('대타 대상을 다시 골라 주세요.');
+      event.attendance[id] = 'present';
+      event.recognized[id] = choice.recognition;
+      event.substituteFor ??= {};
+      if (choice.recognition === 'substitute') event.substituteFor[id] = choice.substituteFor;
+      else delete event.substituteFor[id];
+      message = `${state.members.find(item => item.id === id)?.name ?? ''} ${choice.recognition === 'direct' ? '줄서기를' : '대타를'} 기록했어요.`;
     } else if (type === 'attendance') {
       // 출석 상세 (screens.js attendanceDialog): 직접·대타 인정 stays only with 출석, as the row tap keeps it.
       const event = state.events.find(item => item.id === id);
@@ -1201,12 +1234,15 @@
     } else return;
     if (modal.open) modal.close();
     persist(message);
-    if (copyAfter) copy(copyAfter).then(result => notifyCopy(result, '마무리 기록을 저장하고 글을 복사했어요.'));
+    if (copyAfter) copy(copyAfter).then(result => notifyCopy(result, '정산 기록을 저장하고 글을 복사했어요.'));
     renderPage();
     if (stepBack) history.back();
     else if (target) routeTo(target);
   });
 
+  // 줄서기 창: 대타 shows the member list, the search narrows it (member-label.mjs lineFormInput, as the live dialog).
+  modal.addEventListener('input', ev => window.clubMemberLabel.lineFormInput(ev));
+  modal.addEventListener('change', ev => window.clubMemberLabel.lineFormInput(ev));
   modal.addEventListener('click', ev => {
     if (ev.target !== modal) return;
     const bounds = modal.getBoundingClientRect();
@@ -1218,9 +1254,9 @@
     // A save redraws the page: the opener's twin (same action and id, like the 연필 of the row just saved) takes the focus,
     // as the live matchingControl does.
     // data-kind names which row of the event it was (a guest, a member), so the twin is that row and not the first one.
-    const {action, id, kind} = dialogTrigger?.dataset ?? {};
+    const {action, id, kind, member} = dialogTrigger?.dataset ?? {};
     const twin = !dialogTrigger?.isConnected && action && id
-      ? app.querySelector(`[data-action="${CSS.escape(action)}"][data-id="${CSS.escape(id)}"]${kind ? `[data-kind="${CSS.escape(kind)}"]` : ':not([data-kind])'}`) : null;
+      ? app.querySelector(`[data-action="${CSS.escape(action)}"][data-id="${CSS.escape(id)}"]${kind ? `[data-kind="${CSS.escape(kind)}"]` : ':not([data-kind])'}${member ? `[data-member="${CSS.escape(member)}"]` : ''}`) : null;
     // A roster button gone after a save (미응답 down to 0): the first roster button left on the line.
     const fallback = !twin && action === 'open-roster' ? app.querySelector('.vote-roster button') : null;
     (dialogTrigger?.isConnected ? dialogTrigger : twin ?? fallback)?.focus({preventScroll:true});

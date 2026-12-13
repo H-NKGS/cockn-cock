@@ -303,7 +303,7 @@ function birthYearOf(digits) {
 // invitedMember: the member who asked for this guest themselves (게스트 신청, migrations/0020), by their current name; the
 // organisers' free-text invitedBy stays as typed. Read with guestRows so the name comes along.
 function serializeGuest(row) {
-  return { id: row.id, name: row.name, level: row.level, invitedBy: row.invited_by, status: row.status, paid: Boolean(row.paid),
+  return { id: row.id, name: row.name, level: row.level, gender: row.gender ?? '', invitedBy: row.invited_by, status: row.status, paid: Boolean(row.paid),
     transferWon: row.transfer_won, receivedShuttles: row.received_shuttles,
     ...(row.invited_member_id && { invitedMember: { id: row.invited_member_id, name: row.invited_member_name ?? '' } }) };
 }
@@ -339,6 +339,12 @@ async function saveDefaultCapacity(db, club, body) {
 
 function stockBreakdown(row) {
   if (row.opening_shuttles == null) return null;
+  // 정산 콕 (migrations/0025, FLOW.md 23): 이전 잔여 + 당일 잔여 = 합계.
+  if (row.day_shuttles != null) {
+    const sum = row.opening_shuttles + row.day_shuttles;
+    if (row.prior_singles !== 0 || row.prior_tubes !== 0 || row.remaining_singles !== sum) return null;
+    return { openingShuttles: row.opening_shuttles, dayShuttles: row.day_shuttles, closingShuttles: sum };
+  }
   const total = row.opening_shuttles + row.added_shuttles - row.used_shuttles;
   // If an older deployed Worker edited the legacy fields, its latest count takes precedence.
   if (row.prior_singles !== 0 || row.prior_tubes !== 0 || row.remaining_singles !== total) return null;
@@ -1031,7 +1037,7 @@ async function updateEvent(db, club, id, body) {
   } catch (error) {
     // A past event whose 마무리 is confirmed cannot open its vote at all; say that rather than the deadline.
     const settled = await sql(db, 'SELECT 1 FROM settlements WHERE event_id = ? AND confirmed = 1', id).first();
-    if (settled) throw new ApiError(409, '마무리를 확정한 일정은 투표를 열 수 없어요.');
+    if (settled) throw new ApiError(409, '정산을 확정한 일정은 투표를 열 수 없어요.');
     throw error;
   }
   const changedCapacity = data.capacity !== (previous.capacity ?? null);
@@ -1068,10 +1074,10 @@ async function updateEvent(db, club, id, body) {
       const current = await fetchEvent(db, club, id);
       const saved = eventParams(previous);
       if (current.cancelled === previous.cancelled && eventParams(current).every((value, index) => value === saved[index])) {
-        throw new ApiError(409, '확정 인원보다 정원을 줄이거나 마무리한 일정의 정원을 바꿀 수 없어요.');
+        throw new ApiError(409, '확정 인원보다 정원을 줄이거나 정산한 일정의 정원을 바꿀 수 없어요.');
       }
     }
-    throw new ApiError(409, '다른 곳에서 일정이 바뀌었거나 마무리가 확정됐어요. 새로고침한 뒤 확인해 주세요.');
+    throw new ApiError(409, '다른 곳에서 일정이 바뀌었거나 정산이 확정됐어요. 새로고침한 뒤 확인해 주세요.');
   }
   return { event: await fetchEvent(db, club, id) };
 }
@@ -1081,10 +1087,11 @@ async function eventDetails(db, club, id) {
     sql(db, `SELECT ${eventFields}, pinned_at, cancelled_at, vote_closed_at FROM events WHERE id = ? AND club_id = ?`, id, club),
     sql(db, `
       SELECT m.id, m.name, m.active, m.gender, v.slot, CASE WHEN e.meal_vote = 1 THEN v.lunch ELSE 0 END AS lunch, a.present, a.recognition, a.shuttles,
-        ${waitingPosition('v', 'e')} AS waiting_position
+        a.substitute_for, sub.name AS substitute_name, ${waitingPosition('v', 'e')} AS waiting_position
       FROM roster r JOIN members m ON r.member_id = m.id JOIN events e ON e.id = r.event_id
       LEFT JOIN votes v ON v.event_id = r.event_id AND v.member_id = r.member_id
       LEFT JOIN attendance a ON a.event_id = r.event_id AND a.member_id = r.member_id
+      LEFT JOIN members sub ON sub.id = a.substitute_for
       WHERE r.event_id = ? AND e.club_id = ? AND m.club_id = e.club_id ORDER BY m.name, m.id
     `, id, club),
     sql(db, `${guestRows} WHERE g.event_id = ? ORDER BY g.rowid`, id),
@@ -1106,6 +1113,7 @@ async function eventDetails(db, club, id) {
     roster: roster.results.map(row => ({
       id: row.id, name: row.name, active: Boolean(row.active), gender: row.gender, slot: row.slot, lunch: Boolean(row.lunch),
       present: row.present === null ? null : Boolean(row.present), recognition: row.recognition, shuttles: Boolean(row.shuttles),
+      ...(row.substitute_for && { substituteFor: { id: row.substitute_for, name: row.substitute_name ?? '' } }),
       ...(row.waiting_position != null && { waitingPosition: row.waiting_position })
     })),
     guests: guests.results.map(serializeGuest),
@@ -1138,7 +1146,7 @@ async function overrideVote(db, club, id, memberId, body) {
         AND EXISTS (SELECT 1 FROM events ev WHERE ev.id = ? AND ${slotNow('ev')})
       ON CONFLICT (event_id, member_id) DO UPDATE SET slot=excluded.slot, lunch=excluded.lunch`, id, memberId, slot, +lunch, id, ...editParams, id, slot, slot);
   const [result, allowed, meal] = await db.batch([write, sql(db, editable, ...editParams), sql(db, 'SELECT meal_vote FROM events WHERE id = ?', id)]);
-  if (!allowed.results.length) throw new ApiError(409, '일정이 취소·마무리됐거나 회원이 활동 중지 상태예요. 신청을 확인해 주세요.');
+  if (!allowed.results.length) throw new ApiError(409, '일정이 취소·정산됐거나 회원이 활동 중지 상태예요. 신청을 확인해 주세요.');
   if (slot !== null && !result.meta.changes) throw new ApiError(409, '참석 선택지가 바뀌었어요. 새로고침한 뒤 다시 골라 주세요.');
   // 식사 옵션 (FLOW.md 16): an event that does not ask keeps lunch at 0, whatever was sent.
   return { vote: slot === null ? null : { slot, lunch: lunch && meal.results[0]?.meal_vote === 1 },
@@ -1146,13 +1154,20 @@ async function overrideVote(db, club, id, memberId, body) {
 }
 
 function lockedSettlement() {
-  throw new ApiError(409, '마무리 확정을 해제한 뒤 기록을 바꿔 주세요.');
+  throw new ApiError(409, '정산 확정을 해제한 뒤 기록을 바꿔 주세요.');
 }
 
 // shuttles (콕 2개) is optional: a request without it (the 출석 상세 form, an app opened before it existed) keeps what was
 // recorded, except that it goes with the check-in, so it clears when the member is no longer marked present.
 async function setAttendance(db, club, id, memberId, body) {
   const { present, recognition, shuttles } = body;
+  // 대타 (migrations/0025, FLOW.md 23): whose turn the member stood in for, another member of this club; only with 대타.
+  // A request without it (출석 상세, an app opened before) keeps the one saved while the record stays 대타.
+  const substituteFor = body.substituteFor === undefined ? undefined : body.substituteFor;
+  if (substituteFor !== undefined && substituteFor !== null && (typeof substituteFor !== 'string' || !recordId.test(substituteFor))) bad('대타로 선 회원을 확인해 주세요.');
+  if (substituteFor && recognition !== 'substitute') bad('누구 대신인지는 대타일 때만 고를 수 있어요.');
+  if (substituteFor === memberId) bad('자기 자신 대신 대타로 설 수는 없어요.');
+  if (substituteFor && !await sql(db, 'SELECT 1 FROM members WHERE id = ? AND club_id = ?', substituteFor, club).first()) bad('대타로 선 회원을 확인해 주세요.');
   if ((present !== null && typeof present !== 'boolean') ||
     (recognition !== null && !markKinds.includes(recognition)) ||
     (shuttles !== undefined && typeof shuttles !== 'boolean')) {
@@ -1166,16 +1181,21 @@ async function setAttendance(db, club, id, memberId, body) {
   await ensureRoster(db, club, id, memberId);
   const given = shuttles === undefined ? null : +shuttles;
   const [result, saved] = await db.batch([sql(db, `
-    INSERT INTO attendance (event_id, member_id, present, recognition, shuttles)
-    SELECT ?, ?, ?, ?, ?
+    INSERT INTO attendance (event_id, member_id, present, recognition, shuttles, substitute_for)
+    SELECT ?, ?, ?, ?, ?, ?
     WHERE NOT EXISTS (SELECT 1 FROM settlements WHERE event_id = ? AND confirmed = 1)
     ON CONFLICT (event_id, member_id)
     DO UPDATE SET present=excluded.present, recognition=excluded.recognition,
-      shuttles=CASE WHEN excluded.present = 1 THEN COALESCE(?, attendance.shuttles) ELSE 0 END
-  `, id, memberId, present === null ? null : +present, recognition, present === true ? given ?? 0 : 0, id, given),
-    sql(db, 'SELECT shuttles FROM attendance WHERE event_id = ? AND member_id = ?', id, memberId)]);
+      shuttles=CASE WHEN excluded.present = 1 THEN COALESCE(?, attendance.shuttles) ELSE 0 END,
+      substitute_for=CASE WHEN excluded.recognition = 'substitute' THEN COALESCE(?, CASE WHEN ? THEN NULL ELSE attendance.substitute_for END) ELSE NULL END
+  `, id, memberId, present === null ? null : +present, recognition, present === true ? given ?? 0 : 0,
+    recognition === 'substitute' ? substituteFor ?? null : null, id, given, substituteFor ?? null, +(substituteFor === null)),
+    sql(db, `SELECT a.shuttles, a.substitute_for, m.name FROM attendance a LEFT JOIN members m ON m.id = a.substitute_for
+      WHERE a.event_id = ? AND a.member_id = ?`, id, memberId)]);
   if (!result.meta.changes) lockedSettlement();
-  return { attendance: { present, recognition, shuttles: Boolean(saved.results[0]?.shuttles) } };
+  const kept = saved.results[0];
+  return { attendance: { present, recognition, shuttles: Boolean(kept?.shuttles),
+    ...(kept?.substitute_for && { substituteFor: { id: kept.substitute_for, name: kept.name ?? '' } }) } };
 }
 
 async function setGuest(db, club, eventId, body) {
@@ -1191,32 +1211,40 @@ async function setGuest(db, club, eventId, body) {
     body.transferWon == null ? null : number(body.transferWon, '게스트 이체액'),
     body.receivedShuttles == null ? null : number(body.receivedShuttles, '게스트 콕 수량')
   ];
+  // 게스트 성별 (migrations/0025): 남·여 or '' (미입력). A request without it (an app opened before) keeps what was saved.
+  const gender = body.gender ?? null;
+  if (gender !== null && !['', 'male', 'female'].includes(gender)) bad('게스트 성별을 확인해 주세요.');
   if (!guestStates.includes(body.status)) bad('게스트 참가 상태를 확인해 주세요.');
   if (body.id && !await sql(db, 'SELECT id FROM guests WHERE id = ? AND event_id = ?', id, eventId).first()) missing();
   const statement = body.id
     ? sql(db, `
       UPDATE guests SET name=?, level=?, invited_by=?, status=?, paid=?, transfer_won=CASE WHEN ? THEN ? ELSE transfer_won END,
-        received_shuttles=CASE WHEN ? THEN ? ELSE received_shuttles END WHERE id=? AND event_id=?
+        received_shuttles=CASE WHEN ? THEN ? ELSE received_shuttles END, gender=COALESCE(?, gender) WHERE id=? AND event_id=?
       AND NOT EXISTS (SELECT 1 FROM settlements WHERE event_id=? AND confirmed=1)
-    `, ...params.slice(0, 5), +Object.hasOwn(body, 'transferWon'), params[5], +Object.hasOwn(body, 'receivedShuttles'), params[6], id, eventId, eventId)
+    `, ...params.slice(0, 5), +Object.hasOwn(body, 'transferWon'), params[5], +Object.hasOwn(body, 'receivedShuttles'), params[6], gender, id, eventId, eventId)
     : sql(db, `
-      INSERT INTO guests (id, event_id, name, level, invited_by, status, paid, transfer_won, received_shuttles)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+      INSERT INTO guests (id, event_id, name, level, invited_by, status, paid, transfer_won, received_shuttles, gender)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
       WHERE NOT EXISTS (SELECT 1 FROM settlements WHERE event_id=? AND confirmed=1)
-    `, id, eventId, ...params, eventId);
+    `, id, eventId, ...params, gender ?? '', eventId);
   if (!(await statement.run()).meta.changes) lockedSettlement();
   return { guest: serializeGuest(await sql(db, `${guestRows} WHERE g.id = ?`, id).first()) };
 }
 
 async function setSettlement(db, club, id, body) {
   const modern = Object.hasOwn(body, 'openingShuttles');
-  const stock = modern ? [
+  // 정산 콕 (FLOW.md 23): 이전 잔여콕 + 당일 잔여콕. A record of the 추가·사용 form (an app opened before) still saves so.
+  const day = Object.hasOwn(body, 'dayShuttles');
+  const stock = !modern ? [null, null, null] : day ? [
+    number(body.openingShuttles, '이전 잔여콕'), null, null
+  ] : [
     number(body.openingShuttles, '이전 이월 콕 수'),
     number(body.addedShuttles, '추가한 콕 수'),
     number(body.usedShuttles, '사용한 콕 수')
-  ] : [null, null, null];
+  ];
+  const dayShuttles = day ? number(body.dayShuttles, '당일 잔여콕') : null;
   const [opening, added, used] = stock;
-  const closing = opening + added - used;
+  const closing = day ? opening + dayShuttles : opening + added - used;
   if (modern && closing < 0) bad('사용한 콕이 이전 이월과 추가 수량의 합보다 많아요.');
   if (modern) number(closing, '최종 콕 수량');
   // The former fields keep the correct total if the Worker is rolled back.
@@ -1225,20 +1253,21 @@ async function setSettlement(db, club, id, body) {
     number(body.priorTubes, '이전 콕 타 수'),
     number(body.remainingSingles, '당일 콕 낱개 수')
   ];
-  const values = [...legacy, number(body.courtDonation, '코트 찬조금'), +boolean(body.confirmed, '마무리 확정 상태'), ...stock];
+  const values = [...legacy, number(body.courtDonation, '코트 찬조금'), +boolean(body.confirmed, '정산 확정 상태'), ...stock, dayShuttles];
   const event = await fetchEvent(db, club, id);
   const today = kstToday();
-  if (body.confirmed && event.date > today) bad('일정 당일이 되면 마무리를 확정할 수 있어요.');
-  if (body.confirmed && event.cancelled) throw new ApiError(409, '취소한 일정은 마무리할 수 없어요. 먼저 취소를 풀어 주세요.');
+  if (body.confirmed && event.date > today) bad('일정 당일이 되면 정산을 확정할 수 있어요.');
+  if (body.confirmed && event.cancelled) throw new ApiError(409, '취소한 일정은 정산할 수 없어요. 먼저 취소를 풀어 주세요.');
   const statements = [sql(db, `
-    INSERT INTO settlements (event_id, prior_singles, prior_tubes, remaining_singles, court_donation, confirmed, opening_shuttles, added_shuttles, used_shuttles)
-    SELECT id, ?, ?, ?, ?, ?, ?, ?, ? FROM events WHERE id = ? AND club_id = ? AND (? = 0 OR (date <= ? AND cancelled_at IS NULL))
+    INSERT INTO settlements (event_id, prior_singles, prior_tubes, remaining_singles, court_donation, confirmed, opening_shuttles, added_shuttles, used_shuttles, day_shuttles)
+    SELECT id, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM events WHERE id = ? AND club_id = ? AND (? = 0 OR (date <= ? AND cancelled_at IS NULL))
     ON CONFLICT (event_id)
     DO UPDATE SET prior_singles=excluded.prior_singles, prior_tubes=excluded.prior_tubes,
       remaining_singles=excluded.remaining_singles, court_donation=excluded.court_donation, confirmed=excluded.confirmed,
       opening_shuttles=COALESCE(excluded.opening_shuttles, settlements.opening_shuttles),
-      added_shuttles=COALESCE(excluded.added_shuttles, settlements.added_shuttles),
-      used_shuttles=COALESCE(excluded.used_shuttles, settlements.used_shuttles)
+      added_shuttles=CASE WHEN excluded.day_shuttles IS NOT NULL THEN NULL ELSE COALESCE(excluded.added_shuttles, settlements.added_shuttles) END,
+      used_shuttles=CASE WHEN excluded.day_shuttles IS NOT NULL THEN NULL ELSE COALESCE(excluded.used_shuttles, settlements.used_shuttles) END,
+      day_shuttles=CASE WHEN excluded.opening_shuttles IS NOT NULL AND excluded.day_shuttles IS NULL AND excluded.added_shuttles IS NOT NULL THEN NULL ELSE COALESCE(excluded.day_shuttles, settlements.day_shuttles) END
   `, ...values, id, club, +body.confirmed, today)];
   if (body.confirmed) {
     // A confirmed 마무리 ends the event's flow (FLOW.md): its vote closes and it lets go of its 상단 고정 place.
@@ -1377,7 +1406,7 @@ async function setCancelled(db, club, id, body) {
       vote_closed_at = CASE WHEN open = 1 THEN unixepoch() ELSE vote_closed_at END
       WHERE id = ? AND club_id = ? AND cancelled_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM settlements WHERE event_id = ? AND confirmed = 1)`, currentSeconds(), id, club, id).run();
-    if (!result.meta.changes) throw new ApiError(409, '마무리를 확정한 일정은 취소할 수 없어요.');
+    if (!result.meta.changes) throw new ApiError(409, '정산을 확정한 일정은 취소할 수 없어요.');
   }
   if (!cancelled && event.cancelled) {
     await sql(db, 'UPDATE events SET cancelled_at = NULL WHERE id = ? AND club_id = ?', id, club).run();
@@ -1404,7 +1433,7 @@ async function setPinned(db, club, table, id, body) {
   if (!row) {
     const gone = table === 'events' && await sql(db, 'SELECT cancelled_at FROM events WHERE id = ? AND club_id = ?', id, club).first();
     if (gone && !pinned) return { pinnedAt: null, released: null };
-    if (gone) throw new ApiError(409, gone.cancelled_at ? '취소한 일정은 고정할 수 없어요.' : '마무리를 확정한 일정은 고정할 수 없어요.');
+    if (gone) throw new ApiError(409, gone.cancelled_at ? '취소한 일정은 고정할 수 없어요.' : '정산을 확정한 일정은 고정할 수 없어요.');
     missing();
   }
   if (!pinned) {
@@ -1650,9 +1679,9 @@ async function routeAdmin(db, env, url, method, body, user) {
   }
   if (resource === 'attendance' && memberId && method === 'PUT') {
     const result = await setAttendance(db, club, id, memberId, body);
-    const { present, recognition, shuttles } = result.attendance;
+    const { present, recognition, shuttles, substituteFor } = result.attendance;
     await record('attendance.set', memberId, async () => `${await eventLabel(db, club, id)} · ${await memberLabel(db, club, memberId)} · ${
-      present === true ? '출석' : '미출석'}${shuttles ? ' · 콕 2개' : ''}${recognition ? ` (${markWords[recognition]} 인정)` : ''}`);
+      present === true ? '출석' : '미출석'}${shuttles ? ' · 콕 2개' : ''}${recognition ? ` (${markWords[recognition]} 인정${substituteFor ? `, ${substituteFor.name} 대신` : ''})` : ''}`);
     return json(result);
   }
   if (resource === 'votes' && memberId && method === 'PUT') {
