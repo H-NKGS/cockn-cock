@@ -71,7 +71,8 @@ async function tap(page, locator, wait = 300) {
   await page.waitForTimeout(wait);
 }
 
-const openPopup = page => page.locator('.picker-popup:popover-open');
+// 칸 아래 펼치는 패널 (환씨 실기기 재보고 2026-12-13): the open list, calendar or hours and minutes.
+const openPopup = page => page.locator('.picker-popup:not([hidden])');
 async function inView(page, locator) {
   const box = await locator.boundingBox();
   const { width, height } = page.viewportSize();
@@ -89,18 +90,27 @@ async function picker(page, trigger) {
   await tap(page, trigger);
   const popup = openPopup(page);
   if (!await popup.count()) return ['fail', '탭해도 열리지 않음'];
+  // WebKit disabled or shut a popover in the 창's <label> (2026-12-13): the panel is in the page, outside any label, no popover.
+  const shape = await popup.evaluate(panel => panel.closest('label') ? '패널이 <label> 안에 있음'
+    : panel.hasAttribute('popover') || document.querySelector('[popover]') ? 'popover로 열림'
+    : getComputedStyle(panel).position === 'fixed' ? '패널이 칸을 떠나 떠 있음' : '');
+  if (shape) { await page.keyboard.press('Escape'); return ['fail', shape]; }
   if (!await inView(page, popup)) return ['fail', '목록이 화면 밖으로 나감'];
   const options = popup.locator('.picker-option:enabled:not([aria-pressed=true])');
   if (await options.count()) {
     await tap(page, options.last());
   } else {
     const days = popup.locator('.picker-days button:enabled:not([aria-pressed=true])');
-    if (await days.count()) await tap(page, days.nth(Math.min(2, await days.count() - 1)));
+    // A 투표 마감 falls between today and the event: the day after today (today's hours may be gone, and a 마감 already
+    // gone moves back on); any other date a few days on.
+    const deadline = await trigger.evaluate(button => /deadline/i.test(button.closest('.form-picker').previousElementSibling.name));
+    const count = await days.count();
+    if (count) await tap(page, days.nth(Math.min(deadline ? 1 : 2, count - 1)));
     if (await popup.count() && await popup.locator('.picker-clock').count()) {
       // A start and an end must keep their order, so the hours are tried from the latest down until one is taken.
       const hours = popup.locator('.picker-clock-options[aria-label="시"] button:enabled');
       const minutes = popup.locator('.picker-clock-options[aria-label="분"] button:enabled');
-      const apply = popup.getByRole('button', { name: '선택 적용' });
+      const apply = popup.getByRole('button', { name: '적용', exact: true });
       const count = await hours.count();
       for (let index = count - 1; index >= 0 && await popup.count(); index--) {
         await tap(page, hours.nth(index), 150);
@@ -108,6 +118,7 @@ async function picker(page, trigger) {
         const free = popup.locator('.picker-clock-options[aria-label="분"] button:enabled:not([aria-pressed=true])');
         await tap(page, (await free.count()) ? free.first() : minutes.first(), 150);
         if (!await popup.count()) return ['fail', '분을 누르자 목록이 닫힘'];
+        if (!await apply.isVisible() || !await apply.isEnabled()) return ['fail', '시·분을 고른 뒤 적용 버튼이 보이지 않음'];
         await tap(page, apply);
         if ((await nativeValue(trigger)) !== before) break;
       }
@@ -129,7 +140,7 @@ async function exercise(page, width, form, scope, skip = []) {
       const box = document.querySelector(scopeSelector);
       if (!box) return null;
       const shown = element => element.getClientRects().length && !element.closest('[hidden], fieldset:disabled') && getComputedStyle(element).visibility !== 'hidden';
-      const label = element => element.closest('label, fieldset')?.querySelector(':scope > span, :scope > legend, :scope > strong')?.textContent.trim().replace(/\s+/g, ' ') ?? '';
+      const label = element => element.closest('label, .form-field, fieldset')?.querySelector(':scope > span, :scope > legend, :scope > strong')?.textContent.trim().replace(/\s+/g, ' ') ?? '';
       const items = [];
       box.querySelectorAll('.picker-trigger').forEach((element, index) => {
         const field = element.closest('.form-picker').previousElementSibling;
@@ -138,7 +149,7 @@ async function exercise(page, width, form, scope, skip = []) {
       });
       box.querySelectorAll('.form-segment').forEach((element, index) => {
         const field = element.closest('.form-picker').previousElementSibling;
-        items.push({ kind: 'segment', key: `s:${field.name || index}`, name: element.getAttribute('aria-label') || field.name, index, element, field });
+        items.push({ kind: 'segment', key: `s:${field.name || index}`, name: element.getAttribute('aria-label') || label(element) || field.name, index, element, field });
       });
       box.querySelectorAll('input[type=checkbox]').forEach((element, index) => {
         const target = element.closest('label') ?? element;
@@ -169,8 +180,8 @@ async function exercise(page, width, form, scope, skip = []) {
       if (next.kind === 'picker') {
         const trigger = box.locator('.picker-trigger').nth(next.index);
         outcome = await picker(page, trigger);
-        // Its name above it (the label's words) opens it too, as a text field's name puts the caret in it.
-        const words = trigger.locator('xpath=ancestor::label[1]/span[1]');
+        // Its name above it opens it too, as a text field's name puts the caret in it.
+        const words = trigger.locator("xpath=ancestor::*[contains(concat(' ', @class, ' '), ' form-field ')][1]/span[1]");
         if (outcome[0] === 'ok' && await words.count() && await words.isVisible()) {
           await tap(page, words);
           const open = await openPopup(page).count();
@@ -238,7 +249,9 @@ async function scrollWhileOpen(page, width, form, scope) {
   if (!await popup.count()) return record(width, form, '스크롤 중 목록', 'ok', '목록이 닫힘(다시 열 수 있음)');
   const list = await popup.boundingBox();
   const moved = await trigger.boundingBox();
-  const attached = Math.abs(list.y - (moved.y + moved.height + 4)) < 2 || Math.abs(list.y + list.height + 4 - moved.y) < 2;
+  // The panel is in the page right under its field (the field's 8px below it), so it moves with it.
+  const gap = list.y - (moved.y + moved.height);
+  const attached = gap >= 0 && gap <= 12;
   const ok = attached && await inView(page, popup);
   await page.keyboard.press('Escape');
   record(width, form, '스크롤 중 목록', ok ? 'ok' : 'fail', ok ? '칸을 따라 움직이고 화면 안' : `칸과 떨어지거나 화면 밖 (목록 ${Math.round(list.y)}, 칸 ${Math.round(moved.y)})`);

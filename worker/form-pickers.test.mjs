@@ -1,10 +1,14 @@
-// 터치로 고르기 (환씨 실기기 보고 2026-12-11): the rules the finger taps of scripts/touch-check.mjs found missing, kept in
-// the shared platform/form-pickers.js (the 가상 체험 and the live app load the same file).
+// 터치로 고르기 (환씨 실기기 보고 2026-12-11, 재보고 2026-12-13): the rules the finger taps of scripts/touch-check.mjs and the
+// iPhone found missing, kept in the shared platform/form-pickers.js (the 가상 체험 and the live app load the same file).
+// scripts/touch-check.mjs taps them in a browser; these read the source, so `npm run live:test` keeps the structure.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../platform/form-pickers.js', import.meta.url), 'utf8');
+const pickers = source.slice(0, source.indexOf('// 입력칸 오류 문구'));
+const styles = await readFile(new URL('../styles.css', import.meta.url), 'utf8');
+const enhance = pickers.slice(pickers.indexOf('  function enhance(field) {'), pickers.indexOf('  function scan(root) {'));
 
 test('a tap on a field name opens its 고르기 칸, and a tap inside it never reaches the label', () => {
   const guard = source.slice(source.indexOf('function guardLabel'), source.indexOf('function guardLabel') + 400);
@@ -12,11 +16,44 @@ test('a tap on a field name opens its 고르기 칸, and a tap inside it never r
   assert.match(guard, /field\.addEventListener\('click', event => \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*open\(\);/);
   // Both kinds call it: the list button (opens it) and the 둘·셋 중 고르기 cells (focus the chosen cell).
   assert.equal(source.match(/guardLabel\(field, wrapper, \(\)/g).length, 2);
-  assert.match(source, /guardLabel\(field, wrapper, \(\) => \{\s*if \(trigger\.disabled\) return;\s*if \(popup\.matches\(':popover-open'\)\) return trigger\.focus\(\);\s*trigger\.click\(\);/);
+  assert.match(source, /guardLabel\(field, wrapper, \(\) => \{\s*if \(trigger\.disabled\) return;\s*if \(isOpen\(\)\) return trigger\.focus\(\);\s*open\(\);/);
 });
 
 test('a 고르기 칸 reads its field again when the field or its fieldset is turned on or off', () => {
   assert.equal(source.match(/refreshers\.set\(field, refresh\)/g).length, 2);
   assert.match(source, /attributeFilter: \['disabled', 'readonly'\]/);
   assert.match(source, /if \(record\.type === 'attributes'\) refreshWithin\(record\.target\)/);
+});
+
+// 환씨 실기기 재보고 2026-12-13: in WebKit a popover=auto inside the modal 창 and a <label> came up with every hour and minute
+// disabled, or shut before 적용. The list, calendar and hours open as a panel in the page flow, outside any label.
+test('the panel is no popover: in the page under its field, outside any <label>', () => {
+  assert.doesNotMatch(pickers, /showPopover|hidePopover|popover: 'auto'|:popover-open/);
+  assert.match(enhance, /const popup = make\('div', '', \{ class: 'picker-popup', role: 'group', hidden: '' \}\)/);
+  // The panel sits in the 고르기 칸's own box, right after the hidden field, so wherever the field is the panel follows.
+  assert.match(enhance, /wrapper\.append\(trigger, problem, popup\);\s*field\.after\(wrapper\);/);
+  // The label goes before anything is added: a 고르기 칸's <label class="form-field"> becomes a <div> with the same
+  // children, and the name is tied by aria-labelledby.
+  assert.ok(enhance.indexOf('const title = unlabel(field);') < enhance.indexOf('field.after(wrapper)'));
+  const unlabel = pickers.slice(pickers.indexOf('function unlabel'), pickers.indexOf('function nameId'));
+  assert.match(unlabel, /document\.createElement\('div'\)/);
+  assert.match(unlabel, /label\.replaceWith\(box\)/);
+  assert.match(enhance, /popup\.setAttribute\('aria-labelledby', nameId\(title\)\)/);
+  assert.match(styles, /\.picker-popup \{\s*\/\*[^]*?\*\/\s*position: relative;/);
+  assert.doesNotMatch(styles, /popover-open/);
+});
+
+test('the panel closes on 적용, ×, a choice, another field, Esc or a tap outside — never on focus leaving', () => {
+  assert.doesNotMatch(enhance, /focusout|blur/);
+  assert.doesNotMatch(pickers, /addEventListener\('focusout'/);
+  // A tap outside is a click (not a press, so a finger scrolling the 창 does not shut it), outside this 고르기 칸 only.
+  assert.match(pickers, /document\.addEventListener\('click', event => \{\s*if \(opened && event\.target instanceof Node && !opened\.wrapper\.contains\(event\.target\)/);
+  // Opening one closes the other; the hours and minutes only mark a choice, 적용 saves it.
+  assert.match(enhance, /if \(opened && opened\.wrapper !== wrapper\) opened\.close\(false\);/);
+  assert.match(enhance, /clockChoices\('시', 24, 1, hour, value => \{ hour = value; error\.textContent = ''; refreshClock\(\); \}\)/);
+  assert.match(enhance, /clockChoices\('분', 6, 10, minute, value => \{ minute = value; error\.textContent = ''; \}\)/);
+  assert.match(enhance, /button\('적용', \{ class: 'btn btn-secondary picker-apply' \}\)/);
+  assert.doesNotMatch(source, /선택 적용/);
+  // Esc closes the panel, not the 창 around it.
+  assert.match(enhance, /if \(event\.key !== 'Escape'\) return moveWithin\(event\);\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*close\(\);/);
 });

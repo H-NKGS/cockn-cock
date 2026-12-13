@@ -476,7 +476,7 @@
       // 투표 없는 일정 (the live homeNow, FLOW.md 17): nothing to count before the day.
       1:() => event.voteEnabled === false ? ['다음 일정', `${escape(event.place)} · 투표 없음`, `<p class="now-note">투표 없이 진행하는 일정이에요.${noCheck ? '' : ' 출석은 당일 현장 참석으로 체크해요.'}</p>`,
         `<button class="btn btn-secondary" type="button" data-action="copy-link" data-kind="vote" data-id="${id}">일정 링크 복사</button>`] : ['다음 일정', `${escape(event.place)} · ${escape(vote)}`,
-        nowStats([...window.clubMemberLabel.voteOptions(event).map(option => [option.label, report[option.key] ?? 0]), ...(event.mealVote ? [['식사', lunch]] : []), ['불참', no], ...(event.capacity ? [['대기', waiting]] : []), ['미응답', pending]], yes + no + waiting, total, `응답 ${yes + no + waiting}/${total}명`),
+        nowStats([...window.clubMemberLabel.voteOptions(event).map(option => [option.label, report[option.key] ?? 0]), ...(event.mealVote ? [['식사', lunch]] : []), ...window.clubMemberLabel.noneCells(event, no), ...(event.capacity ? [['대기', waiting]] : []), ['미응답', pending]], yes + no + waiting, total, `응답 ${yes + no + waiting}/${total}명`),
         open(pending > 0 ? `미응답 ${pending}명 보기` : '응답 명단 보기', 'poll', pending > 0 ? 'silent' : '')
           + `<button class="btn btn-secondary" type="button" data-action="${closed ? 'copy-vote-closed' : 'copy-link'}" data-kind="vote" data-id="${id}">${closed ? '마감 안내 복사' : '투표 링크 복사'}</button>`],
       2:() => ['오늘 일정', escape(event.place), attendance(), noCheck ? open('일정 보기', 'poll') : open('출석 체크', 'attendance')],
@@ -538,7 +538,7 @@
       title:`${readPeriod(event.date)} ${event.title} 안내`,
       body:[`${fullDate(event.date)} ${event.time}–${event.endTime}`, event.place, event.notes,
         // 참석 선택지 (FLOW.md 17): "선발 09:30 · 후발 09:50 · 불참"; an event without a vote asks nothing.
-        event.voteEnabled === false ? '' : `${[...window.clubMemberLabel.voteOptions(event).map(option => `${option.label}${option.time ? ` ${option.time}` : ''}`), '불참'].join(' · ')}${event.mealVote ? ' · 식사 여부도 선택' : ''}`,
+        event.voteEnabled === false ? '' : `${[...window.clubMemberLabel.voteOptions(event).map(option => `${option.label}${option.time ? ` ${option.time}` : ''}`), ...[window.clubMemberLabel.noneLabel(event)].filter(Boolean)].join(' · ')}${event.mealVote ? ' · 식사 여부도 선택' : ''}`,
         event.voteEnabled !== false && event.deadline ? `${readPeriod(event.deadline)} ${event.deadlineTime}까지 웹에서 응답해 주세요.` : ''].filter(Boolean).join('\n')
     };
     modal.innerHTML = window.clubScreens.renderDialog({type:'notice',draft}, state, helpers);
@@ -1043,13 +1043,18 @@
         && (Object.values(event?.attendance ?? {}).some(Boolean) || Object.values(event?.recognized ?? {}).some(Boolean))) {
         return fieldError(form, 'attendanceEnabled', '출석 기록이 있어 출석 체크를 끌 수 없어요.');
       }
-      // 참석 선택지 이름 (the live voteOptionsOrThrow): 불참 comes by itself, and no two alike.
+      // 항목 이름 (the live voteOptionsOrThrow, voteNoneOrThrow): "불참" is the 불참 줄's alone, and no two alike.
       if (formData.has('voteEnabled')) {
         const labels = window.clubMemberLabel.voteOptionsFrom(form).map(option => option.label);
         const named = labels.indexOf('불참');
-        if (named >= 0) return fieldError(form, `optionLabel-${named}`, '"불참"은 자동으로 붙어요. 다른 이름을 써 주세요.');
+        if (named >= 0) return fieldError(form, `optionLabel-${named}`, '"불참"은 참석으로 세지 않는 불참 줄의 이름이에요. 다른 이름을 써 주세요.');
         const twice = labels.findIndex((label, index) => labels.indexOf(label) !== index);
         if (twice >= 0) return fieldError(form, `optionLabel-${twice}`, '항목 이름이 겹쳐요. 서로 다르게 써 주세요.');
+        if (labels.includes(window.clubMemberLabel.voteNoneFrom(form))) return fieldError(form, 'voteNone', '항목 이름이 겹쳐요. 서로 다르게 써 주세요.');
+        // 불참 줄 with answers stays (the editor keeps it; the live refuseNone).
+        if (event && window.clubMemberLabel.noneLabel(event) && window.clubMemberLabel.voteNoneFrom(form) === null && Object.values(event.votes).includes('no')) {
+          return showToast(`"${window.clubMemberLabel.noneLabel(event)}"에 응답이 있어 지울 수 없어요. 이름만 고칠 수 있어요.`);
+        }
       }
       if (!event) {
         event = {id:idFor('event'),finalized:false,pinnedAt:null,cancelled:false,roster:state.members.filter(member => member.status === 'active').map(member => member.id),
@@ -1063,11 +1068,12 @@
       event.voteEnabled = formData.has('voteEnabled');
       event.attendanceEnabled = formData.has('attendanceEnabled');
       const optionsNow = window.clubMemberLabel.voteOptionsFrom(form);
-      const usable = optionsNow.every(option => option.label);
+      const noneNow = window.clubMemberLabel.voteNoneFrom(form);
+      const usable = optionsNow.every(option => option.label) && noneNow !== '';
       // A new option never takes the key of answers still held (the live voteOptionsOrThrow reserved).
       const held = new Set(Object.values(event.votes));
       const free = window.clubMemberLabel.optionKeys.filter(key => !optionsNow.some(option => option.key === key)).sort((a, b) => held.has(a) - held.has(b));
-      if (event.voteEnabled || usable) event.voteOptions = optionsNow.map(option => ({key: option.key ?? free.shift(), label: option.label, time: option.time}));
+      if (event.voteEnabled || usable) Object.assign(event, {voteOptions: optionsNow.map(option => ({key: option.key ?? free.shift(), label: option.label, time: option.time})), voteNone: noneNow});
       else event.voteOptions ??= [{key:'o1', label:'참석', time:''}];
       if (event.voteEnabled) Object.assign(event, {deadline:value('deadline'), deadlineTime:value('deadlineTime')});
       else Object.assign(event, {deadline:event.date, deadlineTime:event.time});
@@ -1120,7 +1126,7 @@
       } else target = `members/${member.id}`;
       message = '저장했어요.';
     } else if (type === 'repeat') {
-      // 기본 신청 정원 (FLOW.md 19): 정원 없이 받기 leaves the number out (a disabled field), as the live 모임 규칙.
+      // 기본 신청 정원 (FLOW.md 19): 정원 설정 off leaves the number out (a disabled field), as the live 모임 규칙.
       const defaultCapacity = value('defaultCapacity') === '' ? null : Number(value('defaultCapacity'));
       if (defaultCapacity != null && (!Number.isInteger(defaultCapacity) || defaultCapacity < 1 || defaultCapacity > 10000)) return fieldError(form, 'defaultCapacity', '정원을 확인해 주세요.');
       Object.assign(state.repeat,{enabled:formData.has('enabled'),weekday:Number(value('weekday')),title:value('title'),time:value('time'),endTime:value('endTime'),

@@ -2,7 +2,7 @@ import { shuttlecockMark } from './shuttlecock.mjs';
 import { loadingCenter, shellSkeleton } from './skeleton.mjs';
 import { awaitingVote, eventBoxes, eventStatus, finished, flowOrder, koreanNow, memberBox, memberOrder, statusCounts } from './flow.mjs';
 import { calendarBlock, calendarButton, calendarDayPanel } from './calendar.mjs';
-import { boxTitles, deadlineFact, homeTop, rowTag, stageTag, eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine, nameNotes, nameBox, guestSection, guestFeeLine, guestLevelChoices, guestInviter, newVoteOptions, voteOptions, voteSlots, optionLabel, optionName, attending, comingCount, optionKeys, voteOptionsEditor, firstTabLabel, deadlinePicker, deadlinePresetOf, capacityStepper, settlementForm, lineLabel, lineForm, guestPayChoices, guestPayOf, guestPayWord, guestGenderChoices, settlementText } from './member-label.mjs';
+import { boxTitles, deadlineFact, homeTop, rowTag, stageTag, eventWhen, whenLabel, genderChoices, gradeChoices, memberFacts, memberNameTag, todayBox, todayHead, voteStatusLine, nameNotes, nameBox, guestSection, guestFeeLine, guestLevelChoices, guestInviter, newVoteOptions, voteOptions, noneLabel, noneCells, voteSlots, optionLabel, optionName, attending, comingCount, optionKeys, voteOptionsEditor, firstTabLabel, deadlinePicker, deadlinePresetOf, capacityStepper, settlementForm, lineLabel, lineForm, guestPayChoices, guestPayOf, guestPayWord, guestGenderChoices, settlementText } from './member-label.mjs';
 export { lineForm };
 
 // Markup follows the demo (app.js, screens.js, share.js) so both share styles.css and share.css. See DESIGN.md.
@@ -35,8 +35,9 @@ function addDays(date, daysToAdd) {
   return value.toISOString().slice(0, 10);
 }
 
-// defaultCapacity: 모임 규칙's 기본 신청 정원 (환씨 결정 2026-12-10, FLOW.md 19; null: 정원 없이), which a new event and
-// 다음 주 일정 start from.
+// defaultCapacity: 모임 규칙's 기본 신청 정원 (환씨 결정 2026-12-10, FLOW.md 19; null: 정원 없이). 정원 설정 (환씨 결정
+// 2026-12-13): a new event and 다음 주 일정 start with no 정원 (the check off); turning it on starts from this number.
+// The argument stays so the screens keep one call.
 export function eventDefaults(previous = null, defaultPlace = '', { keepFuture = false, onDate = null, defaultCapacity = null } = {}) {
   if (previous) {
     const weeks = keepFuture ? Math.max(1, Math.floor((Date.parse(today()) - Date.parse(previous.date)) / 604800000) + 1) : 1;
@@ -48,7 +49,7 @@ export function eventDefaults(previous = null, defaultPlace = '', { keepFuture =
       // 다음 주 일정 (반복 일정, 환씨 결정 2026-12-11, FLOW.md 21): 공개, 참석 투표·출석 체크 둘 다 켜진 채로 — the vote
       // opens when it is saved (api.mjs voteOpenOnSave). 일정 수정은 저장된 값 그대로.
       published: true, voteEnabled: true, attendanceEnabled: true,
-      capacity: defaultCapacity,
+      capacity: null,
     };
   }
   const base = today();
@@ -60,10 +61,10 @@ export function eventDefaults(previous = null, defaultPlace = '', { keepFuture =
     title: '', date, time: '10:00', endTime: '13:00',
     place: defaultPlace,
     // 옵션 (환씨 결정 2026-12-11, FLOW.md 21): 일정은 일정만 — 참석 투표 off, 출석 체크 on. Turning 참석 투표 on finds
-    // 참석·불참 for any kind (FLOW.md 17); 종류 does not change the list.
+    // the 항목 참석 and 불참 for any kind (FLOW.md 17); 종류 does not change the list.
     voteEnabled: false, attendanceEnabled: true, voteOptions: newVoteOptions(),
     // 투표 마감 빠른 선택 (FLOW.md 19): 하루 전, from the start.
-    deadline: `${addDays(date, -1)}T10:00`, notes: '', published: true, kind: 'regular', capacity: defaultCapacity,
+    deadline: `${addDays(date, -1)}T10:00`, notes: '', published: true, kind: 'regular', capacity: null,
     // 식사 옵션 (FLOW.md 16): a new event asks no 식사 unless 식사 여부도 묻기 is checked; 다음 주 일정 keeps the copied value.
     mealVote: false,
   };
@@ -315,7 +316,7 @@ function countsBlock(counts, event) {
   const coming = comingCount(counts);
   if (!coming && !counts.lunch && !counts.no && !counts.waiting) return '<div class="member-counts"><p class="member-counts-head"><strong>응답 현황</strong><span>아직 응답이 없어요</span></p></div>';
   const rows = [...voteOptions(event).map(option => [voteLabel(option.key, event), counts[option.key] ?? 0, 'slot']), ...(event.mealVote ? [['식사 함께', counts.lunch, 'lunch']] : [])];
-  return `<div class="member-counts"><p class="member-counts-head"><strong>응답 현황</strong><span>참석 ${coming}명${counts.waiting ? ` · 대기 ${counts.waiting}명` : ''}${counts.no ? ` · 불참 ${counts.no}명` : ''}</span></p>
+  return `<div class="member-counts"><p class="member-counts-head"><strong>응답 현황</strong><span>참석 ${coming}명${counts.waiting ? ` · 대기 ${counts.waiting}명` : ''}${counts.no ? ` · ${esc(noneLabel(event) ?? '불참')} ${counts.no}명` : ''}</span></p>
     <ul>${rows.map(([label, n, tone]) => `<li><span>${esc(label)}</span><strong>${n}명</strong><svg class="member-count-bar" viewBox="0 0 ${Math.max(coming, counts.lunch, 1)} 1" preserveAspectRatio="none" aria-hidden="true"><rect class="member-count-${tone}" width="${n}" height="1"/></svg></li>`).join('')}</ul></div>`;
 }
 
@@ -875,7 +876,7 @@ export function homeNow(detail, listing = null, fresh = false) {
     () => ['다음 일정', '아직 회원에게 보이지 않아요. 공개해야 투표할 수 있어요.', '', open('일정 열어 공개하기', 'poll')],
     () => event.voteEnabled === false ? ['다음 일정', `${esc(event.place)} · 투표 없음`, `<p class="now-note">투표 없이 진행하는 일정이에요.${noCheck ? '' : ' 출석은 당일 현장 참석으로 체크해요.'}</p>`,
       button('일정 링크 복사', 'copy-vote-link', { id: event.id, css: 'secondary' })] : ['다음 일정', `${esc(event.place)} · ${esc(vote)}`,
-      active.length ? nowStats([...voteOptions(event).map(option => [option.label, counts[option.key] ?? 0]), ...(event.mealVote ? [['식사', counts.lunch]] : []), ['불참', counts.no], ...(event.capacity ? [['대기', counts.waiting]] : []), ['미응답', waiting]],
+      active.length ? nowStats([...voteOptions(event).map(option => [option.label, counts[option.key] ?? 0]), ...(event.mealVote ? [['식사', counts.lunch]] : []), ...noneCells(event, counts.no), ...(event.capacity ? [['대기', counts.waiting]] : []), ['미응답', waiting]],
         responded, active.length, `응답 ${responded}/${active.length}명`)
         : '<p class="now-note">투표 대상 회원이 없어요. 회원 관리에서 활동 회원을 확인해 주세요.</p>',
       voteClosedForSharing(event, active)
@@ -1018,8 +1019,8 @@ function formGroup(legend, body) {
 // members see — the 일정 — then the 옵션 묶음: 참석 투표 and 출석 체크 side by side, and under them the 투표 설정 (the
 // 참석 선택지 (voteOptionsEditor), 투표 마감, 신청 정원, 식사 여부). With 참석 투표 off the 설정 is hidden and not sent (a
 // disabled fieldset; platform/form-pickers.js 투표 선택지 편집). No 투표 열기 칸: a vote opens when the event is public. answered: answers per option key, so an answered option is not taken out.
-// defaultCapacity: the number the 정원 칸 shows while 정원 없이 받기 is on (모임 규칙's, or 20).
-// waiting: 일정 수정's 대기 count, for "대기 n명이 바로 확정돼요." under 정원 없이 받기.
+// defaultCapacity: the number the 정원 칸 starts from when 정원 설정 is turned on (모임 규칙's, or 20).
+// waiting: 일정 수정's 대기 count, for "대기 n명이 바로 확정돼요." while 정원 설정 is off.
 export function eventForm(event, id = '', answered = {}, defaultCapacity = null, waiting = 0) {
   const time = { type: 'time', attrs: 'required', pair: true };
   const on = event.voteEnabled !== false;
@@ -1040,9 +1041,9 @@ export function eventForm(event, id = '', answered = {}, defaultCapacity = null,
     </div>`
       + check('회원에게 일정 공개', 'published', event.published))
     + formGroup('옵션', `<div class="option-checks">${check('참석 투표', 'voteEnabled', on)}${check('출석 체크', 'attendanceEnabled', event.attendanceEnabled !== false)}</div>`
-      + `<small class="form-note aux-note vote-off-note"${on ? ' hidden' : ''}>참석 투표를 켜면 방식·마감·정원·식사를 정해요. 공개하면 바로 투표가 열려요.</small>
+      + `<small class="form-note aux-note vote-off-note"${on ? ' hidden' : ''}>참석 투표를 켜면 항목·마감·정원·식사를 정해요. 공개하면 바로 투표가 열려요.</small>
       <fieldset class="vote-settings" data-vote-settings${on ? '' : ' disabled hidden'}><legend class="sr-only">투표 설정</legend><div class="form-grid">
-      ${voteOptionsEditor(options, { escape: esc, answered, x: icon('x', 18) })}
+      ${voteOptionsEditor(options, { escape: esc, answered, x: icon('x', 18), none: noneLabel(event) })}
       ${deadlinePicker(deadlinePresetOf(event.date, event.time, event.deadline), event.deadline,
         field('투표 마감 (한국 시간)', 'deadline', event.deadline, { type: 'datetime-local', wide: true, attrs: 'required' }))}
       ${capacityStepper({ value: event.capacity ?? defaultCapacity ?? 20, none: event.capacity == null, help: '정원이 차면 대기로 등록돼요.', waiting })}
@@ -1176,7 +1177,7 @@ export function voteSummary(roster, event = {}) {
   const active = roster.filter(member => member.active);
   const counts = countEvent(active, []);
   const responded = comingCount(counts) + counts.no + counts.waiting;
-  const cells = [...voteOptions(event).map(option => [option.label, counts[option.key] ?? 0]), ['불참', counts.no], ...(event.mealVote ? [['식사', counts.lunch]] : [])];
+  const cells = [...voteOptions(event).map(option => [option.label, counts[option.key] ?? 0]), ...noneCells(event, counts.no), ...(event.mealVote ? [['식사', counts.lunch]] : [])];
   return `<div class="vote-box-top"><p class="vote-total">응답 ${responded} / ${active.length}명</p>${event.capacity ? `<p class="muted">${capacityInfo(event, countEvent(roster, []))}</p>` : ''}</div>
     <svg class="now-meter" viewBox="0 0 ${Math.max(active.length, 1)} 1" preserveAspectRatio="none" role="img" aria-label="응답 ${responded}/${active.length}명"><rect width="${responded}" height="1"/></svg>
     <ul class="vote-cells">${cells.map(([label, count]) => `<li><span>${esc(label)}</span><strong>${count}명</strong></li>`).join('')}</ul>`;
@@ -1650,7 +1651,7 @@ export function noticesScreen(notices) {
 // members read them under their guests (member-label.mjs guestSection), organisers under the 게스트 list. No account
 // numbers (PRODUCT.md 개인정보 원칙), said where it is typed.
 // defaultCapacity: 기본 신청 정원 (환씨 결정 2026-12-10, FLOW.md 19), its own form: the number a new event's 정원 starts at,
-// or none (정원 없이 받기).
+// or none (정원 설정 off).
 export function rulesScreen(rules, guestFee = { won: null, how: '' }, defaultCapacity = 20) {
   const periods = [[1, '반기 통째로 (6개월)'], [2, '반기를 2구간 (3개월씩)'], [3, '반기를 3구간 (2개월씩)'], [6, '매달 (1개월씩)']];
   const kinds = Object.entries(recognitionLabel).map(([kind, label]) => `<label class="form-check"><input type="checkbox" name="kinds" value="${kind}"${rules.kinds.includes(kind) ? ' checked' : ''}><span>${label}</span></label>`);

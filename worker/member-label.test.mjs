@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { deadlineLeft, refreshDeadlines, voteStatusBody, voteStatusLine, votePresets, presetOf, newVoteOptions, voteOptionsEditor } from './public/member-label.mjs';
+import { deadlineLeft, refreshDeadlines, voteStatusBody, voteStatusLine, newVoteOptions, voteOptionsEditor, noneLabel, noneCells, voteSlots, optionLabel } from './public/member-label.mjs';
 
 // 마감 한 줄 (사용자 결정 2026-12-09): how long is left, in Korean time, at each edge.
 test('the 마감 line says days, hours, minutes and 투표 마감 at their edges in Korean time', () => {
@@ -84,27 +84,41 @@ test('a number field keeps only digits', async () => {
   assert.equal(name.value, 'ㄱ가a1-2.3e');
 });
 
-// 방식 빠르게 고르기 (사용자 결정 2026-12-09): 참석·불참과 직접 입력 둘뿐. 새 일정은 종류와 상관없이 참석·불참이고,
-// 선발·후발로 저장된 일정은 이름·시간 그대로 직접 입력으로 보인다.
-test('the vote methods are 참석·불참 and 직접 입력; 선발·후발 reads as 직접 입력', () => {
-  assert.deepEqual(Object.keys(votePresets), ['attend', 'custom']);
+// 투표 항목 단순화 (환씨 결정 2026-12-13, FLOW.md 17): one list, no 방식 빠르게 고르기. A new event has 참석 and the
+// 불참 줄; the 불참 줄 can be renamed or taken out (then no 불참 answer), and an event saved before reads as 불참.
+test('the vote list is one list: 참석 then a 불참 줄 that can be renamed or taken out', () => {
   assert.deepEqual(newVoteOptions(), [{ key: 'o1', label: '참석', time: '' }]);
-  assert.equal(presetOf(newVoteOptions()), 'attend');
   const split = [{ key: 'o1', label: '선발', time: '09:30' }, { key: 'o2', label: '후발', time: '09:50' }];
-  assert.equal(presetOf(split), 'custom');
-  const html = voteOptionsEditor(split, { escape: value => String(value) });
-  assert.match(html, /<option value="custom" selected>직접 입력<\/option>/);
-  assert.doesNotMatch(html, /선발·후발|kinds/);
+  const html = voteOptionsEditor(split, { escape: value => String(value), answered: { no: 2 } });
+  assert.doesNotMatch(html, /방식 빠르게 고르기|votePreset|직접 입력|data-segment/);
   assert.match(html, /value="선발"/);
   assert.match(html, /value="09:50"/);
-  // 고정 불참 줄 (사용자 지적 2026-12-09): shown after the list, disabled and nameless, so it is never sent.
-  assert.match(html, /<\/ol>\s*<div class="vote-option-none"><input value="불참" disabled aria-label="[^"]+"><\/div>/);
-  assert.equal((html.match(/value="불참"/g) ?? []).length, 1);
-  assert.match(html, /불참 말고 어떤 항목을 골라도 참석으로 세요\./);
+  // The 불참 줄 is a row of the same list, last: a name to change (no time), a × to take it out, its answers counted.
+  assert.match(html, /<li class="vote-option vote-option-none" data-none data-answered="2">\s*<input name="voteNone" value="불참" required maxlength="12"[^>]*data-option-label>/);
+  assert.match(html, /data-none[^]*<\/li><\/ol>/);
+  assert.doesNotMatch(html.slice(html.indexOf('data-none'), html.indexOf('</ol>')), /type="time"/);
+  assert.match(html, /data-vote-edit="add-none" hidden>\+ 불참 넣기</);
+  assert.match(html, />\+ 항목 추가</);
+  assert.doesNotMatch(html, /늘 자동으로|고칠 수 없어요|불참 말고 어떤 항목을/);
+  assert.match(html, /불참 줄만 참석으로 세지 않아요\./);
+  // Taken out: no row, + 불참 넣기 shown; the template brings back the plain 불참.
+  const without = voteOptionsEditor(split, { escape: value => String(value), none: null });
+  assert.doesNotMatch(without.replace(/<template[^]*<\/template>/, ''), /data-none/);
+  assert.match(without, /data-vote-edit="add-none">\+ 불참 넣기</);
+  assert.match(voteOptionsEditor(split, { escape: value => String(value), none: '못 가요' }), /name="voteNone" value="못 가요"/);
+  // The event's slots and words follow its 불참 줄.
+  const old = { voteOptions: split };
+  assert.equal(noneLabel(old), '불참');
+  assert.deepEqual(voteSlots(old), ['o1', 'o2', 'no']);
+  assert.deepEqual(voteSlots({ ...old, voteNone: null }), ['o1', 'o2']);
+  assert.equal(optionLabel({ ...old, voteNone: '못 가요' }, 'no'), '못 가요');
+  assert.deepEqual(noneCells(old, 3), [['불참', 3]]);
+  assert.deepEqual(noneCells({ ...old, voteNone: null }, 0), []);
+  assert.deepEqual(noneCells({ ...old, voteNone: '못 가요' }, 0), [['못 가요', 0]]);
 });
 
 // 투표 마감 빠른 선택과 신청 정원 버튼 (환씨 결정 2026-12-10, FLOW.md 19).
-test('deadline presets read a saved deadline back, and the stepper turns off for 정원 없이 받기', async () => {
+test('deadline presets read a saved deadline back, and the stepper shows only while 정원 설정 is on', async () => {
   const { deadlinePresetOf, deadlineFrom, deadlineResult, deadlinePicker, capacityStepper } = await import('./public/member-label.mjs');
   assert.equal(deadlineFrom('2026-12-13', '10:00', 1440), '2026-12-12T10:00');
   assert.equal(deadlineFrom('2026-12-13', '01:00', 180), '2026-12-12T22:00');
@@ -117,12 +131,17 @@ test('deadline presets read a saved deadline back, and the stepper turns off for
   assert.match(picker, /<select name="deadlinePreset" data-segment[^>]*>.*3시간 전.*value="1440" selected>하루 전.*이틀 전.*직접/s);
   assert.match(picker, /data-deadline-custom hidden/);
   assert.doesNotMatch(deadlinePicker('custom', '', ''), /data-deadline-custom hidden/);
+  // 정원 설정 (환씨 결정 2026-12-13): a check, on only where a 정원 is set; the −·+ and the number only while it is on.
   const on = capacityStepper({ value: 24, help: '정원이 차면 대기로 등록돼요.' });
+  assert.match(on, /<input type="checkbox" name="capacityOn" data-stepper-on checked><span id="capacity-label">정원 설정<\/span>/);
+  assert.match(on, /<div class="stepper-body" data-stepper-body>/);
   assert.match(on, /name="capacity" value="24"[^>]*inputmode="numeric"/);
-  assert.doesNotMatch(on, /disabled/);
+  assert.doesNotMatch(on, /disabled|hidden/);
+  assert.doesNotMatch(on, /정원 없이 받기/);
   const off = capacityStepper({ name: 'defaultCapacity', label: '기본 신청 정원', value: 20, none: true });
+  assert.match(off, /<span id="defaultCapacity-heading">기본 신청 정원<\/span><label class="form-check"><input type="checkbox" name="defaultCapacityOn" data-stepper-on><span/);
+  assert.match(off, /data-stepper-body hidden/);
   assert.match(off, /name="defaultCapacity" value="20"[^>]*disabled/);
-  assert.match(off, /name="defaultCapacityNone" data-stepper-none checked/);
   // − is off at 1 and + at the limit (적대적 검증 2026-12-10), not just a press that changes nothing.
   const low = capacityStepper({ value: 1 });
   assert.match(low, /data-step="-1"[^>]*disabled/);
@@ -130,7 +149,7 @@ test('deadline presets read a saved deadline back, and the stepper turns off for
   const top = capacityStepper({ value: 10000 });
   assert.match(top, /data-step="1"[^>]*disabled/);
   assert.doesNotMatch(top, /data-step="-1"[^>]*disabled/);
-  // 일정 수정 with people waiting: 정원 없이 받기 says they are confirmed at once, a 14px form-note shown while it is on.
+  // 일정 수정 with people waiting: turning 정원 설정 off says they are confirmed at once, a 14px form-note shown while off.
   assert.match(capacityStepper({ value: 12, waiting: 3 }), /<small class="form-note" data-stepper-waiting role="status" hidden>대기 3명이 바로 확정돼요\.<\/small>/);
   assert.doesNotMatch(capacityStepper({ value: 12 }), /data-stepper-waiting/);
 });
