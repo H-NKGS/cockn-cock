@@ -172,7 +172,10 @@ assert(boxHeads.length >= 2 && boxHeads.every((head, index) => index === 0 || bo
 // 묶음 머리는 흰 상자 밖, 줄은 제목 / 날짜 시간 · 장소 / 남은 시간이 든 딱지 (환씨 결정 2026-12-11), 미응답 없음.
 assert.match(demoEvents, /<section class="event-group" id="box-voting"[^>]*><header class="event-box-head"><h2 id="box-voting-title">투표 중<\/h2><span class="event-box-count">\d+개<\/span><\/header>\s*<div class="event-box"><ul class="event-list">/);
 assert.match(demoEvents, /<span class="event-when"><time datetime="[^"]+">[^<]+<\/time>&nbsp;· [^<]+<\/span><small><span class="stage-tag" data-box="(soon|voting)">(마감 임박|투표 중)<span class="tag-dot"> · <\/span>\d+(일|시간|분) 남음<\/span><\/small>/);
-assert.match(demoEvents, /data-box="wrapup">마무리 중<span class="tag-dot"> · <\/span>\d+일 지남<\/span>[^<]/);
+// 줄 단순화 (FLOW.md 22): the tag alone on the third line — no 마무리 단계 after it, no 투표 없음 tag in the list.
+assert.match(demoEvents, /data-box="wrapup">마무리 중<span class="tag-dot"> · <\/span>\d+일 지남<\/span><\/small>/);
+assert.doesNotMatch(demoEvents, /(출석 체크|마무리 기록|마무리 확정) 전|참석 \d+명 · 불참 \d+명/);
+assert.doesNotMatch(demoEvents, /data-box="novote"/);
 assert.doesNotMatch(demoEvents, /미응답 \d+명/);
 assert.doesNotMatch(demoEvents, /data-box="(planned|draft)">(예정|준비 중)/);
 // 회원 화면 (환씨 결정 2026-12-11): only 마감 임박, 투표 중 and 투표 마감, first on the row's grey line; no 운영 state.

@@ -331,28 +331,26 @@
   const escapeText = text => String(text).replace(/[&<>"']/g, letter => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[letter]);
   // 투표하기 / 응답 변경 / 일정 확인 and the sentence that explains it (the live memberEventState).
   function eventState(event) {
-    if (event.cancelled) return { action: '일정 확인', primary: false, row: '취소됨', note: '이 일정은 취소됐어요.' };
-    if (event.voteEnabled === false) return { action: '일정 확인', primary: false, row: '일정 안내', note: noVoteWords };
-    if (event.myWaitingPosition) return { action: event.canVote ? '응답 변경' : '일정 확인', primary: false, row: `대기 ${event.myWaitingPosition}번`, note: `내 응답 <strong>대기 ${event.myWaitingPosition}번</strong>` };
-    if (event.canVote && event.mySlot) return { action: '응답 변경', primary: false, row: '응답 완료', note: `내 응답 <strong>${escapeText(window.clubMemberLabel.optionName(event, event.mySlot))}</strong>` };
-    if (event.canVote) return { action: '투표하기', primary: true, row: '투표하기', note: '' };
-    return { action: '일정 확인', primary: false, row: '일정 확인', note: event.pollOpen ? '투표가 마감됐어요.' : '현재는 참석 투표를 받고 있지 않아요.' };
+    if (event.cancelled) return { action: '일정 확인', primary: false, note: '이 일정은 취소됐어요.' };
+    if (event.voteEnabled === false) return { action: '일정 확인', primary: false, note: noVoteWords };
+    if (event.myWaitingPosition) return { action: event.canVote ? '응답 변경' : '일정 확인', primary: false, note: `내 응답 <strong>대기 ${event.myWaitingPosition}번</strong>` };
+    if (event.canVote && event.mySlot) return { action: '응답 변경', primary: false, note: `내 응답 <strong>${escapeText(window.clubMemberLabel.optionName(event, event.mySlot))}</strong>` };
+    if (event.canVote) return { action: '투표하기', primary: true, note: '' };
+    return { action: '일정 확인', primary: false, note: event.pollOpen ? '투표가 마감됐어요.' : '현재는 참석 투표를 받고 있지 않아요.' };
   }
 
   function memberRoutes(helpers) {
     const { escape, dateLabel } = helpers;
     const link = (kind, id) => `href="#public-${kind}/${escape(id)}" data-route="public-${kind}/${escape(id)}"`;
     // 투표·공지 화면 규칙 (사용자 결정 2026-12-09, 줄 모양 환씨 결정 2026-12-11), as the live memberEventRow: the title,
-    // "날짜 시간 · 장소", then the tag with the time left and where the member stands, and › alone at the end.
+    // "날짜 시간 · 장소", then the tag with the time left and nothing after it (FLOW.md 22), and › alone at the end.
     // 회원 일정 줄의 딱지 (the live memberTag): only 마감 임박, 투표 중 and 투표 마감.
     const tag = event => {
       const box = window.clubFlow.memberBox(event, helpers.flowNow);
       return box ? `<span class="record-tag">${window.clubMemberLabel.rowTag(box, {deadline:event.deadline}, helpers.flowNow)}</span>` : '';
     };
     const eventRow = event => {
-      const { row } = eventState(event);
-      const stands = ['투표하기', '일정 확인'].includes(row) ? '' : row;
-      const line = tag(event) + (stands ? `<span>${escape(stands)}</span>` : '');
+      const line = tag(event);
       return `<li class="member-record" data-date="${escape(event.date)}"><a class="member-record-link" ${link('vote', event.id)}>
         <span><strong>${helpers.pinMark(event)}${escape(event.title)}</strong>${window.clubMemberLabel.eventWhen(escape(event.date), escape(event.time), escape(event.place ?? ''), escape(helpers.kindPrefix(event).replace(/ · $/, '')))}${line ? `<span class="member-record-meta member-record-parts"><span>${line}</span></span>` : ''}</span>
         <span class="member-record-arrow" aria-hidden="true">${helpers.icon('chevron-right', 18)}</span></a></li>`;
