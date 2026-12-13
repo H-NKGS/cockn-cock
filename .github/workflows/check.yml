@@ -29,3 +29,20 @@ jobs:
           npm run verify
           npm run live:test
           npm run live:build
+
+  # 터치로 고르기 (환씨 실기기 보고 2026-12-11, OPERATIONS.md): every 고르기 칸 of the 가상 체험 pressed by a finger tap.
+  touch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Tap every picker of the demo at 390 and 360px
+        run: |
+          npm install --global playwright@1.63.0
+          playwright install --with-deps chromium
+          npm run build
+          TOUCH_REQUIRED=1 NODE_PATH="$(npm root --global)" npm run touch:check
