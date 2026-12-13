@@ -1,11 +1,18 @@
 (() => {
   const weekdays = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
-  const recognitionLabels = {direct: '직접', substitute: '대타', approved: '별도 인정'};
+  // 정산 개편 (환씨 결정 2026-12-11, FLOW.md 23): 직접 줄서기·대타 are the row's 줄서기 창; 출석 상세 keeps 별도 승인 only.
+  const recognitionLabels = {approved: '별도 승인'};
 
   function makeView(helpers) {
     const { escape: e, icon, dateLabel, today, counts, stats, deadlinePassed, settlement, qualification,
       flowEvents, flowFacts, stageLine, finishedEvents, eventBoxes, boxOf, boxRowLine, statusTag, pinMark, kindPrefix, kindLabels, defaultTab, calendar, selectedCalendarDate, eventDone } = helpers;
     const { genderChoices, gradeChoices, memberFacts, memberNameTag, voteOptions, voteSlots, optionLabel, optionName, attending } = window.clubMemberLabel;
+
+    // 줄서기 줄 (FLOW.md 23, member-label.mjs lineLabel): "줄서기", "대타 · 홍길동 대신" or "별도 승인" under the name.
+    function lineOf(event, memberId, state) {
+      const substitute = state.members.find(item => item.id === event.substituteFor?.[memberId]);
+      return window.clubMemberLabel.lineLabel({recognition: event.recognized[memberId], substituteFor: substitute?.name ?? null});
+    }
 
     function action(text, name, id, options = {}) {
       const { tone = 'secondary', symbol, extra = '' } = options;
@@ -70,7 +77,7 @@
     function eventRow(event) {
       const status = boxOf(event);
       if (status) return eventLink(event, `${pinMark(event)}${e(event.title)}`, statusTag(event, status));
-      return eventLink(event, e(event.title), event.cancelled ? '취소' : '마무리 완료');
+      return eventLink(event, e(event.title), event.cancelled ? '취소' : '정산 완료');
     }
 
     // One 일정 묶음 (the live eventBoxSection): the words and a grey "n개" on the page, the rows in a white box.
@@ -166,7 +173,7 @@
       if (!event) return heading('일정', '일정을 찾을 수 없어요.', routeLink('일정 목록', 'events', 'secondary btn-small'));
       const pollAvailable = event.pollOpen && !event.finalized && !deadlinePassed(event);
       // 출석 체크 off (the live eventTabs, FLOW.md 21): no 출석 체크 tab.
-      const tabs = [['poll', window.clubMemberLabel.firstTabLabel(event)], ['attendance', '출석 체크'], ['settlement', '마무리']].filter(([tab]) => tab !== 'attendance' || event.attendanceEnabled !== false);
+      const tabs = [['poll', window.clubMemberLabel.firstTabLabel(event)], ['attendance', '출석 체크'], ['settlement', '정산']].filter(([tab]) => tab !== 'attendance' || event.attendanceEnabled !== false);
       const nav = `<nav class="tabs" aria-label="일정 단계">${tabs.map(([tab, label]) => {
         const path = eventPath(event, tab);
         const active = tab === (route.tab === 'attendance' && event.attendanceEnabled === false ? 'poll' : route.tab);
@@ -212,15 +219,16 @@
         };
         const row = member => {
           const on = present(member);
-          const recognition = event.recognized[member.id] === 'direct' ? '' : recognitionLabels[event.recognized[member.id]];
-          const facts = [answer(member), event.mealVote && event.lunch[member.id] ? '식사' : '', recognition ? `${recognition} 인정` : ''].filter(Boolean).join(' · ');
+          const facts = [answer(member), event.mealVote && event.lunch[member.id] ? '식사' : ''].filter(Boolean).join(' · ');
+          const line = lineOf(event, member.id, state);
+          const lined = ['direct', 'substitute'].includes(event.recognized[member.id]);
+          // 정산 개편 (FLOW.md 23, the live attendanceRow): 출석 and 줄서기 only; 콕 2개 stays in the data, off the screen.
           const marks = listed(member)
-            ? [['mark-attendance', '출석', on, on ? '' : 'present'], ['mark-shuttles', '콕 2개', Boolean(event.shuttles?.[member.id]), ''],
-              ['mark-line', '줄서기', Boolean(event.recognized[member.id]), '']]
+            ? [['mark-attendance', '출석', on, on ? '' : 'present'], ['mark-line', '줄서기', lined, '']]
               .map(([act, label, pressed, val]) => `<button class="att-mark" type="button" data-action="${act}" data-id="${e(event.id)}" data-member="${e(member.id)}" data-value="${val}" aria-pressed="${pressed}" aria-label="${e(member.name)} ${label}"${helpers.justChecked() === `${member.id}:${act}` && pressed ? ' data-just' : ''}${actionAllowed ? '' : ' disabled'}><span class="att-check" aria-hidden="true"></span>${label}</button>`).join('')
             : `<button class="att-mark att-walk-in" type="button" data-action="mark-attendance" data-id="${e(event.id)}" data-member="${e(member.id)}" data-value="present" aria-pressed="false" aria-label="${e(member.name)} 현장 참석"${actionAllowed ? '' : ' disabled'}>현장 참석</button>`;
           return `<li data-selected="${on}"><button class="att-name" type="button" data-action="open-attendance" data-id="${e(event.id)}" data-kind="${e(member.id)}" aria-label="${e(member.name)} 출석 상세"${actionAllowed ? '' : ' disabled'}>
-            <span>${memberNameTag(member, e)}<small>${e(facts)}</small></span>${actionAllowed ? icon('chevron-right', 18) : ''}</button>
+            <span>${memberNameTag(member, e)}${line ? `<small class="att-line-label">${e(line)}</small>` : ''}<small>${e(facts)}</small></span>${actionAllowed ? icon('chevron-right', 18) : ''}</button>
             <div class="att-marks${listed(member) ? '' : ' att-marks-one'}">${marks}</div></li>`;
         };
         const list = people => `<ul class="att-list">${people.map(row).join('')}</ul>`;
@@ -258,8 +266,8 @@
       function guests() {
         const inviter = guest => state.members.find(member => member.id === guest.invitedMember)?.name;
         const facts = guest => [guest.status === 'cancelled' ? '취소' : guest.arrived ? '도착' : guest.status === 'pending' || event.date > today ? '신청' : '미도착',
-          inviter(guest) ? `${inviter(guest)} 초대` : '', guest.level ? `${guest.level}급` : '', guest.paid ? '비용 확인' : '비용 미확인',
-          guest.transferWon ? `이체 ${guest.transferWon.toLocaleString('ko-KR')}원` : '', guest.receivedShuttles ? `콕 ${guest.receivedShuttles}개` : ''].filter(Boolean).join(' · ');
+          inviter(guest) ? `${inviter(guest)} 초대` : '', {male: '남', female: '여'}[guest.gender] ?? '', guest.level ? `${guest.level}급` : '',
+          `비용 ${window.clubMemberLabel.guestPayWord(guest)}`].filter(Boolean).join(' · ');
         const rows = event.guests.map(guest => `<li><button class="event-link" type="button" data-action="open-guest" data-id="${e(event.id)}" data-kind="${e(guest.id)}" aria-label="${e(guest.name)} 게스트 수정"${event.finalized ? ' disabled' : ''}>
           <span><strong>${e(guest.name)}</strong><small>${e(facts(guest))}</small></span>${event.finalized ? '' : icon('chevron-right', 18)}</button></li>`);
         const arrived = event.guests.filter(guest => guest.arrived).length;
@@ -274,20 +282,30 @@
           && `${item.date}T${item.time}/${item.id}` < `${event.date}T${event.time}/${event.id}`
           && settlement(item).recorded).sort((a, b) =>
             `${b.date}T${b.time}/${b.id}`.localeCompare(`${a.date}T${a.time}/${a.id}`))[0];
-        const legacy = report.recorded && report.legacy;
-        const opening = report.openingShuttles ?? (previous ? settlement(previous).closingShuttles : 0);
+        // A confirmed record of an earlier form is shown as it was saved; anything else is 이전 잔여콕 + 당일 잔여콕 (FLOW.md 23,
+        // member-label.mjs settlementForm as the live settlementPanel), and its 합계 is the next 정산's 이전 잔여콕.
+        const shape = window.clubMemberLabel.settlementForm(report.recorded ? {...event.settlement, confirmed: event.finalized} : null,
+          previous ? settlement(previous).closingShuttles : null);
+        const legacy = shape.kind === 'legacy';
+        const added = shape.kind === 'added';
+        const carried = !report.recorded && previous;
+        const opening = added ? report.openingShuttles : shape.opening;
         const fields = (legacy ? [
           ['이전 이월 (낱개)', 'priorSingles', report.priorSingles], ['이전 이월 (타)', 'priorTubes', report.priorTubes],
           ['당일 잔여 (낱개)', 'remainingSingles', report.remainingSingles]
-        ] : [
+        ] : added ? [
           ['이전 이월 (개)', 'openingShuttles', opening], ['이번에 추가 (개)', 'addedShuttles', report.addedShuttles],
           ['이번에 사용 (개)', 'usedShuttles', report.usedShuttles]
+        ] : [
+          ['이전 잔여콕 (개)', 'openingShuttles', opening], ['당일 잔여콕 (개)', 'dayShuttles', shape.day]
         ]).concat([['코트 찬조금 (원)', 'courtDonation', report.courtDonation]]);
         const enabled = event.date <= today && !event.finalized;
         const form = enabled
           ? `<form class="settlement-form form-grid" data-form="settlement" data-id="${e(event.id)}">
               ${fields.map(([label, key, amount]) => field(label, input(key, amount, 'inputmode="numeric" pattern="[0-9]*" maxlength="8" min="0" max="10000000" autocomplete="off" required'))).join('')}
-              ${legacy ? '' : `<p class="stock-total form-field-full" aria-live="polite">최종 잔량 <strong data-stock-total>${report.recorded ? report.closingShuttles : opening}개</strong></p>`}
+              ${legacy ? '' : added ? `<p class="stock-total form-field-full" aria-live="polite">최종 잔량 <strong data-stock-total>${report.closingShuttles}개</strong></p>`
+                : `${carried ? `<p class="form-note aux-note form-field-full">${e(window.clubMemberLabel.whenLabel(carried.date, carried.time))} 정산의 합계를 이전 잔여콕으로 불러왔어요.</p>` : ''}
+              <p class="stock-total form-field-full" aria-live="polite">합계 <strong data-stock-total>${opening + shape.day}개</strong></p>`}
               <div class="form-field-full"><button class="btn btn-primary" type="submit">저장하고 글 복사</button></div>
             </form>`
           : '';
@@ -297,24 +315,27 @@
         // 미출석 (the live settlementPanel): on the 참석 명단 and not checked in, now 불참.
         const checked = event.attendanceEnabled !== false;
         const missing = !checked ? 0 : members.filter(member => attending(event.votes[member.id]) && !window.clubModel.waitingPosition(event, member.id) && event.attendance[member.id] !== 'present').length;
-        const paid = report.guestPaid ? `게스트 비용 확인 ${report.guestPaid}명${report.transferWon ? ` · 이체 ${report.transferWon.toLocaleString('ko-KR')}원` : ''}${report.receivedShuttles ? ` · 콕 ${report.receivedShuttles}개` : ''}` : '';
+        // 게스트 비용 (the live guestPaymentSummary): 이체 · 콕 3개 · 미납 of the guests not cancelled.
+        const counted = event.guests.filter(guest => guest.status !== 'cancelled');
+        const payCount = choice => counted.filter(guest => window.clubMemberLabel.guestPayOf(guest) === choice).length;
+        const paid = counted.length ? `게스트 비용 이체 ${payCount('transfer')} · 콕 3개 ${payCount('shuttles')} · 미납 ${payCount('unpaid')}` : '';
         const note = event.finalized ? (report.recorded ? '' : '출석을 다시 열어 콕과 찬조금 기록을 입력할 수 있어요.')
-          : enabled ? '' : '일정 당일부터 마무리 기록을 입력할 수 있어요.';
+          : enabled ? '' : '일정 당일부터 정산 기록을 입력할 수 있어요.';
         // The live settlementPanel: the numbers read as one line, as 참석 투표; the form on the page with no box.
         // 시안: in the order it is done — the count, what is missing, the numbers to fill in. 저장하고 글 복사 (사용자 결정
         // 2026-12-09) is the form's one button: it saves, then copies. A finalized event has no form, so its 마무리 글 복사
         // stands alone.
-        return `<section id="settlement" class="settle-box" aria-labelledby="settlement-title"><h2 id="settlement-title" class="sr-only">모임 마무리</h2>
+        return `<section id="settlement" class="settle-box" aria-labelledby="settlement-title"><h2 id="settlement-title" class="sr-only">모임 정산</h2>
           <div class="vote-box stage-card">${report.members == null
             // 출석 체크·참석 투표 둘 다 없는 일정 (the live settlementPanel, FLOW.md 21): the members' number stays empty.
-            ? `<p class="vote-total">게스트 ${report.arrivals}명</p><p class="muted">출석 체크·참석 투표가 없어 회원 인원은 비워 둬요${event.finalized ? ' · 마무리 확정' : ''}${paid ? ` · ${paid}` : ''}</p>`
+            ? `<p class="vote-total">게스트 ${report.arrivals}명</p><p class="muted">출석 체크·참석 투표가 없어 회원 인원은 비워 둬요${event.finalized ? ' · 정산 확정' : ''}${paid ? ` · ${paid}` : ''}</p>`
             : `<p class="vote-total">실제 참여 ${report.total}명</p>
-          <p class="muted">회원 ${report.members}명${checked ? '' : '(참석 응답 기준)'} · 게스트 ${report.arrivals}명${report.recorded ? ` · 콕 이월 ${report.closingShuttles}개 · 코트 찬조금 ${report.courtDonation.toLocaleString('ko-KR')}원` : ''}${event.finalized ? ' · 마무리 확정' : ''}${paid ? ` · ${paid}` : ''}</p>
+          <p class="muted">회원 ${report.members}명${checked ? '' : '(참석 응답 기준)'} · 게스트 ${report.arrivals}명${report.recorded ? ` · 콕 합계 ${report.closingShuttles}개 · 코트 찬조금 ${report.courtDonation.toLocaleString('ko-KR')}원` : ''}${event.finalized ? ' · 정산 확정' : ''}${paid ? ` · ${paid}` : ''}</p>
           <svg class="now-meter" viewBox="0 0 ${Math.max(expected, report.total, 1)} 1" preserveAspectRatio="none" role="img" aria-label="실제 참여 ${report.total}/${expected}명"><rect width="${report.total}" height="1"/></svg>`}</div>
           ${note || missing || form ? `<div class="stage-card settle-card">${note ? `<p class="form-note">${note}</p>` : ''}
           ${missing ? `<p class="form-note">참석 예정이었는데 출석 안 한 ${missing}명은 불참으로 처리돼요.</p>` : ''}
           ${form}</div>` : ''}
-          ${ready ? `<div class="now-actions settle-copy">${action('마무리 글 복사', 'copy-settlement', event.id, {tone: 'primary', symbol: 'clipboard'})}</div>` : ''}</section>`;
+          ${ready ? `<div class="now-actions settle-copy">${action('정산 글 복사', 'copy-settlement', event.id, {tone: 'primary', symbol: 'clipboard'})}</div>` : ''}</section>`;
       }
 
       // 박스 동작 (DESIGN.md 5), as the live 회차 박스: 상단 고정 and 일정 수정 are icons at the head's top-right with 더보기
@@ -334,7 +355,7 @@
       // 일정 상세 머리 (the live eventHead, 환씨 결정 2026-12-10): the tag and ··· on one line, the title, and three icon
       // lines — 날짜·시간, 장소, 마감 with how long is left.
       const box = boxOf(event);
-      const tag = box ? window.clubMemberLabel.stageTag(box) : `<span class="stage-tag">${event.cancelled ? '취소' : '마무리 완료'}</span>`;
+      const tag = box ? window.clubMemberLabel.stageTag(box) : `<span class="stage-tag">${event.cancelled ? '취소' : '정산 완료'}</span>`;
       const deadline = `${event.deadline}T${event.deadlineTime || '23:59'}`;
       const facts = [['calendar', `${kindPrefix(event)}${dateLabel(event.date)} ${event.time}–${event.endTime}`], ['pin', event.place],
         ...(event.voteEnabled === false ? [] : [['clock', window.clubMemberLabel.deadlineFact({open: event.pollOpen, voteClosed: deadlinePassed(event) || event.voteClosed}, deadline, Date.parse(`${helpers.flowNow.minute}:00+09:00`))]])];
@@ -624,7 +645,7 @@
       const event = state.events.find(item => item.id === dialog.id);
       if (!event || event.finalized) return '';
       const guest = event.guests.find(item => item.id === dialog.kind) ?? {};
-      const payment = guest.transferWon != null || guest.receivedShuttles != null;
+      const pay = window.clubMemberLabel.guestPayOf(guest);
       const inviter = guest.invitedMember && state.members.find(member => member.id === guest.invitedMember)?.name;
       return form(dialog, guest.id ? '게스트 수정' : '게스트 등록',
         (guest.id ? `<input type="hidden" name="guest" value="${e(guest.id)}">` : '')
@@ -634,11 +655,10 @@
         + (inviter ? `<div class="form-field guest-inviter"><span>초대한 회원</span><p>${e(window.clubMemberLabel.guestInviter(inviter))}</p></div>` : '')
         + (guest.status === 'pending' ? check('confirm', '신청을 확정해요', false) : '')
         + (event.date <= today ? check('arrived', '도착을 확인했어요', guest.arrived) : '')
-        + check('paid', '게스트 비용 확인', guest.paid)
-        + `<details class="event-past form-field-full"${payment ? ' open' : ''}><summary>이체·콕 기록 <span class="field-aside">(선택)</span></summary><div class="form-grid">
-          ${field('이체액 (원)', input('transferWon', guest.transferWon ?? '', 'inputmode="numeric" pattern="[0-9]*" maxlength="8" min="0" max="10000000" autocomplete="off"'))}
-          ${field('받은 콕 (개)', input('receivedShuttles', guest.receivedShuttles ?? '', 'inputmode="numeric" pattern="[0-9]*" maxlength="8" min="0" max="10000000" autocomplete="off"'))}
-        </div></details>`, guest.id ? '게스트 저장' : '게스트 등록');
+        // 정산 개편 (FLOW.md 23, the live guestForm): 성별 (선택) and 게스트 비용 as one choice — 미납·계좌이체·콕 3개.
+        + field('성별 (선택)', `<select name="gender">${window.clubMemberLabel.guestGenderChoices().map(([value, label]) => option(value, label, guest.gender ?? '')).join('')}</select>`)
+        + field('게스트 비용', `<select name="pay">${window.clubMemberLabel.guestPayChoices.map(([value, label]) => option(value, label, pay)).join('')}</select>`)
+        + '<p class="form-note aux-note form-field-full">계좌이체는 모임 규칙의 게스트 비용으로 기록해요.</p>', guest.id ? '게스트 저장' : '게스트 등록');
     }
 
     // 출석 상세 (the live attendanceForm): 줄서기 인정 only (사용자 결정 2026-12-09: no 실제 출석 choice); 직접·대타 check the
@@ -648,10 +668,28 @@
       const member = state.members.find(item => item.id === dialog.kind);
       if (!event || !member) return '';
       const recognition = event.recognized[member.id] ?? '';
+      // A 줄서기 already recorded stays one of the choices (by its label), so saving keeps it (the live attendanceForm).
+      const line = ['direct', 'substitute'].includes(recognition) ? [[recognition, lineOf(event, member.id, state)]] : [];
       return form(dialog, `${e(member.name)} 출석 상세`,
         `<input type="hidden" name="member" value="${e(member.id)}">`
-        + field('줄서기 인정', `<select name="recognition">${option('', '해당 없음', recognition)}${Object.entries(recognitionLabels).map(([value, label]) => option(value, label, recognition)).join('')}</select>`)
-        + '<p class="form-note aux-note form-field-full">직접·대타 인정은 출석도 함께 기록해요.</p>', '기록 저장');
+        + field('별도 인정', `<select name="recognition">${option('', '해당 없음', recognition)}${[...line, ...Object.entries(recognitionLabels)].map(([value, label]) => option(value, label, recognition)).join('')}</select>`)
+        + '<p class="form-note aux-note form-field-full">직접 줄서기와 대타는 출석 줄의 줄서기 버튼에서 기록해요.</p>', '기록 저장');
+    }
+
+    // 줄서기 창 (FLOW.md 23, member-label.mjs lineForm as the live app): 직접 줄서기 or 대타, and whose turn from this event's
+    // members first, then the rest of the club.
+    function lineDialog(dialog, state) {
+      const event = state.events.find(item => item.id === dialog.id);
+      const member = state.members.find(item => item.id === dialog.kind);
+      if (!event || !member) return '';
+      const byName = (a, b) => a.name.localeCompare(b.name, 'ko');
+      const active = state.members.filter(item => item.status === 'active');
+      const people = [...active.filter(item => event.roster.includes(item.id)).map(item => ({id: item.id, name: item.name, inEvent: true})).sort(byName),
+        ...active.filter(item => !event.roster.includes(item.id)).map(item => ({id: item.id, name: item.name, inEvent: false})).sort(byName)];
+      const substitute = state.members.find(item => item.id === event.substituteFor?.[member.id]);
+      const person = {id: member.id, recognition: event.recognized[member.id], substituteFor: substitute ? {id: substitute.id, name: substitute.name} : null};
+      return `<header class="dialog-head"><h2 id="dialog-title">${e(member.name)} 줄서기</h2><button class="icon-btn" type="button" data-action="close-dialog" aria-label="닫기">${icon('x')}</button></header>
+        <div class="dialog-body" data-event="${e(event.id)}">${window.clubMemberLabel.lineForm(person, people, e)}</div>`;
     }
 
     // 메뉴 창 (일정·공지·회원 메뉴, 회원 필터): the title at the left and the rows; ×, the backdrop and Esc close them.
@@ -748,7 +786,7 @@
       return menuDialog(dialog.kind === 'notice' ? '공지 메뉴' : '일정 메뉴', `<div class="menu-actions action-menu">${buttons.join('')}</div>`, '');
     }
 
-    return {eventList, calendarBody, eventDetail, notices, members, memberDetail, memberPage, deleteDialog, statistics, repeat, eventDialog, noticeDialog, repeatDialog, voteDialog, attendanceDialog, guestDialog, pinDialog, cancelDialog, demoResetDialog,
+    return {eventList, calendarBody, eventDetail, notices, members, memberDetail, memberPage, deleteDialog, statistics, repeat, eventDialog, noticeDialog, repeatDialog, voteDialog, attendanceDialog, lineDialog, guestDialog, pinDialog, cancelDialog, demoResetDialog,
       resetDialog, actionsDialog, rosterDialog, statusDialog};
   }
 
@@ -783,6 +821,7 @@
         repeat: view.repeatDialog,
         vote: view.voteDialog,
         attendance: view.attendanceDialog,
+        line: view.lineDialog,
         guest: view.guestDialog,
         pin: view.pinDialog,
         cancel: view.cancelDialog,

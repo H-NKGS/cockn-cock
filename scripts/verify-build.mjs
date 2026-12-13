@@ -96,7 +96,7 @@ function loadWith(saved) {
   const flash = state.events.find(event => event.id === 'e-nov26-flash');
   assert.equal(flash.voteOptions.map(option => option.label).join(','), '참석', 'an old save starts over: 목요 번개 asks 참석·불참');
   assert.equal(store.has(model.storageKey), false, 'the old save is taken out of storage');
-  assert.equal(model.dataVersion, 3);
+  assert.equal(model.dataVersion, 5);
   const kept = JSON.parse(JSON.stringify(seed));
   kept.events.find(event => event.id === 'e-nov26-flash').title = '가상 바꾼 번개';
   kept.version = model.dataVersion;
@@ -105,6 +105,17 @@ function loadWith(saved) {
   const again = loadWith(kept);
   again.model.reset();
   assert.equal(again.store.size, 0, '체험 처음부터 다시 empties the save');
+}
+// 정산 개편 (FLOW.md 23): the 정산 중 example (not confirmed) is in the new form and its 이전 잔여콕 is the 합계 of the last
+// confirmed 정산, which stays in the first form (낱개·타) to show how an earlier confirmed record reads.
+{
+  const practice = seed.events.find(event => event.id === 'e-nov23');
+  const last = seed.events.find(event => event.id === 'e-nov21');
+  assert.equal(practice.finalized, false);
+  assert.equal(last.finalized, true);
+  assert.equal(window.clubModel.settlement(last).legacy, true);
+  assert.equal(practice.settlement.openingShuttles, window.clubModel.settlement(last).closingShuttles);
+  assert.equal(window.clubModel.settlement(practice).closingShuttles, practice.settlement.openingShuttles + practice.settlement.dayShuttles);
 }
 const { linkFor } = window.clubShare;
 
@@ -167,14 +178,14 @@ assert.equal([...demoHome.matchAll(/<a class="home-tile" href="#events" data-rou
 // with the tag, except in 오늘.
 const demoEvents = openDemo(() => '#events').html;
 const boxHeads = [...demoEvents.matchAll(/<h2 id="box-(\w+)-title">([^<]*)<\/h2>/g)].map(match => `${match[1]}:${match[2]}`);
-const boxOrder = ['today:오늘', 'voting:투표 중', 'wrapup:마무리할 일정', 'upcoming:다가오는 일정'];
+const boxOrder = ['today:오늘', 'voting:투표 중', 'wrapup:정산할 일정', 'upcoming:다가오는 일정'];
 assert(boxHeads.length >= 2 && boxHeads.every((head, index) => index === 0 || boxOrder.indexOf(head) > boxOrder.indexOf(boxHeads[index - 1])) && boxHeads.every(head => boxOrder.includes(head)), `the 일정 boxes: ${boxHeads}`);
 // 묶음 머리는 흰 상자 밖, 줄은 제목 / 날짜 시간 · 장소 / 남은 시간이 든 딱지 (환씨 결정 2026-12-11), 미응답 없음.
 assert.match(demoEvents, /<section class="event-group" id="box-voting"[^>]*><header class="event-box-head"><h2 id="box-voting-title">투표 중<\/h2><span class="event-box-count">\d+개<\/span><\/header>\s*<div class="event-box"><ul class="event-list">/);
 assert.match(demoEvents, /<span class="event-when"><time datetime="[^"]+">[^<]+<\/time>&nbsp;· [^<]+<\/span><small><span class="stage-tag" data-box="(soon|voting)">(마감 임박|투표 중)<span class="tag-dot"> · <\/span>\d+(일|시간|분) 남음<\/span><\/small>/);
 // 줄 단순화 (FLOW.md 22): the tag alone on the third line — no 마무리 단계 after it, no 투표 없음 tag in the list.
-assert.match(demoEvents, /data-box="wrapup">마무리 중<span class="tag-dot"> · <\/span>\d+일 지남<\/span><\/small>/);
-assert.doesNotMatch(demoEvents, /(출석 체크|마무리 기록|마무리 확정) 전|참석 \d+명 · 불참 \d+명/);
+assert.match(demoEvents, /data-box="wrapup">정산 중<span class="tag-dot"> · <\/span>\d+일 지남<\/span><\/small>/);
+assert.doesNotMatch(demoEvents, /(출석 체크|정산 기록|정산 확정) 전|참석 \d+명 · 불참 \d+명/);
 assert.doesNotMatch(demoEvents, /data-box="novote"/);
 assert.doesNotMatch(demoEvents, /미응답 \d+명/);
 assert.doesNotMatch(demoEvents, /data-box="(planned|draft)">(예정|준비 중)/);

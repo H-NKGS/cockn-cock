@@ -687,7 +687,7 @@ test('attendance, guests and shuttle balances drive only finalized half-year rec
   await admin.request(lastPath + '/guests', {
     method:'POST', expect:409, body:{name:'가상 마감 뒤 게스트', status:'pending', paid:false}
   });
-  assert.match((await admin.request(lastPath, {method:'PATCH', body:{open:true}, expect:409})).error, /마무리를 확정한 일정은 투표를/);
+  assert.match((await admin.request(lastPath, {method:'PATCH', body:{open:true}, expect:409})).error, /정산을 확정한 일정은 투표를/);
   const {date: futureDate, deadline: futureDeadline} = futureEvent();
   await admin.request(lastPath, {method:'PATCH', body:{date:futureDate, deadline:futureDeadline, open:true}, expect:409});
   const final = mine(await admin.request(endpoint));
@@ -1035,7 +1035,7 @@ test('organisers pin up to three events and three notices, oldest first, and a f
   await pin(events[0], {pinned:true});
   assert.deepEqual(await pinnedIds(), ['가상 고정 1 수정', '가상 고정 3', '가상 고정 0']);
   const closed = await pin(past, {pinned:true}, 409);
-  assert.match(closed.error, /마무리를 확정한 일정/);
+  assert.match(closed.error, /정산을 확정한 일정/);
   await admin.request('/api/admin/events/00000000-0000-4000-8000-000000000000', {method:'PATCH', body:{pinned:true}, expect:404});
 
   // Notices: pinned first in the order pinned, then the newest.
@@ -1103,7 +1103,7 @@ test('event kinds default to 정기 and the 모임 규칙 choose which kinds cou
 
 // 일정 취소 (FLOW.md 10): the event stays with its answers, closes its vote, leaves its pin and cannot be wrapped up or
 // reopened until the cancel is undone; members see it as cancelled and cannot answer.
-test('organisers cancel an event and undo it; a cancelled event keeps its answers but takes no votes or 마무리', async t => {
+test('organisers cancel an event and undo it; a cancelled event keeps its answers but takes no votes or 정산', async t => {
   const {client, DB} = setup(t);
   const admin = client();
   await admin.adminLogin();
@@ -1132,14 +1132,14 @@ test('organisers cancel an event and undo it; a cancelled event keeps its answer
   const today = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
   await admin.request(path, {method:'PATCH', body:{date:today, deadline:today + 'T00:00'}});
   const settlement = {priorSingles:10, priorTubes:1, remainingSingles:2, courtDonation:0, confirmed:true};
-  assert.match((await admin.request(path + '/settlement', {method:'PUT', body:settlement, expect:409})).error, /취소한 일정은 마무리/);
+  assert.match((await admin.request(path + '/settlement', {method:'PUT', body:settlement, expect:409})).error, /취소한 일정은 정산/);
   assert.match((await admin.request(path, {method:'PATCH', body:{pinned:true}, expect:409})).error, /취소한 일정은 고정/);
 
   // Undo: the event is live again with its vote still closed; it can be wrapped up, and then no longer cancelled.
   const restored = (await admin.request(path, {method:'PATCH', body:{cancelled:false}})).event;
   assert.deepEqual([restored.cancelled, restored.open, restored.voteClosed], [false, false, true]);
   await admin.request(path + '/settlement', {method:'PUT', body:settlement});
-  assert.match((await admin.request(path, {method:'PATCH', body:{cancelled:true}, expect:409})).error, /마무리를 확정한 일정/);
+  assert.match((await admin.request(path, {method:'PATCH', body:{cancelled:true}, expect:409})).error, /정산을 확정한 일정/);
   await admin.request('/api/admin/events/00000000-0000-4000-8000-000000000000', {method:'PATCH', body:{cancelled:true}, expect:404});
 
   const log = (await DB.prepare("SELECT summary FROM audit_log WHERE action = 'event.cancel' ORDER BY id").all()).results.map(row => row.summary);
@@ -1836,4 +1836,75 @@ test('a vote opens with publishing, and 출석 체크 is an option that guards i
   await admin.request('/api/admin/events/' + on.id + '/attendance/' + member.id, {method:'PUT', body:{present:true, recognition:null}});
   assert.match((await admin.request('/api/admin/events/' + on.id, {method:'PATCH', expect:409, body:{attendanceEnabled:false}})).error, /출석 기록이 있어 출석 체크를 끌 수 없어요/);
   assert.equal((await admin.request('/api/admin/events/' + on.id)).event.attendanceEnabled, true);
+});
+
+test('정산 개편: 줄서기·대타 with whom for, guest gender and cost, 이전·당일 잔여콕 carrying, earlier records as saved', async t => {
+  const {client} = setup(t);
+  const admin = client();
+  await admin.adminLogin();
+  const people = [];
+  for (const [i, birthday] of ['19800611', '19810612', '19820613'].entries()) {
+    people.push((await admin.request('/api/admin/members', {method:'POST', expect:201, body:{name:'가상 정산 회원 ' + i, birthday}})).member);
+  }
+  const [one, two, three] = people;
+  const day = offset => new Date(Date.now() + (9 + offset * 24) * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const create = async date => (await pastEvent(admin, {...futureEvent(), date, deadline:date + 'T09:00', open:false})).event;
+  const older = await create(day(-3));
+  const before = await create(day(-2));
+  const current = await create(day(-1));
+  const path = event => '/api/admin/events/' + event.id;
+  const mark = (member, body, expect = 200) => admin.request(path(current) + '/attendance/' + member.id, {method:'PUT', body, expect});
+  const row = async member => (await admin.request(path(current))).roster.find(person => person.id === member.id);
+
+  // 줄서기: 직접 줄서기 checks the member in; 대타 names whom for, and the roster says so.
+  await mark(one, {present:true, recognition:'direct'});
+  assert.deepEqual([(await row(one)).present, (await row(one)).recognition, (await row(one)).substituteFor], [true, 'direct', undefined]);
+  await mark(two, {present:true, recognition:'substitute', substituteFor:three.id});
+  assert.deepEqual((await row(two)).substituteFor, {id:three.id, name:three.name});
+  // Whom for goes only with 대타, is never the member, and is a member of this club.
+  await mark(two, {present:true, recognition:'direct', substituteFor:three.id}, 400);
+  await mark(two, {present:true, recognition:'substitute', substituteFor:two.id}, 400);
+  await mark(two, {present:true, recognition:'substitute', substituteFor:'00000000-0000-4000-8000-000000000000'}, 400);
+  // A save without whom for (출석 상세, the row's 출석) keeps it; 직접 줄서기 or 줄서기 해제 drops it.
+  await mark(two, {present:true, recognition:'substitute'});
+  assert.equal((await row(two)).substituteFor?.id, three.id);
+  await mark(two, {present:true, recognition:'direct'});
+  assert.equal((await row(two)).substituteFor, undefined);
+  await mark(two, {present:true, recognition:'substitute', substituteFor:one.id});
+  await mark(two, {present:true, recognition:null});
+  assert.deepEqual([(await row(two)).present, (await row(two)).recognition ?? null, (await row(two)).substituteFor], [true, null, undefined]);
+
+  // 게스트 성별 (선택) and 게스트 비용: 미납, 계좌이체 (8,000원), 콕 3개, in the fields kept before.
+  const guestPath = path(current) + '/guests';
+  const transfer = (await admin.request(guestPath, {method:'POST', body:{name:'가상 이체 게스트', status:'arrived', gender:'female', paid:true, transferWon:8000, receivedShuttles:null}, expect:201})).guest;
+  const shuttles = (await admin.request(guestPath, {method:'POST', body:{name:'가상 콕 게스트', status:'arrived', gender:'male', paid:true, transferWon:null, receivedShuttles:3}, expect:201})).guest;
+  const unpaid = (await admin.request(guestPath, {method:'POST', body:{name:'가상 미납 게스트', status:'arrived', paid:false}, expect:201})).guest;
+  assert.deepEqual([transfer.gender, transfer.paid, transfer.transferWon], ['female', true, 8000]);
+  assert.deepEqual([shuttles.gender, shuttles.receivedShuttles], ['male', 3]);
+  assert.deepEqual([unpaid.gender, unpaid.paid], ['', false]);
+  await admin.request(guestPath, {method:'POST', body:{name:'가상 성별 게스트', gender:'other'}, expect:400});
+  // An edit that does not send 성별 keeps it.
+  assert.equal((await admin.request(guestPath, {method:'POST', body:{id:transfer.id, name:transfer.name, status:'arrived', paid:true}})).guest.gender, 'female');
+
+  // 이전 잔여콕 + 당일 잔여콕 = 합계, which the next 정산 takes as its 이전 잔여콕. Earlier records read as they were saved.
+  const save = (event, body, expect = 200) => admin.request(path(event) + '/settlement', {method:'PUT', body, expect});
+  const legacy = {priorSingles:2, priorTubes:1, remainingSingles:3, courtDonation:0, confirmed:true};
+  assert.deepEqual((await save(older, legacy)).settlement, legacy);
+  const added = {openingShuttles:17, addedShuttles:2, usedShuttles:5, courtDonation:0, confirmed:true};
+  assert.equal((await save(before, added)).settlement.closingShuttles, 14);
+  assert.deepEqual((await admin.request(path(current))).carryStock, {shuttles:14, date:before.date, time:before.time});
+  await save(current, {openingShuttles:14, dayShuttles:-1, courtDonation:0, confirmed:true}, 400);
+  const fresh = (await save(current, {openingShuttles:14, dayShuttles:9, courtDonation:5000, confirmed:true})).settlement;
+  assert.deepEqual([fresh.openingShuttles, fresh.dayShuttles, fresh.closingShuttles, fresh.addedShuttles, fresh.usedShuttles], [14, 9, 23, undefined, undefined]);
+  const next = await create(day(0));
+  assert.equal((await admin.request(path(next))).carryStock.shuttles, 23);
+  assert.deepEqual((await admin.request(path(older))).settlement, legacy);
+  const kept = (await admin.request(path(before))).settlement;
+  assert.deepEqual([kept.openingShuttles, kept.addedShuttles, kept.usedShuttles, kept.closingShuttles, kept.dayShuttles], [17, 2, 5, 14, undefined]);
+  // An earlier-form record not confirmed is saved again in the new form: its 낱개·타 give way to 이전·당일 잔여콕.
+  const draft = await create(day(-4));
+  await save(draft, {priorSingles:21, priorTubes:4, remainingSingles:6, courtDonation:0, confirmed:false});
+  const redone = (await save(draft, {openingShuttles:69, dayShuttles:5, courtDonation:0, confirmed:false})).settlement;
+  assert.deepEqual([redone.openingShuttles, redone.dayShuttles, redone.closingShuttles, redone.priorTubes], [69, 5, 74, 0]);
+  assert.deepEqual((await admin.request(path(draft))).settlement.dayShuttles, 5);
 });

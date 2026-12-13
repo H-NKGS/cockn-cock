@@ -117,7 +117,7 @@ test('the 일정 tab sorts events into four boxes, nearest first and 마감 임�
   ], now).map(([box, list]) => [box, list.map(item => item.id)]);
   assert.deepEqual(boxes, [['today', ['today']], ['voting', ['soon', 'vote-near', 'vote-far']], ['wrapup', ['wrapup']],
     ['upcoming', ['closed', 'draft', 'no-vote', 'not-open']]]);
-  assert.deepEqual(boxes.map(([box]) => boxTitles[box]), ['오늘', '투표 중', '마무리할 일정', '다가오는 일정']);
+  assert.deepEqual(boxes.map(([box]) => boxTitles[box]), ['오늘', '투표 중', '정산할 일정', '다가오는 일정']);
   // 마감 임박 comes first in 투표 중 even when its day is later.
   const vote = eventBoxes([event('near', '2026-11-28', { deadline: '2026-11-27T20:00' }), event('late-soon', '2026-12-05', { deadline: '2026-11-27T10:00' })], now);
   assert.deepEqual(vote.map(([box, list]) => [box, list.map(item => item.id)]), [['voting', ['late-soon', 'near']]]);
@@ -168,12 +168,12 @@ test('a box row says what that state needs', () => {
   assert.equal(rowTag('soon', { deadline: '2026-11-27T10:00' }, tagNow), '<span class="stage-tag" data-box="soon">마감 임박<span class="tag-dot"> · </span>22시간 남음</span>');
   assert.match(rowTag('voting', { deadline: '2026-11-30T15:30' }, tagNow), />투표 중<span class="tag-dot"> · <\/span>4일 남음<\/span>$/);
   assert.match(rowTag('soon', { deadline: '2026-11-26T12:40' }, tagNow), /40분 남음/);
-  assert.match(rowTag('wrapup', { late: 1 }, tagNow), />마무리 중<span class="tag-dot"> · <\/span>1일 지남<\/span>$/);
+  assert.match(rowTag('wrapup', { late: 1 }, tagNow), />정산 중<span class="tag-dot"> · <\/span>1일 지남<\/span>$/);
   for (const box of ['closed', 'draft', 'novote']) assert.doesNotMatch(rowTag(box, { deadline: '2026-11-30T15:30', late: 1 }, tagNow), /tag-dot/);
   assert.match(stageTag('soon'), /<span class="stage-tag" data-box="soon">마감 임박<\/span>/);
   assert.match(stageTag('today'), /TODAY/);
   // 마무리 전 → 마무리 중 (환씨 결정 2026-12-11); the 지금 단계 words keep 전.
-  assert.match(stageTag('wrapup'), /<span class="stage-tag" data-box="wrapup">마무리 중<\/span>/);
+  assert.match(stageTag('wrapup'), /<span class="stage-tag" data-box="wrapup">정산 중<\/span>/);
 });
 
 // 적대적 검증 (2026-12-10), 투표 대기 없앰 (환씨 결정 2026-12-11, FLOW.md 21): a vote the organisers closed before its
