@@ -81,5 +81,20 @@ test('the panel opens under the whole row at full width, a one-line title, and a
   assert.match(clock, /'새벽 접기' : '새벽 보기'/);
   assert.match(clock, /show\(Boolean\(selected\) && Number\(selected\) < early\)/);
   // 시간 없음 (optional only) beside 적용, 적용 last and the main button.
-  assert.match(enhance, /if \(!date && !field\.required\) \{\s*const none = button\('시간 없음', \{ class: 'btn btn-secondary' \}\);[^]*?actions\.append\(none\);\s*\}\s*actions\.append\(apply\);/);
+  assert.match(enhance, /if \(!date && !field\.required\) \{\s*const none = button\('시간 없음', \{ class: 'btn picker-none' \}\);[^]*?actions\.append\(none\);\s*\}\s*actions\.append\(apply\);/);
+  // No edges (환씨 2026-12-13, DESIGN.md 1장 6): the 시·분 buttons a pale grey face, the chosen one the lime face; 시간 없음 filled.
+  assert.match(styles, /\.picker-clock-options button \{[^}]*border: 0;[^}]*background: var\(--gray-100\);/);
+  assert.match(styles, /\.picker-popup :is\(\.picker-option, \.picker-clock-options button\)\[aria-pressed="true"\] \{ background: var\(--field-picked\);/);
+  assert.match(styles, /\.picker-none \{ border-color: transparent; background: var\(--gray-100\);/);
+});
+
+test('a date-and-time 칸 (투표 마감) goes in two steps: the 달력 folds to one line once a day is chosen', () => {
+  assert.match(pickers, /const both = date && time;/);
+  assert.match(pickers, /button\('바꾸기', \{ class: 'btn btn-text btn-small picker-date-change'/);
+  // A day chosen folds the 달력 and shows the 버튼판; a value already there opens folded.
+  assert.match(pickers, /if \(both\) \{\s*fold\(true\);/);
+  assert.match(pickers, /fold\(Boolean\(day\)\);/);
+  assert.match(pickers, /part\.hidden = !folded;/);
+  assert.match(pickers, /summary\.firstChild\.textContent = pickedValue\(day, 'date'\);/);
+  assert.match(styles, /\.picker-popup \[hidden\] \{ display: none; \}/);
 });

@@ -78,19 +78,6 @@ async function inView(page, locator) {
   const { width, height } = page.viewportSize();
   return box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width + 0.5 && box.y + box.height <= height + 0.5;
 }
-// An open panel: all of it in sight, or, when it is taller than the 창 it scrolls in (투표 마감's 달력 and 시·분 together), its top
-// in sight and nothing past the sides; the rest is reached by scrolling the 창 (each tap below scrolls to its button).
-async function panelInView(page, locator) {
-  if (await inView(page, locator)) return true;
-  return locator.evaluate(panel => {
-    let view = panel.parentElement;
-    while (view && !(view.scrollHeight > view.clientHeight && /auto|scroll/.test(getComputedStyle(view).overflowY))) view = view.parentElement;
-    const area = view ? view.getBoundingClientRect() : { top: 0, bottom: innerHeight };
-    const box = panel.getBoundingClientRect();
-    return box.height > area.bottom - area.top && box.left >= 0 && box.right <= innerWidth + 0.5
-      && box.top >= area.top - 0.5 && box.top < (area.top + area.bottom) / 2;
-  });
-}
 // The native field a 고르기 칸 stands for, read in the page (it is hidden, so not through a locator).
 const nativeValue = (trigger) => trigger.evaluate(button => {
   const field = button.closest('.form-picker').previousElementSibling;
@@ -128,17 +115,30 @@ async function picker(page, trigger) {
   });
   if (layout) { await page.keyboard.press('Escape'); return ['fail', layout]; }
   if (besideBefore !== null && await beside() !== besideBefore) { await page.keyboard.press('Escape'); return ['fail', '패널을 열자 같은 줄의 이름 칸이 움직임']; }
-  if (!await panelInView(page, popup)) return ['fail', '목록이 화면 밖으로 나감'];
+  if (!await inView(page, popup)) return ['fail', '목록이 화면 밖으로 나감'];
   const options = popup.locator('.picker-option:enabled:not([aria-pressed=true])');
   if (await options.count()) {
     await tap(page, options.last());
   } else {
+    // 날짜와 시간을 함께 고르는 칸 (실사용 투표 마감, 환씨 2026-12-13): two steps. With a value the 달력 opens folded to
+    // "12월 20일 (일) · 바꾸기" and 적용 is in sight without scrolling; 바꾸기 opens the 달력 and hides the 버튼판, a day folds it.
+    const change = popup.locator('.picker-date-change');
+    if (await change.count()) {
+      const apply = popup.getByRole('button', { name: '적용', exact: true });
+      if (before && (!await apply.isVisible() || !await inView(page, apply))) { await page.keyboard.press('Escape'); return ['fail', '값이 있는데 적용 버튼이 스크롤 없이 보이지 않음'] }
+      if (before && await popup.locator('.picker-days').isVisible()) { await page.keyboard.press('Escape'); return ['fail', '값이 있는데 달력이 펼쳐져 열림'] }
+      if (await change.isVisible()) await tap(page, change);
+      if (!await popup.locator('.picker-days').isVisible() || await popup.locator('.picker-clock').isVisible()) { await page.keyboard.press('Escape'); return ['fail', '바꾸기 뒤 달력이 펼쳐지지 않음'] }
+    }
     const days = popup.locator('.picker-days button:enabled:not([aria-pressed=true])');
     // A 투표 마감 falls between today and the event: the day after today (today's hours may be gone, and a 마감 already
     // gone moves back on); any other date a few days on.
     const deadline = await trigger.evaluate(button => /deadline/i.test(button.closest('.form-picker').previousElementSibling.name));
     const count = await days.count();
     if (count) await tap(page, days.nth(Math.min(deadline ? 1 : 2, count - 1)));
+    if (await change.count() && (await popup.locator('.picker-days').isVisible() || !await change.isVisible())) {
+      await page.keyboard.press('Escape'); return ['fail', '날짜를 골라도 달력이 접히지 않음'];
+    }
     if (await popup.count() && await popup.locator('.picker-clock').count()) {
       // A start and an end must keep their order, so the hours are tried from the latest down until one is taken.
       // 시·분 버튼판 (2026-12-13): 06~23 shown, 00~05 behind 새벽 보기; only the buttons in sight are tapped.

@@ -409,10 +409,36 @@
         if (!date) { clock = day; day = ''; }
         const minDay = [field.min.slice(0, 10), voteStart(field).slice(0, 10)].sort().at(-1);
         let refreshClock;
-        if (date) calendar(popup, day, value => {
+        // 날짜와 시간을 함께 고르는 칸(실사용 투표 마감, 환씨 결정 2026-12-13): two steps, so the panel fits a phone. The
+        // 달력 folds to one line "12월 20일 (일) · 바꾸기" once a day is chosen (or already was), and the 시·분 버튼판 and 적용
+        // stand right under it; 바꾸기 opens the 달력 again and hides the 버튼판 until a day is chosen.
+        const both = date && time;
+        const dateStep = both ? make('div', '', { class: 'picker-date-step' }) : popup;
+        const summary = both ? make('div', '', { class: 'picker-date-summary' }) : null;
+        const fold = folded => {
+          if (!both) return;
+          dateStep.hidden = folded;
+          summary.hidden = !folded;
+          for (const part of popup.querySelectorAll(':scope > :is(.picker-clock, .picker-actions, [role=status])')) part.hidden = !folded;
+          if (folded) summary.firstChild.textContent = pickedValue(day, 'date');
+        };
+        if (both) {
+          const change = button('바꾸기', { class: 'btn btn-text btn-small picker-date-change', 'aria-label': '날짜 바꾸기' });
+          change.addEventListener('click', () => {
+            fold(false);
+            (dateStep.querySelector('.picker-days [aria-pressed=true]:enabled') || dateStep.querySelector('.picker-days button:enabled'))?.focus();
+          });
+          summary.append(make('strong', ''), make('span', '·', { 'aria-hidden': 'true' }), change);
+          popup.append(summary, dateStep);
+        }
+        if (date) calendar(dateStep, day, value => {
           day = value;
           refreshClock?.();
           if (!time) commit(day);
+          if (both) {
+            fold(true);
+            (popup.querySelector('.picker-clock [aria-pressed=true]:enabled') || popup.querySelector('.picker-clock-options button:enabled'))?.focus({ preventScroll: true });
+          }
         }, minDay, field.max.slice(0, 10));
         if (time) {
           let [hour = '', minute = ''] = (clock || '').split(':');
@@ -436,12 +462,13 @@
           row.append(hours, minutes);
           refreshClock();
           if (!date && !field.required) {
-            const none = button('시간 없음', { class: 'btn btn-secondary' });
+            const none = button('시간 없음', { class: 'btn picker-none' });
             none.addEventListener('click', () => commit(''));
             actions.append(none);
           }
           actions.append(apply);
           popup.append(row, error, actions);
+          fold(Boolean(day));
           apply.addEventListener('click', () => {
             if ((date && !day) || !hour || !minute) {
               error.textContent = date ? '날짜와 시간을 골라 주세요.' : '시와 분을 골라 주세요.';
@@ -468,7 +495,9 @@
       // The whole panel in sight (it opens in the page, so a field low in the 창 scrolls up to show it).
       popup.scrollIntoView({ block: 'nearest' });
       // The chosen value, else the first one that can be chosen (not ×), so ↑↓ and a first letter work at once.
-      (popup.querySelector('[aria-pressed=true]:enabled') || popup.querySelector('.picker-option:enabled, .picker-days button:enabled, .picker-clock-options button:enabled')
+      // (Not one in a folded part: the 달력 of a 투표 마감 already chosen, or the 버튼판 before its day.)
+      const shown = selector => [...popup.querySelectorAll(selector)].find(choice => !choice.closest('[hidden]'));
+      (shown('[aria-pressed=true]:enabled') || shown('.picker-option:enabled, .picker-days button:enabled, .picker-clock-options button:enabled')
         || popup.querySelector('button')).focus({ preventScroll: true });
     }
     refresh();
