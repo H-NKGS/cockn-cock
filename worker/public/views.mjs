@@ -111,9 +111,12 @@ export function loader(text, css = '') {
   return `<div class="shuttle-loader${css ? ` ${css}` : ''}" role="status">${shuttlecockMark()}<span>${esc(text)}</span></div>`;
 }
 
-// kind: the screen's skeleton (skeleton.mjs loadingKind) in the one shell everyone has (ROLES.md 2단계).
-export function loadingPage(kind, operating = false, text = undefined) {
-  return shellSkeleton(kind, operating) + loadingCenter(shuttlecockMark(), text);
+// kind: the screen's skeleton (skeleton.mjs loadingKind) in the one shell everyone has (ROLES.md 2단계). club: the top
+// bar's name, so the top bar and the four tabs (the role's own) stand as they will on the screen.
+export function loadingPage(kind, operating = false, text = undefined, club = null) {
+  const shell = club?.name ? { name: esc(club.name), menu: menuIcon,
+    tabs: (operating ? organizerSections : memberSections).slice(0, 4).map(([, title, glyph]) => ({ title, icon: icon(glyph, 23) })) } : {};
+  return shellSkeleton(kind, operating, shell) + loadingCenter(shuttlecockMark(), text);
 }
 
 const tones = { primary: 'btn-primary', secondary: 'btn-secondary', quiet: 'btn-text', text: 'btn-text' };

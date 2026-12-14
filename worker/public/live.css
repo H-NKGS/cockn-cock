@@ -29,62 +29,27 @@ body:has(.admin-app) .site-header { display: none; }
 .loading-center .shuttle-spin { width: 72px; height: 67px; }
 .loading-center .shuttle-loader { padding: var(--space-16) var(--space-24) var(--space-16); border-radius: 16px; background: #fffffff2; box-shadow: 0 10px 30px #17171724, 0 2px 8px #17171714; }
 .sk { display: block; border-radius: 6px; background: var(--line); }
-.sk-h1 { width: 150px; height: 30px; }
-.sk-text { width: min(320px, 80%); height: 14px; }
-.sk-panel { display: grid; align-content: start; gap: var(--space-12); padding: var(--space-16) var(--space-16); }
-.sk-h2 { width: 110px; height: 18px; }
-.sk-meter { height: 10px; border-radius: 99px; }
-.sk-line { height: 14px; }
-
-.sk-tabs { display: flex; gap: var(--space-16); padding: var(--space-12) var(--space-8) var(--space-12); border-bottom: 1px solid var(--line); }
-.sk-tab { width: 64px; height: 18px; }
-.sk-rows { display: grid; }
-.sk-row { display: grid; grid-template-columns: minmax(0, 1fr) 72px; align-items: center; gap: var(--space-12); min-height: 76px; border-top: 1px solid var(--line); }
-.sk-row:first-child { border-top: 0; }
-.sk-chip { height: 22px; }
-/* Member cards (skeleton.mjs, as worker/public/views.mjs memberCard): the label, title and date on the card's own white. */
-.sk-card-head { display: grid; gap: var(--space-8); padding: var(--space-16) var(--space-16) 0; }
-.sk-kicker { width: 64px; height: 14px; }
-.sk-card-title { width: 62%; height: 26px; }
-.sk-card-date { width: 150px; height: 16px; }
-.sk-card .public-share-content { display: grid; gap: var(--space-12); }
-.sk-card + .sk-card { margin-top: var(--space-16); }
-.sk-fact { width: 70%; height: 18px; }
-.sk-cta { height: 46px; border-radius: var(--control-radius); }
-.sk-back { width: 72px; height: 18px; margin-block: var(--space-12) var(--space-24); }
-.sk-stack { display: grid; gap: var(--space-12); }
-.sk-meta { width: 60%; height: 12px; }
-.sk-facts { display: grid; gap: var(--space-12); }
-.sk-counts { display: grid; gap: var(--space-12); padding-block: var(--space-8); }
-.sk-count { display: grid; gap: var(--space-8); }
-.sk-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-12); }
-.sk-choice { height: 56px; border-radius: var(--control-radius); }
-/* Member lists (skeleton.mjs list): rows on the page under a muted label or the 일정 count and 달력으로 보기. */
-.sk-list { display: grid; }
-.sk-list .sk-rows { border-block: 1px solid var(--line); }
-.sk-label { width: 96px; margin-block: var(--space-32) var(--space-16); }
-.sk-tools { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
-.sk-tools .sk-meta { width: 56px; }
-.sk-tools .sk-chip { width: 84px; }
-.sk-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--space-4); }
-.sk-month { height: 100px; border-radius: 4px; }
-.sk-slots { display: flex; gap: var(--space-8); }
-.sk-slot { width: 44px; height: 44px; border-radius: var(--control-radius); }
-/* 일정 하나 (skeleton.mjs event): the title and its two lines, then the tab's numbers, bar and button. */
-.sk-event-head { display: grid; gap: var(--space-8); margin-bottom: var(--space-12); }
-.sk-event-body { display: grid; gap: var(--space-12); margin-top: var(--space-16); }
-.sk-event-body .sk-meter { height: 6px; }
-/* 운영 홈 지금 할 일 card (skeleton.mjs home): the four step bars over the numbers, as views.mjs homeNow. */
-.sk-now { gap: var(--space-12); padding: var(--space-16) var(--space-16); }
-.sk-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-8); margin-block: var(--space-12) var(--space-8); }
-.sk-step { height: 4px; border-radius: 99px; }
-.sk-now .sk-meter { height: 6px; }
-.sk-now .sk-cta { margin-top: var(--space-8); }
+/* The skeleton is the real screen's markup (skeleton.mjs): the real rules place every box, and each word is a grey bar in
+   its real text element (.sk-t), so a line keeps the real line height. Colour stays out until the screen comes: tags,
+   TODAY's mark and the lime button are grey shapes; the white cards on the grey page are the real ones. */
+/* A bar takes its line's whole height (clear borders up to 1lh, off the spacing scale; the radius adds them back), so a tag or a button sized by its words keeps the real size. */
+.sk-t { display: inline-block; box-sizing: content-box; height: .78em; max-width: 100%; border: 0 solid transparent; border-block-width: .36em; border-block-width: calc((1lh - .78em) / 2); border-radius: 4px / calc(4px + .36em); border-radius: 4px / calc(4px + (1lh - .78em) / 2); background: var(--line); background-clip: padding-box; vertical-align: middle; }
+.sk-w2 { width: 2em; } .sk-w3 { width: 3em; } .sk-w4 { width: 4em; } .sk-w5 { width: 5em; } .sk-w6 { width: 6em; } .sk-w7 { width: 7em; }
+.sk-w8 { width: 8em; } .sk-w10 { width: 10em; } .sk-w12 { width: 12em; } .sk-w14 { width: 14em; } .sk-w16 { width: 16em; }
+.admin-skeleton :is(.stage-tag, .today-label) { background: none; padding-inline: 0; }
+.admin-skeleton .vote-submit { background: var(--line); }
+.admin-skeleton .choice-mark { background: var(--surface); }
+.admin-skeleton .vote-status { display: flex; justify-content: flex-end; }
+.admin-skeleton .tab-bar-link { pointer-events: none; }
+/* An input or 고르기 칸 as a white box of the real size (입력칸 A안), and an icon's place. */
+.sk-field { display: block; width: 100%; min-height: var(--touch-target); border: 1px solid var(--field-edge); border-radius: var(--control-radius); background: var(--field-face); }
+.progress-filters .sk-field { flex: 1; }
+.search-field .sk-field { display: flex; align-items: center; gap: var(--space-8); padding-inline: var(--space-16); }
+.sk-icon-mark { display: inline-block; width: 18px; height: 18px; border-radius: 5px; background: var(--line); vertical-align: middle; }
 .admin-skeleton .sidebar .sk { background: var(--menu-hover); }
 .sk-brand { width: 92px; height: 18px; }
 .sk-nav { display: grid; gap: var(--space-12); margin-top: var(--space-32); }
 .sk-nav-item { height: 36px; border-radius: var(--control-radius); }
-.sk-crumb { width: 120px; height: 16px; }
 .admin-skeleton .topbar-inner { justify-content: space-between; }
 .sk-icon { width: 24px; height: 24px; border-radius: 7px; }
 .shuttle-loader { display: grid; justify-items: center; gap: var(--space-12); color: var(--muted); font-size: var(--t3); font-weight: 600; text-align: center; }
