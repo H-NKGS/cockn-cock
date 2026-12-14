@@ -10,6 +10,7 @@
     "live:test": "node --test worker/*.test.mjs pages/*.test.mjs",
     "live:verify": "node scripts/verify-live.mjs",
     "touch:check": "node scripts/touch-check.mjs",
+    "skeleton:check": "node scripts/skeleton-check.mjs",
     "deploy": "node scripts/deploy-live.mjs",
     "console:password": "node scripts/console-password.mjs"
   },

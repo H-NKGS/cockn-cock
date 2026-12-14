@@ -25,7 +25,7 @@ const desktopNavigation = window.matchMedia('(min-width: 701px)');
 // The skeleton of the screen being loaded (skeleton.mjs loadingKind): the one shell, shaped for the address and the role.
 // organiser: whether the screen will be an organiser's; before the session says, the role this phone had last time.
 function showLoading(organiser) {
-  main.innerHTML = loadingPage(loadingKind(location.hash, organiser), organiser);
+  main.innerHTML = loadingPage(loadingKind(location.hash, organiser), organiser, undefined, club);
   spinShuttlecocks(main);
 }
 
