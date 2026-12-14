@@ -15,10 +15,12 @@
   // <label> came up with every hour and minute disabled and no 적용 button, or shut under the finger before 적용. The panel
   // is outside any <label> (the label becomes a plain box, unlabel below) and closes only on 적용, ×, a choice in a list,
   // opening another field, Esc or a tap outside it — never on focus leaving (iOS gives a tapped button no focus).
+  // The panel opens under the whole row its field is in (환씨 실기기 확인 2026-12-13): a 항목 줄's time under that 항목 줄,
+  // 시작·종료 side by side under both, at the form's full width (placePanel), so a narrow cell never squeezes it.
   let opened = null;
   document.addEventListener('click', event => {
-    if (opened && event.target instanceof Node && !opened.wrapper.contains(event.target) && !opened.title?.contains(event.target)
-      && document.contains(opened.wrapper)) opened.close(false);
+    if (opened && event.target instanceof Node && !opened.wrapper.contains(event.target) && !opened.popup.contains(event.target)
+      && !opened.title?.contains(event.target) && document.contains(opened.wrapper)) opened.close(false);
   }, true);
 
   const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());
@@ -92,21 +94,41 @@
     render();
   }
 
-  function clockChoices(label, count, step, selected, onPick) {
+  // 시·분 버튼판 (환씨 결정 2026-12-13): no lists to scroll. 시 in rows of six, 06~23 shown (three rows) and 00~05 behind
+  // "새벽 보기" (open from the start when the value is one of them); 분 one row of six, 00~50. A value saved off the steps
+  // (23:59 from before the pickers) gets a button of its own, so keeping it needs no change.
+  function clockChoices(label, count, step, selected, onPick, early = 0, zeroLast = false) {
     const group = make('div', '', { class: 'picker-clock-group' });
+    const head = make('div', '', { class: 'picker-clock-head' });
     const options = make('div', '', { class: 'picker-clock-options', role: 'group', 'aria-label': label });
-    group.append(make('strong', label), options);
-    // The steps, plus a value already saved off them (23:59 from before the pickers), so keeping it needs no change.
+    head.append(make('strong', label));
+    group.append(head, options);
     const values = Array.from({ length: count }, (_, index) => two(index * step));
     if (selected && !values.includes(selected)) values.push(selected);
-    for (const value of values.sort()) {
+    const hidden = [];
+    // 분은 10·20·30·40·50·00 (환씨 2026-12-13): 00 last, so the minutes read on from the hour. A minute saved off the steps
+    // keeps its own place (05 first, 59 before 00); hours stay 00~23. The buttons are in this order, so ←→ follow it too.
+    const order = value => (zeroLast && value === '00' ? 60 : Number(value));
+    for (const value of values.sort((a, b) => order(a) - order(b))) {
       const choice = button(value, { 'aria-label': value + label, 'aria-pressed': String(value === selected) });
       choice.addEventListener('click', () => {
         options.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed', 'false');
         choice.setAttribute('aria-pressed', 'true');
         onPick(value);
       });
+      if (Number(value) < early) hidden.push(choice);
       options.append(choice);
+    }
+    if (hidden.length) {
+      const show = shown => {
+        hidden.forEach(choice => { choice.hidden = !shown; });
+        toggle.textContent = shown ? '새벽 접기' : '새벽 보기';
+        toggle.setAttribute('aria-expanded', String(shown));
+      };
+      const toggle = button('', { class: 'btn btn-text btn-small picker-early' });
+      toggle.addEventListener('click', () => show(toggle.getAttribute('aria-expanded') !== 'true'));
+      show(Boolean(selected) && Number(selected) < early);
+      head.append(toggle);
     }
     return group;
   }
@@ -152,9 +174,11 @@
     const days = current.closest('.picker-days');
     const group = days || current.closest('.picker-clock-options') || (current.classList.contains('picker-option') ? current.parentElement : null);
     if (!group) return;
-    const items = [...group.querySelectorAll(days ? 'button' : current.classList.contains('picker-option') ? '.picker-option' : 'button')];
+    const items = [...group.querySelectorAll(days ? 'button' : current.classList.contains('picker-option') ? '.picker-option' : 'button')].filter(item => !item.hidden);
     const index = items.indexOf(current);
-    const step = { ArrowDown: days ? 7 : 1, ArrowUp: days ? -7 : -1, ArrowRight: days ? 1 : 0, ArrowLeft: days ? -1 : 0 }[event.key];
+    // The 시·분 버튼판 is rows of six: ←→ one, ↑↓ a row.
+    const across = days ? 7 : group.classList.contains('picker-clock-options') ? 6 : 1;
+    const step = { ArrowDown: across, ArrowUp: -across, ArrowRight: across > 1 ? 1 : 0, ArrowLeft: across > 1 ? -1 : 0 }[event.key];
     let next;
     if (step) {
       for (let at = index + step; at >= 0 && at < items.length; at += step) if (!items[at].disabled) { next = items[at]; break; }
@@ -298,12 +322,33 @@
       trigger.disabled = field.matches(':disabled') || field.readOnly;
       if (trigger.disabled && isOpen()) close(false);
     }
+    // Under the row the field is in, as wide as the form: a 항목 줄 takes it as its own last line (grid-column 1 / -1); any
+    // other field puts it after the last cell beside it (시작·종료), as a row of the grid or the page of its own.
+    function placePanel() {
+      const row = field.closest('.vote-option');
+      if (row) { row.append(popup); return; }
+      const cell = wrapper.closest('.form-field') ?? wrapper;
+      const top = cell.getBoundingClientRect().top;
+      let last = cell;
+      for (let next = cell.nextElementSibling; next; next = next.nextElementSibling) {
+        if (next === popup || next.hidden || getComputedStyle(next).display === 'none') continue;
+        if (Math.abs(next.getBoundingClientRect().top - top) > 1) break;
+        last = next;
+      }
+      last.after(popup);
+    }
+    // The panel's title on one line, short: a 항목's time is "<항목 이름> 시간" ("참석 시간"), any other its field's name.
+    function heading() {
+      const row = field.closest('.vote-option');
+      const label = row?.querySelector('[data-option-label]')?.value.trim();
+      if (row) return `${label || name.replace(/ 시간.*$/, '')} 시간`;
+      return name.replace(/\s*\(선택\)$/, '');
+    }
     function close(focus = true) {
       if (!isOpen()) return;
       popup.hidden = true;
       popup.replaceChildren();
       trigger.setAttribute('aria-expanded', 'false');
-      delete wrapper.dataset.side;
       if (opened?.wrapper === wrapper) opened = null;
       if (focus) trigger.focus({ preventScroll: true });
     }
@@ -351,7 +396,7 @@
       const shut = button('×', { class: 'icon-button picker-close', 'aria-label': '닫기' });
       shut.addEventListener('click', () => close());
       const header = make('div', '', { class: 'picker-heading' });
-      header.append(make('strong', name), shut);
+      header.append(make('strong', heading()), shut);
       popup.replaceChildren(header);
       popup.classList.toggle('picker-list', select);
       if (select) {
@@ -367,37 +412,66 @@
         if (!date) { clock = day; day = ''; }
         const minDay = [field.min.slice(0, 10), voteStart(field).slice(0, 10)].sort().at(-1);
         let refreshClock;
-        if (date) calendar(popup, day, value => {
+        // 날짜와 시간을 함께 고르는 칸(실사용 투표 마감, 환씨 결정 2026-12-13): two steps, so the panel fits a phone. The
+        // 달력 folds to one line "12월 20일 (일) · 바꾸기" once a day is chosen (or already was), and the 시·분 버튼판 and 적용
+        // stand right under it; 바꾸기 opens the 달력 again and hides the 버튼판 until a day is chosen.
+        const both = date && time;
+        const dateStep = both ? make('div', '', { class: 'picker-date-step' }) : popup;
+        const summary = both ? make('div', '', { class: 'picker-date-summary' }) : null;
+        const fold = folded => {
+          if (!both) return;
+          dateStep.hidden = folded;
+          summary.hidden = !folded;
+          for (const part of popup.querySelectorAll(':scope > :is(.picker-clock, .picker-actions, [role=status])')) part.hidden = !folded;
+          if (folded) summary.firstChild.textContent = pickedValue(day, 'date');
+        };
+        if (both) {
+          const change = button('바꾸기', { class: 'btn btn-text btn-small picker-date-change', 'aria-label': '날짜 바꾸기' });
+          change.addEventListener('click', () => {
+            fold(false);
+            (dateStep.querySelector('.picker-days [aria-pressed=true]:enabled') || dateStep.querySelector('.picker-days button:enabled'))?.focus();
+          });
+          summary.append(make('strong', ''), make('span', '·', { 'aria-hidden': 'true' }), change);
+          popup.append(summary, dateStep);
+        }
+        if (date) calendar(dateStep, day, value => {
           day = value;
           refreshClock?.();
           if (!time) commit(day);
+          if (both) {
+            fold(true);
+            (popup.querySelector('.picker-clock [aria-pressed=true]:enabled') || popup.querySelector('.picker-clock-options button:enabled'))?.focus({ preventScroll: true });
+          }
         }, minDay, field.max.slice(0, 10));
         if (time) {
           let [hour = '', minute = ''] = (clock || '').split(':');
-          const apply = button('적용', { class: 'btn btn-secondary picker-apply' });
+          // 적용 is the main button; an optional time (항목 시간, FLOW.md 17) has 시간 없음 beside it, a required one 적용 alone.
+          const apply = button('적용', { class: 'btn btn-primary picker-apply' });
+          const actions = make('div', '', { class: 'picker-actions' });
           const error = make('p', '', { role: 'status' });
           const row = make('div', '', { class: 'picker-clock' });
-          const hours = clockChoices('시', 24, 1, hour, value => { hour = value; error.textContent = ''; refreshClock(); });
-          const minutes = clockChoices('분', 6, 10, minute, value => { minute = value; error.textContent = ''; });
+          const hours = clockChoices('시', 24, 1, hour, value => { hour = value; error.textContent = ''; refreshClock(); }, 6);
+          const minutes = clockChoices('분', 6, 10, minute, value => { minute = value; error.textContent = ''; }, 0, true);
           refreshClock = () => {
             const start = voteStart(field);
             const dateValue = date ? day : dayOf(field);
-            for (const choice of hours.querySelectorAll('button')) {
+            for (const choice of hours.querySelectorAll('.picker-clock-options button')) {
               choice.disabled = Boolean(start && dateValue && `${dateValue}T${choice.textContent}:50` <= start);
             }
-            for (const choice of minutes.querySelectorAll('button')) {
+            for (const choice of minutes.querySelectorAll('.picker-clock-options button')) {
               choice.disabled = Boolean(start && dateValue && hour && `${dateValue}T${hour}:${choice.textContent}` <= start);
             }
           };
           row.append(hours, minutes);
           refreshClock();
-          popup.append(row, apply, error);
-          // 시간 (선택) of a 참석 선택지 (FLOW.md 17): an optional time can be emptied again.
           if (!date && !field.required) {
-            const none = button('시간 없음', { class: 'btn btn-text' });
+            const none = button('시간 없음', { class: 'btn picker-none' });
             none.addEventListener('click', () => commit(''));
-            apply.after(none);
+            actions.append(none);
           }
+          actions.append(apply);
+          popup.append(row, error, actions);
+          fold(Boolean(day));
           apply.addEventListener('click', () => {
             if ((date && !day) || !hour || !minute) {
               error.textContent = date ? '날짜와 시간을 골라 주세요.' : '시와 분을 골라 주세요.';
@@ -417,18 +491,16 @@
           });
         }
       }
+      placePanel();
       popup.hidden = false;
-      wrapper.dataset.side = 'below';
       trigger.setAttribute('aria-expanded', 'true');
-      opened = { wrapper, close, title };
-      for (const options of popup.querySelectorAll('.picker-clock-options')) {
-        const current = options.querySelector('[aria-pressed=true]');
-        if (current) options.scrollTop = current.offsetTop - (options.clientHeight - current.offsetHeight) / 2;
-      }
+      opened = { wrapper, popup, close, title };
       // The whole panel in sight (it opens in the page, so a field low in the 창 scrolls up to show it).
       popup.scrollIntoView({ block: 'nearest' });
       // The chosen value, else the first one that can be chosen (not ×), so ↑↓ and a first letter work at once.
-      (popup.querySelector('[aria-pressed=true]:enabled') || popup.querySelector('.picker-option:enabled, .picker-days button:enabled, .picker-clock-options button:enabled')
+      // (Not one in a folded part: the 달력 of a 투표 마감 already chosen, or the 버튼판 before its day.)
+      const shown = selector => [...popup.querySelectorAll(selector)].find(choice => !choice.closest('[hidden]'));
+      (shown('[aria-pressed=true]:enabled') || shown('.picker-option:enabled, .picker-days button:enabled, .picker-clock-options button:enabled')
         || popup.querySelector('button')).focus({ preventScroll: true });
     }
     refresh();
@@ -881,7 +953,7 @@
     }
     row.querySelectorAll('.field-problem, .field-error, [data-input-hint]').forEach(node => node.remove());
     // The copied 고르기 칸 has no listeners: it goes, and the time field is made one again as the row is added.
-    row.querySelectorAll('.form-picker').forEach(node => node.remove());
+    row.querySelectorAll('.form-picker, .picker-popup').forEach(node => node.remove());
     for (const input of row.querySelectorAll('.picker-native')) {
       input.classList.remove('picker-native');
       input.removeAttribute('tabindex');

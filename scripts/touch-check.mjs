@@ -87,6 +87,12 @@ const nativeValue = (trigger) => trigger.evaluate(button => {
 // One 고르기 칸: open with a tap, choose something else with taps, see the value change and the list close.
 async function picker(page, trigger) {
   const before = await nativeValue(trigger);
+  // A 항목 줄's 이름 칸 stays where it was beside its time when the panel opens (환씨 실기기 확인 2026-12-13).
+  const beside = () => trigger.evaluate(button => {
+    const name = button.closest('.vote-option')?.querySelector('[data-option-label]');
+    return name ? Math.round(name.getBoundingClientRect().top - button.getBoundingClientRect().top) : null;
+  });
+  const besideBefore = await beside();
   await tap(page, trigger);
   const popup = openPopup(page);
   if (!await popup.count()) return ['fail', '탭해도 열리지 않음'];
@@ -95,27 +101,55 @@ async function picker(page, trigger) {
     : panel.hasAttribute('popover') || document.querySelector('[popover]') ? 'popover로 열림'
     : getComputedStyle(panel).position === 'fixed' ? '패널이 칸을 떠나 떠 있음' : '');
   if (shape) { await page.keyboard.press('Escape'); return ['fail', shape]; }
+  // Under the whole row, as wide as the form; its title on one line; the 이름 칸 beside a 항목 time not moved.
+  const layout = await popup.evaluate(panel => {
+    // The form's width: the box its rows stand in (the fields' grid, the 항목 list, or the form's own body), not the cell.
+    const box = panel.closest('.vote-option-list') ?? panel.parentElement;
+    const style = getComputedStyle(box);
+    const inner = box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    if (panel.closest('.form-picker')) return '패널이 칸 안에 갇힘';
+    const width = panel.getBoundingClientRect().width;
+    const title = panel.querySelector('.picker-heading > strong');
+    const tall = title.getBoundingClientRect().height > parseFloat(getComputedStyle(title).fontSize) * 2;
+    return Math.abs(width - inner) > 1 ? `패널 폭 ${Math.round(width)}px ≠ 폼 폭 ${Math.round(inner)}px` : tall ? `제목이 한 줄이 아님 (${title.textContent})` : '';
+  });
+  if (layout) { await page.keyboard.press('Escape'); return ['fail', layout]; }
+  if (besideBefore !== null && await beside() !== besideBefore) { await page.keyboard.press('Escape'); return ['fail', '패널을 열자 같은 줄의 이름 칸이 움직임']; }
   if (!await inView(page, popup)) return ['fail', '목록이 화면 밖으로 나감'];
   const options = popup.locator('.picker-option:enabled:not([aria-pressed=true])');
   if (await options.count()) {
     await tap(page, options.last());
   } else {
+    // 날짜와 시간을 함께 고르는 칸 (실사용 투표 마감, 환씨 2026-12-13): two steps. With a value the 달력 opens folded to
+    // "12월 20일 (일) · 바꾸기" and 적용 is in sight without scrolling; 바꾸기 opens the 달력 and hides the 버튼판, a day folds it.
+    const change = popup.locator('.picker-date-change');
+    if (await change.count()) {
+      const apply = popup.getByRole('button', { name: '적용', exact: true });
+      if (before && (!await apply.isVisible() || !await inView(page, apply))) { await page.keyboard.press('Escape'); return ['fail', '값이 있는데 적용 버튼이 스크롤 없이 보이지 않음'] }
+      if (before && await popup.locator('.picker-days').isVisible()) { await page.keyboard.press('Escape'); return ['fail', '값이 있는데 달력이 펼쳐져 열림'] }
+      if (await change.isVisible()) await tap(page, change);
+      if (!await popup.locator('.picker-days').isVisible() || await popup.locator('.picker-clock').isVisible()) { await page.keyboard.press('Escape'); return ['fail', '바꾸기 뒤 달력이 펼쳐지지 않음'] }
+    }
     const days = popup.locator('.picker-days button:enabled:not([aria-pressed=true])');
     // A 투표 마감 falls between today and the event: the day after today (today's hours may be gone, and a 마감 already
     // gone moves back on); any other date a few days on.
     const deadline = await trigger.evaluate(button => /deadline/i.test(button.closest('.form-picker').previousElementSibling.name));
     const count = await days.count();
     if (count) await tap(page, days.nth(Math.min(deadline ? 1 : 2, count - 1)));
+    if (await change.count() && (await popup.locator('.picker-days').isVisible() || !await change.isVisible())) {
+      await page.keyboard.press('Escape'); return ['fail', '날짜를 골라도 달력이 접히지 않음'];
+    }
     if (await popup.count() && await popup.locator('.picker-clock').count()) {
       // A start and an end must keep their order, so the hours are tried from the latest down until one is taken.
-      const hours = popup.locator('.picker-clock-options[aria-label="시"] button:enabled');
-      const minutes = popup.locator('.picker-clock-options[aria-label="분"] button:enabled');
+      // 시·분 버튼판 (2026-12-13): 06~23 shown, 00~05 behind 새벽 보기; only the buttons in sight are tapped.
+      const hours = popup.locator('.picker-clock-options[aria-label="시"] button:enabled:visible');
+      const minutes = popup.locator('.picker-clock-options[aria-label="분"] button:enabled:visible');
       const apply = popup.getByRole('button', { name: '적용', exact: true });
       const count = await hours.count();
       for (let index = count - 1; index >= 0 && await popup.count(); index--) {
         await tap(page, hours.nth(index), 150);
         if (!await popup.count()) return ['fail', '시를 누르자 목록이 닫힘'];
-        const free = popup.locator('.picker-clock-options[aria-label="분"] button:enabled:not([aria-pressed=true])');
+        const free = popup.locator('.picker-clock-options[aria-label="분"] button:enabled:visible:not([aria-pressed=true])');
         await tap(page, (await free.count()) ? free.first() : minutes.first(), 150);
         if (!await popup.count()) return ['fail', '분을 누르자 목록이 닫힘'];
         if (!await apply.isVisible() || !await apply.isEnabled()) return ['fail', '시·분을 고른 뒤 적용 버튼이 보이지 않음'];
@@ -249,9 +283,9 @@ async function scrollWhileOpen(page, width, form, scope) {
   if (!await popup.count()) return record(width, form, '스크롤 중 목록', 'ok', '목록이 닫힘(다시 열 수 있음)');
   const list = await popup.boundingBox();
   const moved = await trigger.boundingBox();
-  // The panel is in the page right under its field (the field's 8px below it), so it moves with it.
+  // The panel is in the page right under its field's row (the field's 8px and the row gap below it), so it moves with it.
   const gap = list.y - (moved.y + moved.height);
-  const attached = gap >= 0 && gap <= 12;
+  const attached = gap >= 0 && gap <= 40;
   const ok = attached && await inView(page, popup);
   await page.keyboard.press('Escape');
   record(width, form, '스크롤 중 목록', ok ? 'ok' : 'fail', ok ? '칸을 따라 움직이고 화면 안' : `칸과 떨어지거나 화면 밖 (목록 ${Math.round(list.y)}, 칸 ${Math.round(moved.y)})`);
